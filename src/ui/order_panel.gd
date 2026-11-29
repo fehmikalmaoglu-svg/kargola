@@ -30,7 +30,7 @@ var _rows: Dictionary[int, Dictionary] = {}
 func _init(game_state: GameState) -> void:
 	state = game_state
 	add_theme_stylebox_override("panel", UiStyle.shadowed(UiStyle.panel(UiStyle.BG, 14, 12, UiStyle.LINE)))
-	custom_minimum_size = Vector2(300, 0)
+	custom_minimum_size = Vector2(260, 0)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
@@ -206,7 +206,7 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var late := o.is_late(now)
 	(r["stripe"] as ColorRect).color = STRIPES["Gecikti"] if late else STRIPES.get(st, UiStyle.LINE)
 	(r["head"] as Label).text = "%s · %s" % [o.recipient, o.city]
-	(r["late"] as Label).visible = late
+	(r["late"] as Label).visible = false   # gecikme süre satırında kırmızı yazar; başlıkta yer kaplamasın
 	UiStyle.set_pill(r["status"], st.replace("i", "İ").to_upper(), TONES.get(st, "muted"), 6)
 	var cname: String = str(state.data.carriers[o.carrier_id]["name"]).split(" ")[0]
 	(r["info"] as Label).text = "%s · %s" % [o.display_code(), cname]

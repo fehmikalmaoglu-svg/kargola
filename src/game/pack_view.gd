@@ -59,8 +59,7 @@ func sync(p: Packing) -> void:
 			_label.scale = Vector3.ONE * 0.01
 			_tween().tween_property(_label, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_label.visible = labeled
-		var lt: Label3D = _label.get_node("Text")
-		lt.text = p.label_text().replace("  ", "\n")
+		_fill_label(p.order)
 
 
 ## Kameranın odaklanacağı nokta (dünya koordinatı).
@@ -84,13 +83,10 @@ static func box_size(data_ref: GameData, box_id: String) -> Vector3:
 
 func _make_items(o: Order) -> void:
 	for pid: String in o.items:
-		var cat: String = data.products[pid]["category"]
-		var side := pow(data.product_volume(pid) / 1000.0, 1.0 / 3.0) * SCALE
-		var dims := Vector3(side * 1.25, side * 0.7, side)
 		for i in int(o.items[pid]):
-			var item := Node3D.new()
-			Props.box(item, dims, CATEGORY_COLORS.get(cat, Color("#9AA3AD")), Vector3(0, dims.y * 0.5, 0))
-			Props.box(item, Vector3(dims.x * 0.5, 0.004, dims.z * 0.4), Color("#F4F4F2"), Vector3(0, dims.y + 0.002, 0))
+			var item := ProductModels.make(data, pid)
+			var bb := ProductModels.aabb_of(item)
+			var dims := Vector3(maxf(bb.size.x, 0.04), maxf(bb.size.y, 0.02), maxf(bb.size.z, 0.04))
 			item.set_meta("dims", dims)
 			add_child(item)
 			_items.append(item)
@@ -144,23 +140,19 @@ func _make_box(box_id: String) -> void:
 		_box.add_child(hinge)
 		_flaps.append(hinge)
 	_set_flaps(false, false)
+	# Koli bandı: kapak birleşim yeri boyunca üstte, iki yan yüzden aşağı sarkar (kahve, parlak şeritli).
 	_tape = Node3D.new()
-	Props.box(_tape, Vector3(s.x + 0.02, 0.004, 0.07), Props.TAPE, Vector3(0, s.y + 2 * t + 0.002, 0))
+	var tw := minf(0.065, s.z * 0.3)
+	var tape_col := Color("#C8A15E")
+	Props.box(_tape, Vector3(s.x + 0.016, 0.003, tw), tape_col, Vector3(0, s.y + 2 * t + 0.002, 0))
+	Props.box(_tape, Vector3(s.x + 0.017, 0.001, tw * 0.25), tape_col.lightened(0.25), Vector3(0, s.y + 2 * t + 0.004, -tw * 0.2))
 	for sx in [-1.0, 1.0]:
-		Props.box(_tape, Vector3(0.004, 0.08, 0.07), Props.TAPE, Vector3(sx * (s.x * 0.5 + 0.008), s.y - 0.03, 0))
+		Props.box(_tape, Vector3(0.003, minf(0.1, s.y * 0.5), tw), tape_col, Vector3(sx * (s.x * 0.5 + 0.007), s.y - minf(0.05, s.y * 0.25), 0))
 	_tape.visible = false
 	_box.add_child(_tape)
-	_label = Node3D.new()
-	_label.position = Vector3(s.x * 0.22, s.y + 2 * t + 0.006, s.z * 0.18)
-	Props.box(_label, Vector3(minf(0.2, s.x * 0.4), 0.003, minf(0.13, s.z * 0.3)), Color.WHITE)
-	var txt := Props.label("", 24, false)
-	txt.name = "Text"
-	txt.rotation_degrees.x = -90
-	txt.position.y = 0.004
-	txt.pixel_size = 0.0007
-	txt.modulate = Color("#1A1D21")
-	txt.outline_size = 0
-	_label.add_child(txt)
+	# Kargo etiketi: kutunun ön yüzünde (kameraya bakar)
+	_label = _shipping_label(minf(0.17, s.x * 0.62), minf(0.12, s.y * 0.7))
+	_label.position = Vector3(-s.x * 0.08, s.y * 0.48, s.z * 0.5 + 0.004)
 	_label.visible = false
 	_box.add_child(_label)
 	_box.scale = Vector3.ONE * 0.01
@@ -189,6 +181,7 @@ func _place_items(animate: bool) -> void:
 	var layer_h := 0.0
 	for it in _items:
 		var target: Vector3 = it.get_meta("table_pos")
+		it.scale = Vector3.ONE
 		if _box != null:
 			var d: Vector3 = it.get_meta("dims")
 			var room := _box_size - Vector3(0.04, 0.02, 0.04)
@@ -201,6 +194,9 @@ func _place_items(animate: bool) -> void:
 				x = 0.0
 				y += layer_h + 0.005
 				layer_h = 0.0
+			var k := minf(1.0, minf(room.x / d.x, minf(room.y * 0.95 / d.y, room.z / d.z)))
+			it.scale = Vector3.ONE * k
+			d *= k
 			target = BOX_POS + Vector3(-room.x * 0.5 + x + d.x * 0.5, 0.013 + y, -room.z * 0.5 + z + d.z * 0.5)
 			x += d.x + 0.01
 			row_d = maxf(row_d, d.z)
@@ -213,3 +209,61 @@ func _place_items(animate: bool) -> void:
 		else:
 			it.position = target
 		i += 1
+
+
+## Barkodlu kargo etiketi (yerel +z yönüne bakar): üstte firma renginde şerit ve adı, sipariş no,
+## alıcı ve şehir, barkod ve altında barkod numarası.
+func _shipping_label(w: float, h: float) -> Node3D:
+	var n := Node3D.new()
+	n.set_meta("size", Vector2(w, h))
+	Props.box(n, Vector3(w, h, 0.002), Color("#FFFFFF"), Vector3.ZERO)
+	var band := Props.box(n, Vector3(w, h * 0.2, 0.0025), Color.WHITE, Vector3(0, h * 0.4, 0.0004))
+	band.name = "Band"
+	var px := h / 300.0
+	var specs := [["Carrier", 26, Vector3(-w * 0.45, h * 0.4, 0.002), Color.WHITE, 700],
+		["Code", 30, Vector3(-w * 0.45, h * 0.2, 0.002), Color("#1A1D21"), 700],
+		["To", 20, Vector3(-w * 0.45, h * 0.03, 0.002), Color("#1A1D21"), 500],
+		["Num", 15, Vector3(0, -h * 0.43, 0.002), Color("#1A1D21"), 400]]
+	for sp: Array in specs:
+		var l := Label3D.new()
+		l.name = sp[0]
+		l.font = UiStyle.font(int(sp[4]))
+		l.font_size = sp[1]
+		l.pixel_size = px
+		l.outline_size = 0
+		l.modulate = sp[3]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if sp[0] == "Num" else HORIZONTAL_ALIGNMENT_LEFT
+		l.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		l.double_sided = false
+		l.position = sp[2]
+		n.add_child(l)
+	var bars := Node3D.new()
+	bars.name = "Bars"
+	bars.position = Vector3(0, -h * 0.25, 0.0015)
+	n.add_child(bars)
+	return n
+
+
+func _fill_label(o: Order) -> void:
+	if _label == null or o == null:
+		return
+	var sz: Vector2 = _label.get_meta("size")
+	var col: Color = Building.CARRIER_COLORS.get(o.carrier_id, Color("#5F646B"))
+	(_label.get_node("Band") as MeshInstance3D).material_override = Props.mat(col)
+	(_label.get_node("Carrier") as Label3D).text = str(data.carriers[o.carrier_id]["name"]).to_upper()
+	(_label.get_node("Code") as Label3D).text = o.display_code()
+	(_label.get_node("To") as Label3D).text = "%s · %s" % [o.recipient, o.city.to_upper()]
+	(_label.get_node("Num") as Label3D).text = "%03d %04d %05d" % [o.id % 1000, (o.id * 7919) % 10000, (o.id * 104729) % 100000]
+	var bars: Node3D = _label.get_node("Bars")
+	if bars.get_child_count() > 0:
+		return
+	# Barkod: sipariş numarasından türeyen, değişen kalınlıkta siyah çizgiler
+	var rng := RandomNumberGenerator.new()
+	rng.seed = o.id * 31 + 7
+	var bw := sz.x * 0.86
+	var x := -bw * 0.5
+	while x < bw * 0.5:
+		var thick := sz.x * 0.006 * rng.randi_range(1, 3)
+		if rng.randf() < 0.62:
+			Props.box(bars, Vector3(thick, sz.y * 0.26, 0.001), Color("#111316"), Vector3(x + thick * 0.5, 0, 0))
+		x += thick + sz.x * 0.004 * rng.randi_range(1, 2)

@@ -268,7 +268,7 @@ func _build_interior() -> void:
 		for k in int(spec[2]):
 			Props.carton(_outside, Vector3(0.5, 0.4, 0.4), base + Vector3(-0.28 + (k % 2) * 0.56, 0.12 + n * 0.14 + (k / 2) * 0.4, 0))
 	# Tedarik alanı yanında el arabası (model)
-	var truck := ProductModels.load_fit("res://assets/models/hand_truck.glb", 1.25)
+	var truck := ProductModels.load_fit("res://assets/models/hand_truck.glb", 1.25, "", "res://assets/models/hand_truck_basecolor.png")
 	if truck != null:
 		truck.position = Vector3(20.4, 0, 1.0)
 		truck.rotation_degrees.y = -60.0

@@ -101,8 +101,7 @@ func _initialize() -> void:
 	print("  taped: tape=", pv._tape.visible, " flap0 target closed key=", pv._key)
 	ps._on_label()
 	await _frames(1)
-	print("  labeled: label=", pv._label.visible, " text='", (pv._label.get_node("Text") as Label3D).text.replace("
-", " / "), "'")
+	print("  labeled: label=", pv._label.visible, " text='", (pv._label.get_node("Code") as Label3D).text, " / ", (pv._label.get_node("To") as Label3D).text, " bars=", pv._label.get_node("Bars").get_child_count(), "'")
 	print("  steps: ", ps._steps.map(func(l: Label) -> String: return l.text), " label='", ps._label_preview.text, "'")
 	await _shot("packing")
 	main._refresh_ui()

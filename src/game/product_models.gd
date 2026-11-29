@@ -75,7 +75,7 @@ static func _build(data: GameData, pid: String) -> Node3D:
 
 ## Bir model dosyasını yükleyip en büyük boyutu `size` metre olacak şekilde oturtur (süs eşyaları için).
 ## mesh verilirse yalnızca o ağ alınır. Dosya yoksa null.
-static func load_fit(path: String, size: float, mesh := "") -> Node3D:
+static func load_fit(path: String, size: float, mesh := "", albedo := "") -> Node3D:
 	var ps := load(path) as PackedScene
 	if ps == null:
 		return null
@@ -86,6 +86,16 @@ static func load_fit(path: String, size: float, mesh := "") -> Node3D:
 		if only != null:
 			picked = _copy_mesh(only)
 			src.free()
+	if albedo != "":
+		# Dokusu dosyanın içinde olmayan modeller: renk dokusu ayrıca verilir.
+		var tex := load(albedo) as Texture2D
+		if tex != null:
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = tex
+			m.roughness = 0.6
+			m.metallic = 0.3
+			for mi in picked.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = m
 	return fit(picked, size)
 
 

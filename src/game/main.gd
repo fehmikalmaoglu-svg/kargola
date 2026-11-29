@@ -587,7 +587,7 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(l)
 			# Canlı masa ekranı: masanın oyuncu tarafında, kameraya (güneye) bakar.
 			var stand := Node3D.new()
-			stand.position = Vector3(-0.5, 0.86, 0.32)
+			stand.position = Vector3(0.66, 0.86, 0.3)
 			stand.rotation_degrees.y = 90.0 * int(grid.objects[id]["rot"])   # dünyada güneye bak
 			Props.box(stand, Vector3(0.2, 0.02, 0.14), Props.METAL_DARK, Vector3(0, 0.01, 0))
 			Props.box(stand, Vector3(0.04, 0.36, 0.04), Props.METAL_DARK, Vector3(0, 0.18, -0.03))
@@ -1320,8 +1320,19 @@ func _open_pack_view(p: Packing) -> void:
 		return
 	_pack_view = PackView.new(data)
 	_visuals[tables[0]].add_child(_pack_view)
+	_pack_view.rotation_degrees.y = 90.0 * int(grid.objects[tables[0]]["rot"])   # dünya yönünde: önü kameraya
 	_pack_view.sync(p)
-	_cam.focus(_pack_view.focus_point(), 4.2)
+	# Masaya önden, biraz yukarıdan bak; yazılar ve tabelalar gizlenir.
+	_cam.focus(_pack_view.focus_point(), 2.6, 0.6, 352.0, -50.0)
+	_set_world_labels(false)
+
+
+## Sahnedeki havada duran yazılar (Paketleme, Bekleme alanı, raf işaretleri...): yakın planda gizlenir.
+func _set_world_labels(on: bool) -> void:
+	for n: Node3D in _visuals.values():
+		for l in n.find_children("*", "Label3D", true, false):
+			if (l as Label3D).billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+				(l as Label3D).visible = on
 
 
 func _free_pack_view() -> void:
@@ -1339,6 +1350,7 @@ func _on_packing_finished(sent: bool) -> void:
 	_open_modal(false)
 	_modal.color.a = 0.35
 	_cam.unfocus()
+	_set_world_labels(true)
 	if sent and _pack_view != null:
 		# Kapanmış kutu bandın başına kayıp kaybolur; banttaki paket görseli devralır.
 		var pv := _pack_view
