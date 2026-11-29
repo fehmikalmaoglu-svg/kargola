@@ -152,3 +152,12 @@ func test_corrupt_files_rejected() -> bool:
 		assert_true(r["error"] != "", "hata açıklaması %d" % i)
 	assert_true(SaveGame.from_dict(data, good)["ok"], "sağlam kayıt yüklenir")
 	return true
+
+
+func test_old_save_gets_current_cart_capacity() -> bool:
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(GameState.new_game(data, 4), 1))
+	d["player"]["capacity"] = 4
+	var r := SaveGame.from_dict(data, d)
+	assert_true(r["ok"], "yüklendi")
+	assert_eq((r["state"] as GameState).player.capacity, data.bal_int("cart_capacity"), "sepet güncel kapasitede")
+	return true

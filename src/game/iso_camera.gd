@@ -1,5 +1,5 @@
 ## İzometrik ortografik kamera, yalnızca fare ve dokunmatikle kontrol edilir.
-## Fare: sol sürükle = kaydır · sağ sürükle = döndür (bırakınca izometrik açıya oturur) ·
+## Fare: sol sürükle = kaydır · sağ sürükle = döndür (bırakılan açıda kalır) ·
 ## orta sürükle = kaydır · tekerlek = yakınlaştır.
 ## Dokunmatik: tek parmak sürükle = kaydır · iki parmak = yakınlaştır.
 ## Kısa tıklama/dokunma oyuna bırakılır; sürüklemenin sonunu oyun consume_drag() ile ayırt eder.
@@ -24,7 +24,6 @@ var _touch_travel := 0.0
 var _pinch_start := 0.0
 var _zoom_start := 0.0
 var _dragged := false  # son tıklama/dokunma bir sürüklemenin sonu mu
-var _snap_tween: Tween
 
 
 func _ready() -> void:
@@ -71,19 +70,8 @@ func pan_pixels(rel: Vector2) -> void:
 
 
 func _rotate_by(deg: float) -> void:
-	if _snap_tween and _snap_tween.is_valid():
-		_snap_tween.kill()
-	yaw_deg += deg
+	yaw_deg = fposmod(yaw_deg + deg, 360.0)
 	rotation_degrees.y = yaw_deg
-
-
-## Bırakınca en yakın izometrik açıya (45° + 90°k) yumuşakça oturur.
-func _snap_rotation() -> void:
-	var target := roundf((yaw_deg - 45.0) / 90.0) * 90.0 + 45.0
-	yaw_deg = target
-	_snap_tween = create_tween()
-	_snap_tween.tween_property(self, "rotation_degrees:y", target, 0.2) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -108,9 +96,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				if mb.pressed:
 					_rotating = true
-				elif _rotating:
+				else:
 					_rotating = false
-					_snap_rotation()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _rotating:

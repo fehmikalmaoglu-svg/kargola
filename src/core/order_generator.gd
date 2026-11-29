@@ -39,7 +39,8 @@ func generate(rng: RandomNumberGenerator, now: int, level: int) -> Order:
 		var qty := rng.randi_range(1, data.bal_int("order_qty_max"))
 		var pv := data.product_volume(pid)
 		# En büyük kutuya sığmayacak kalemleri azalt ya da atla.
-		while qty > 0 and vol + pv * qty > max_vol:
+		# Oyuncunun sepeti tek seferde taşıyabilsin: toplam adet sepet kapasitesini aşmaz.
+		while qty > 0 and (vol + pv * qty > max_vol or o.total_units() + qty > data.bal_int("cart_capacity")):
 			qty -= 1
 		if qty == 0:
 			continue

@@ -318,6 +318,9 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	for s: Dictionary in d["shelves"]:
 		gs.shelves[int(s["id"])] = Shelf.from_dict(s)
 	gs.player = Agent.from_dict(d["player"])
+	# Sepet kapasitesi oyun verisinden gelir (eski kayıtlarda daha küçük olabilir).
+	gs.player.capacity = data.bal_int("cart_capacity")
+	gs.player.speed = data.bal_float("walk_cells_per_minute")
 	gs.level = int(d["level"])
 	gs.xp = int(d["xp"])
 	gs.money = int(d["money"])

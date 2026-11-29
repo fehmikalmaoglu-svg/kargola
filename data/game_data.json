@@ -16,7 +16,7 @@
 		"star_late": -0.25,
 		"courier_fee": 60,
 		"walk_cells_per_minute": 4.0,
-		"cart_capacity": 4,
+		"cart_capacity": 6,
 		"shelf_capacity": 20,
 		"start_money": 500,
 		"max_open_orders": 6,

@@ -92,3 +92,30 @@ func test_payout_and_stars() -> bool:
 	assert_near(Delivery.apply_star(4.98, 0.05), 5.0, 0.0001, "yıldız 5'te sınırlanır")
 	assert_near(Delivery.apply_star(0.1, -0.25), 0.0, 0.0001, "yıldız 0'da sınırlanır")
 	return true
+
+
+func test_order_fits_player_cart() -> bool:
+	var gen := OrderGenerator.new(data)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var cap := data.bal_int("cart_capacity")
+	for lvl in [1, 3, 5, 10]:
+		for i in 300:
+			var o := gen.generate(rng, 500, lvl)
+			assert_true(o.total_units() <= cap, "sipariş sepete sığar (%d > %d)" % [o.total_units(), cap])
+	return true
+
+
+func test_player_can_pick_whole_order() -> bool:
+	for seed_value in 20:
+		var s := GameState.new_game(data, seed_value)
+		for sh: Shelf in s.shelves.values():
+			sh.count = sh.capacity
+		var o := s.generator.generate(s.rng, s.clock.minute, 1)
+		s.orders[o.id] = o
+		assert_true(s.select_order(o.id), "seçildi")
+		for pid: String in o.items:
+			for k in o.items[pid]:
+				assert_eq(s.pick_from(s.shelves_for(pid)[0]), "ok", "sepet dolmadan alındı")
+		assert_true(s.cart_covers(o), "tek seferde tamam")
+	return true
