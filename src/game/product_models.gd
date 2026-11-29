@@ -58,7 +58,11 @@ static func _build(data: GameData, pid: String) -> Node3D:
 			if picked != src:
 				src.free()
 			return wrap
-	# Model yoksa: hacmine göre boyutlanan, kategori renginde ürün kutusu
+	var coded := _coded(pid)
+	if coded != null:
+		_limit(coded)
+		return Props.bake(coded)
+	# Ne model ne çizim varsa: hacmine göre boyutlanan, kategori renginde ürün kutusu
 	var p: Dictionary = data.products.get(pid, {})
 	var col: Color = CATEGORY_COLORS.get(str(p.get("category", "")), Props.CARTON)
 	var v := clampf(float(p.get("volume", 1.0)), 0.3, 30.0)
@@ -129,3 +133,105 @@ static func aabb_of(n: Node3D) -> AABB:
 		box = b if first else box.merge(b)
 		first = false
 	return box
+
+
+# --- Kodla yapılan ürünler (Claude Design "Raflardaki ürünler" çizimlerine göre) -------------
+# Ölçüler metre; taban y=0, önü +z (rafın önü, kameraya bakar).
+
+static func _b(r: Node3D, x: float, y: float, z: float, w: float, h: float, d: float, c: String) -> MeshInstance3D:
+	return Props.box(r, Vector3(w, h, d), Color(c), Vector3(x, y + h * 0.5, z))
+
+
+static func _c(r: Node3D, x: float, y: float, z: float, rad: float, h: float, c: String, top := -1.0) -> MeshInstance3D:
+	return Props.cyl(r, rad, h, Color(c), Vector3(x, y + h * 0.5, z), 14, top)
+
+
+## Rafa sığsın: genişlik 0.32 m, yükseklik 0.46 m'yi aşarsa orantılı küçültür.
+static func _limit(n: Node3D) -> void:
+	var box := aabb_of(n)
+	var k := minf(1.0, minf(0.32 / maxf(box.size.x, 0.001), 0.46 / maxf(box.size.y, 0.001)))
+	if k < 1.0:
+		for ch in n.get_children():
+			var c3 := ch as Node3D
+			c3.position *= k
+			c3.scale *= k
+
+
+static func _coded(pid: String) -> Node3D:
+	var r := Node3D.new()
+	match pid:
+		"charger":
+			_b(r, 0, 0, 0, 0.07, 0.07, 0.06, "#F4F4F2")
+			for z in [-0.012, 0.012]:
+				_b(r, 0.045, 0.03, z, 0.02, 0.008, 0.006, "#B9BEC6")
+			_b(r, 0, 0.07, 0, 0.03, 0.004, 0.012, "#4f7cac")
+			for i in 3:
+				_c(r, -0.07, 0.006 * i, 0.04, 0.035 - i * 0.003, 0.006, "#30343A")
+		"pen_set":
+			_b(r, 0, 0, 0, 0.2, 0.025, 0.09, "#DCE6F0")
+			var cols := ["#2459B0", "#C0392B", "#2E8B57", "#1F2328"]
+			for i in 4:
+				_b(r, 0, 0.025, -0.03 + i * 0.02, 0.17, 0.012, 0.012, cols[i])
+				_b(r, 0.09, 0.025, -0.03 + i * 0.02, 0.012, 0.012, 0.012, "#C9CED6")
+		"towel":
+			var cols := ["#3FA7A0", "#F4F2EC", "#E9826F"]
+			for i in 3:
+				_b(r, 0, i * 0.045, 0, 0.26, 0.042, 0.17, cols[i])
+			_b(r, 0, 0, 0, 0.03, 0.137, 0.172, "#D9A15B")
+		"speaker":
+			_c(r, 0, 0, 0, 0.06, 0.17, "#2A2E33")
+			_c(r, 0, 0.05, 0, 0.062, 0.008, "#2F6FD6")
+			_c(r, 0, 0.17, 0, 0.035, 0.004, "#5B6068")
+		"backpack":
+			_b(r, 0, 0, 0, 0.26, 0.36, 0.13, "#2F6FD6")
+			_b(r, 0, 0.04, 0.085, 0.2, 0.15, 0.04, "#24456E")
+			_b(r, 0, 0.36, 0, 0.12, 0.03, 0.03, "#1F2328")
+			_b(r, 0, 0.1, 0.106, 0.12, 0.012, 0.004, "#F2C230")
+			for x in [-0.08, 0.08]:
+				_b(r, x, 0.05, -0.075, 0.04, 0.28, 0.02, "#24456E")
+		"lamp":
+			_c(r, 0, 0, 0, 0.08, 0.025, "#2A2E33")
+			_b(r, 0, 0.025, 0, 0.018, 0.25, 0.018, "#4A5059")
+			_b(r, 0.06, 0.26, 0, 0.14, 0.018, 0.018, "#4A5059")
+			_c(r, 0.13, 0.17, 0, 0.09, 0.1, "#F2C230", 0.04)
+		"keyboard":
+			# Uzun kenarı rafın derinliğine (z) yatırılır
+			_b(r, 0, 0, 0, 0.14, 0.025, 0.44, "#2A2E33")
+			for row in 4:
+				for k in 12:
+					_b(r, -0.045 + row * 0.03, 0.025, -0.19 + k * 0.0345, 0.024, 0.008, 0.028, "#4A5059")
+			_b(r, 0.062, 0.025, 0, 0.012, 0.008, 0.2, "#4A5059")
+		"pillow":
+			_b(r, 0, 0, 0, 0.26, 0.1, 0.36, "#EFE3CF")
+			_b(r, 0, 0.1, 0, 0.2, 0.025, 0.3, "#F6ECDC")
+			_b(r, 0, 0.06, 0, 0.264, 0.008, 0.364, "#C9844F")
+		"paint_kit":
+			_b(r, 0, 0, 0, 0.26, 0.025, 0.14, "#F4F4F2")
+			var cols := ["#C0392B", "#F2C230", "#2E8B57", "#2F6FD6", "#8E5CC4", "#1F2328"]
+			for i in 6:
+				_b(r, -0.09 + (i % 3) * 0.06, 0.025, -0.03 + (i / 3) * 0.055, 0.045, 0.008, 0.04, cols[i])
+			_b(r, 0.11, 0.025, 0, 0.03, 0.006, 0.12, "#9C7246")
+		"kettle":
+			_c(r, 0, 0, 0, 0.1, 0.02, "#2A2E33")
+			_c(r, 0, 0.02, 0, 0.085, 0.2, "#C9CED6")
+			_b(r, -0.11, 0.08, 0, 0.03, 0.14, 0.03, "#2A2E33")
+			_b(r, 0.1, 0.15, 0, 0.05, 0.03, 0.03, "#C9CED6")
+			_c(r, 0, 0.22, 0, 0.03, 0.015, "#2A2E33")
+		"monitor":
+			# Rafta kutusuyla durur: kutunun önünde ekran resmi
+			_b(r, 0, 0, 0, 0.3, 0.42, 0.14, "#E9E4DA")
+			_b(r, 0, 0.1, 0.071, 0.26, 0.17, 0.004, "#1F2328")
+			_b(r, 0, 0.11, 0.074, 0.23, 0.14, 0.004, "#8FD3FF")
+			_b(r, 0, 0.33, 0.071, 0.2, 0.04, 0.004, "#4f7cac")
+		"desk_organizer":
+			_b(r, -0.06, 0, 0, 0.12, 0.14, 0.12, "#C89A62")
+			_b(r, 0.07, 0, 0, 0.14, 0.07, 0.12, "#B5874F")
+			_b(r, 0.07, 0.07, -0.04, 0.14, 0.05, 0.04, "#C89A62")
+			var cols := ["#2459B0", "#C0392B", "#2E8B57"]
+			for i in 3:
+				_b(r, -0.08 + i * 0.02, 0.14, -0.02 + i * 0.015, 0.008, 0.07, 0.008, cols[i])
+			_b(r, 0.07, 0.07, 0.02, 0.1, 0.012, 0.07, "#F4F2EC")
+		_:
+			r.free()
+			return null
+	return r
