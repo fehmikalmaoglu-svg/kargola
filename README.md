@@ -42,6 +42,9 @@ ekran görüntüleri kaydeder.
   Kameraya bakan duvarlar alçalır.
 - **Bant:** masadan rampalara giden yer bandı ızgarada sabit bir nesnedir (x=10, y=1..8; uçları geçit).
   Eski kayıtlara yüklenirken eklenir, üstünde kalan karakterler yakın boş kareye alınır.
+- **Tedarik:** adetle sipariş (adetler kolilere bölünür), otomatik tedarik anahtarı (stok + yoldaki
+  eşiğin altına inince sipariş). **Siparişler:** K-gün-sıra numarası, teslimde 1-5 yıldız, son gönderilenler.
+  Bant firma alanlarına ayırma kollarıyla dağıtır.
 - Arayüz akışı doğrulaması: `godot --headless --path . --script res://tools/verify_ui.gd`
 
 ## Seviye ve kayıt

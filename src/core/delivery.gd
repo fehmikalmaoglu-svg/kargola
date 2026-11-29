@@ -17,5 +17,13 @@ static func star_delta(data: GameData, order: Order, delivered_at: int) -> float
 	return data.bal_float("star_on_time")
 
 
+## Müşterinin verdiği yıldız: zamanında 5; gecikmede saat başına düşer, en az 1.
+static func rating(order: Order, delivered_at: int) -> int:
+	var late := delivered_at - order.deadline
+	if late <= 0:
+		return 5
+	return clampi(4 - late / 60, 1, 4)
+
+
 static func apply_star(current: float, delta: float) -> float:
 	return clampf(current + delta, 0.0, 5.0)

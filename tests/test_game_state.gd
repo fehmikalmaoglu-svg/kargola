@@ -199,3 +199,42 @@ func test_old_save_gets_conveyor_and_agents_moved() -> bool:
 	assert_true(gs.grid.is_walkable(gs.player.cell), "oyuncu banttan indirildi")
 	assert_true((gs.player.cell - Vector2i(10, 8)).length() <= 1.5, "en yakın kareye")
 	return true
+
+
+func test_order_codes_ratings_and_recent() -> bool:
+	var s := GameState.new_game(data, 3)
+	_run_minutes(s, 120)
+	var os := s.sorted_orders()
+	os.sort_custom(func(a: Order, b: Order) -> bool: return a.id < b.id)
+	assert_true(os.size() >= 2, "siparişler geldi")
+	assert_eq(os[0].code, "K-1-01", "ilk sipariş kodu")
+	assert_eq(os[1].code, "K-1-02", "ikinci sipariş kodu")
+	var o := os[0]
+	assert_true(_pack(s, o), "paketlendi")
+	_run_minutes(s, 900)
+	assert_eq(o.status, Order.Status.DELIVERED, "teslim edildi")
+	assert_true(o.rating >= 1 and o.rating <= 5, "puan verildi")
+	assert_eq(s.recent[0]["code"], o.code, "son gönderilenlerde")
+	var late := Order.new()
+	late.deadline = 100
+	assert_eq(Delivery.rating(late, 90), 5, "zamanında 5")
+	assert_eq(Delivery.rating(late, 130), 4, "az gecikme 4")
+	assert_eq(Delivery.rating(late, 1000), 1, "çok gecikme 1")
+	return true
+
+
+func test_release_order_returns_cart_to_shelves() -> bool:
+	var s := GameState.new_game(data, 4)
+	_run_minutes(s, 60)
+	var o: Order = s.sorted_orders()[0]
+	var sid: int = s.shelves.keys()[0]
+	var pid := s.shelves[sid].product_id
+	var before := s.stock_units(pid)
+	assert_true(s.select_order(o.id), "seçildi")
+	assert_eq(s.pick_from(sid), "ok", "raftan alındı")
+	assert_true(s.release_order(), "bırakıldı")
+	assert_eq(o.status, Order.Status.NEW, "yeniye döndü")
+	assert_eq(s.active_order_id, -1, "etkin sipariş yok")
+	assert_true(s.player.cart.is_empty(), "sepet boşaldı")
+	assert_eq(s.stock_units(pid), before, "ürün rafına döndü")
+	return true

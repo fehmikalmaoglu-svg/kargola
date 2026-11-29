@@ -52,6 +52,14 @@ func _initialize() -> void:
 	main._refresh_ui()
 	await _frames(1)
 	await _shot("orders")
+	var row: Dictionary = main._orders._rows[o.id]
+	print("order card: head='", (row["head"] as Label).text, "' status='", (row["status"] as Label).text,
+		"' action='", (row["action"] as Button).text, "' disabled=", (row["action"] as Button).disabled,
+		" secondary='", (row["secondary"] as Button).text, "'")
+	main._go_to_table()
+	print("go to table: moving=", st.player.is_moving(), " pending=", main._pending)
+	st.player.stop()
+	main._pending = {}
 	main._try_open_packing()
 	await _frames(1)
 	var ps: PackingScreen = main._packing
@@ -65,6 +73,21 @@ func _initialize() -> void:
 	ps._on_send()
 	await _frames(1)
 	print("  after send visible=", ps.visible)
+	main._refresh_ui()
+	print("  after send status='", (row["status"] as Label).text, "'")
+	# Siparişi bırak: yeni bir sipariş seç, bir ürün al, bırak
+	while st.orders.values().filter(func(x: Order) -> bool: return x.status == Order.Status.NEW).is_empty():
+		st.tick(st.clock.minute + 1)
+		st.clock.minute += 1
+	var o2: Order = st.orders.values().filter(func(x: Order) -> bool: return x.status == Order.Status.NEW)[0]
+	st.select_order(o2.id)
+	main._on_release_order()
+	print("release: status=", o2.status, " active=", st.active_order_id, " msg='", main._message.text, "'")
+	st.auto_supply = true
+	main._open_management(0)
+	await _frames(1)
+	print("stock auto toggle=", main._stock._auto.button_pressed, " rows=", main._stock._product_rows.size())
+	main._management.close_window()
 
 	main._show_message("Deneme mesajı", 2.0)
 	await _frames(1)

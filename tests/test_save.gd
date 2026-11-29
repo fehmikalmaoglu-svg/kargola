@@ -161,3 +161,19 @@ func test_old_save_gets_current_cart_capacity() -> bool:
 	assert_true(r["ok"], "yüklendi")
 	assert_eq((r["state"] as GameState).player.capacity, data.bal_int("cart_capacity"), "sepet güncel kapasitede")
 	return true
+
+
+func test_new_fields_round_trip() -> bool:
+	var s := GameState.new_game(data, 5)
+	s.auto_supply = true
+	s.day_seq = 4
+	s.recent.append({"code": "K-1-01", "recipient": "A", "city": "B", "items": {"mug": 2}, "carrier_id": "marti", "rating": 4})
+	s.order_supply_units("mug", 7)
+	var r := SaveGame.from_dict(data, JSON.parse_string(SaveGame.to_json(s, 1)))
+	assert_true(r["ok"], "yüklendi")
+	var g: GameState = r["state"]
+	assert_true(g.auto_supply, "otomatik tedarik")
+	assert_eq(g.day_seq, 4, "gün sırası")
+	assert_eq(g.recent[0]["rating"], 4, "son gönderilen")
+	assert_eq(g.incoming_units("mug"), 7, "eksik koli adedi korunur")
+	return true

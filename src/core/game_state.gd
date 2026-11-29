@@ -38,6 +38,9 @@ var workers: Array[Worker] = []
 var candidates: Array[Dictionary] = []          # işe alım ekranındaki adaylar
 var hire_rng := RandomNumberGenerator.new()     # adaylar sipariş akışını etkilemesin diye ayrı
 var next_worker_id := 1
+var auto_supply := false                         # stok azalınca kendiliğinden tedarik
+var recent: Array[Dictionary] = []               # son teslim edilenler (yeniden eskiye)
+var day_seq := 0                                 # günün sipariş sırası (K-gün-sıra)
 ## Sahnenin göstereceği olaylar: {"type": String, ...}. Sahne okuyup boşaltır.
 var events: Array[Dictionary] = []
 
@@ -167,11 +170,15 @@ func tick(minute: int) -> void:
 	var mod := minute % GameClock.MINUTES_PER_DAY
 	if minute >= next_order_at and open_order_count() < data.bal_int("max_open_orders"):
 		var o := generator.generate(rng, minute, level)
+		day_seq += 1
+		o.code = "K-%d-%02d" % [clock.day(), day_seq]
 		orders[o.id] = o
 		events.append({"type": "order_new", "order_id": o.id})
 		next_order_at = minute + generator.next_interval(rng)
 	_advance_conveyor(minute)
 	_advance_supply(minute)
+	if auto_supply:
+		_auto_supply()
 	for cid in unlocked_carriers():
 		var pickups: Array = data.carriers[cid]["pickups"]
 		if mod in pickups:
@@ -190,6 +197,7 @@ func start_next_day() -> void:
 
 func _reset_day() -> void:
 	next_order_at = clock.minute + 5
+	day_seq = 0
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
 		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0}
 
@@ -295,6 +303,35 @@ func select_order(id: int) -> bool:
 
 func active_order() -> Order:
 	return orders.get(active_order_id)
+
+
+## "Siparişi bırak": etkin sipariş yeniye döner, sepetteki ürünleri rafına geri konur.
+func release_order() -> bool:
+	var o := active_order()
+	if o == null or o.status != Order.Status.PICKING:
+		return false
+	o.status = Order.Status.NEW
+	o.picker = 0
+	active_order_id = -1
+	for pid: String in player.cart.keys():
+		var left: int = player.cart[pid]
+		for id in shelves_for(pid):
+			var put := mini(left, shelves[id].free_space())
+			shelves[id].add(put)
+			left -= put
+		if left > 0:
+			player.cart[pid] = left
+		else:
+			player.cart.erase(pid)
+	return true
+
+
+## Sipariş bantta mı (paketlendi, rampaya gidiyor)?
+func on_conveyor(order_id: int) -> bool:
+	for pkg: Dictionary in conveyor:
+		if pkg["order_id"] == order_id:
+			return true
+	return false
 
 
 ## Raftan bir ürün al. Sonuç: "ok", "unassigned", "cart_full", "empty".
@@ -503,19 +540,29 @@ func assign_shelf(shelf_id: int, pid: String) -> bool:
 
 
 func carton_price(pid: String) -> int:
-	return int(data.products[pid]["cost"]) * data.bal_int("carton_units")
+	return unit_cost(pid) * data.bal_int("carton_units")
 
 
-## Tedarikçiden koli siparişi; bedel sipariş anında ödenir, tır gecikmeyle gelir.
+func unit_cost(pid: String) -> int:
+	return int(data.products[pid]["cost"])
+
+
+## Tedarikçiden koli siparişi (eski arayüz): koli sayısı kadar tam koli.
 func order_supply(pid: String, cartons: int = 1) -> bool:
-	if cartons <= 0 or not pid in data.products_unlocked_at(level):
+	return order_supply_units(pid, cartons * data.bal_int("carton_units"))
+
+
+## Adetle tedarik: bedel anında ödenir, tır gecikmeyle gelir, adetler kolilere bölünür.
+func order_supply_units(pid: String, units: int) -> bool:
+	if units <= 0 or not pid in data.products_unlocked_at(level):
 		return false
-	var cost := carton_price(pid) * cartons
+	var cost := unit_cost(pid) * units
 	if money < cost:
 		return false
 	money -= cost
 	day_stats["supply_costs"] += cost
-	supply.append({"product_id": pid, "cartons": cartons,
+	var cu := data.bal_int("carton_units")
+	supply.append({"product_id": pid, "cartons": ceili(float(units) / cu), "units": units,
 		"arrive_at": clock.minute + data.bal_int("supply_delay_minutes")})
 	return true
 
@@ -525,8 +572,35 @@ func incoming_units(pid: String) -> int:
 	var n := 0
 	for s: Dictionary in supply:
 		if s["product_id"] == pid:
-			n += int(s["cartons"]) * data.bal_int("carton_units")
+			n += _supply_units(s)
 	return n
+
+
+func _supply_units(s: Dictionary) -> int:
+	return int(s.get("units", int(s["cartons"]) * data.bal_int("carton_units")))
+
+
+## Depodaki toplam adet: raflar + mal kabul + taşınan koli + sepet.
+func stock_units(pid: String) -> int:
+	var n := receiving_units(pid) + int(player.cart.get(pid, 0))
+	for id in shelves_for(pid):
+		n += shelves[id].count
+	if not player.carton.is_empty() and player.carton["product_id"] == pid:
+		n += int(player.carton["units"])
+	return n
+
+
+## Otomatik tedarik: rafı olan açık ürünlerde stok + yoldaki eşiğin altına inince, para yetiyorsa sipariş verir.
+func _auto_supply() -> void:
+	var below := data.bal_int("auto_supply_below")
+	var units := data.bal_int("auto_supply_units")
+	for pid: String in data.products_unlocked_at(level):
+		if shelves_for(pid).is_empty():
+			continue
+		if stock_units(pid) + incoming_units(pid) >= below:
+			continue
+		if order_supply_units(pid, units):
+			events.append({"type": "auto_supply", "product_id": pid, "units": units})
 
 
 func receiving_units(pid: String) -> int:
@@ -603,8 +677,11 @@ func _advance_supply(minute: int) -> void:
 	var still: Array[Dictionary] = []
 	for s: Dictionary in supply:
 		if minute >= int(s["arrive_at"]):
-			for i in int(s["cartons"]):
-				receiving.append({"product_id": s["product_id"], "units": data.bal_int("carton_units")})
+			var left := _supply_units(s)
+			var cu := data.bal_int("carton_units")
+			while left > 0:
+				receiving.append({"product_id": s["product_id"], "units": mini(cu, left)})
+				left -= cu
 			events.append({"type": "supply_arrived", "product_id": s["product_id"], "cartons": s["cartons"]})
 		else:
 			still.append(s)
@@ -642,6 +719,11 @@ func _deliver(o: Order, minute: int) -> int:
 	o.delivered_at = minute
 	money += paid
 	stars = Delivery.apply_star(stars, Delivery.star_delta(data, o, minute))
+	o.rating = Delivery.rating(o, minute)
+	recent.push_front({"code": o.display_code(), "recipient": o.recipient, "city": o.city,
+		"items": o.items.duplicate(), "carrier_id": o.carrier_id, "rating": o.rating})
+	while recent.size() > data.bal_int("recent_shipments"):
+		recent.pop_back()
 	add_xp(data.bal_int("xp_late" if late else "xp_on_time"))
 	day_stats["income"] += paid
 	day_stats["delivered"] += 1

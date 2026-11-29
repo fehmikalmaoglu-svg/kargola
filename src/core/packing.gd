@@ -68,7 +68,7 @@ func put_on_conveyor() -> bool:
 func label_text() -> String:
 	if step < Step.LABELED:
 		return ""
-	return "#%d  %s — %s  [%s]" % [order.id, order.recipient, order.city, data.carriers[order.carrier_id]["name"]]
+	return "%s  %s — %s  [%s]" % [order.display_code(), order.recipient, order.city, data.carriers[order.carrier_id]["name"]]
 
 
 func _advance(from: Step, to: Step) -> bool:

@@ -125,3 +125,39 @@ func test_stock_unblocks_waiting_order() -> bool:
 	s.store_carton(s.take_carton())
 	assert_false(s.waiting_for_stock(o), "rafa dizilince bekleme biter")
 	return true
+
+
+func test_supply_by_units_splits_into_cartons() -> bool:
+	var s := GameState.new_game(data, 1)
+	var m := s.money
+	assert_true(s.order_supply_units("mug", 7), "7 adet sipariş")
+	assert_eq(s.money, m - 7 * s.unit_cost("mug"), "adet başı ödenir")
+	assert_eq(s.incoming_units("mug"), 7, "yolda 7")
+	_run_minutes(s, data.bal_int("supply_delay_minutes"))
+	assert_eq(s.receiving.size(), 2, "iki koli")
+	assert_eq(s.receiving_units("mug"), 7, "toplam 7")
+	assert_eq(int(s.receiving[1]["units"]), 7 - data.bal_int("carton_units"), "son koli eksik")
+	return true
+
+
+func test_auto_supply_orders_when_low() -> bool:
+	var s := GameState.new_game(data, 1)
+	var sid: int = s.shelves.keys()[0]
+	var pid := s.shelves[sid].product_id
+	for id in s.shelves_for(pid):
+		s.shelves[id].count = 0
+	s.tick(s.clock.minute)
+	assert_eq(s.incoming_units(pid), 0, "kapalıyken sipariş yok")
+	s.auto_supply = true
+	s.tick(s.clock.minute)
+	assert_eq(s.incoming_units(pid), data.bal_int("auto_supply_units"), "eşik altında sipariş verildi")
+	s.tick(s.clock.minute)
+	assert_eq(s.incoming_units(pid), data.bal_int("auto_supply_units"), "yoldaki sayılır, ikinci sipariş yok")
+	var s2 := GameState.new_game(data, 1)
+	for id in s2.shelves_for(pid):
+		s2.shelves[id].count = 0
+	s2.money = 0
+	s2.auto_supply = true
+	s2.tick(s2.clock.minute)
+	assert_eq(s2.incoming_units(pid), 0, "para yoksa sipariş yok")
+	return true

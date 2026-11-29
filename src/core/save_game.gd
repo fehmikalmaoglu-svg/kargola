@@ -62,6 +62,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
 		"workers": workers, "candidates": gs.candidates.duplicate(true), "next_worker_id": gs.next_worker_id,
+		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
 	}
 
 
@@ -339,10 +340,24 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	for c: Dictionary in d["conveyor"]:
 		gs.conveyor.append({"order_id": int(c["order_id"]), "carrier_id": str(c["carrier_id"]), "arrive_at": int(c["arrive_at"])})
 	for s: Dictionary in d["supply"]:
-		gs.supply.append({"product_id": str(s["product_id"]), "cartons": int(s["cartons"]), "arrive_at": int(s["arrive_at"])})
+		var entry := {"product_id": str(s["product_id"]), "cartons": int(s["cartons"]), "arrive_at": int(s["arrive_at"])}
+		if s.has("units"):
+			entry["units"] = int(s["units"])
+		gs.supply.append(entry)
 	for c: Dictionary in d["receiving"]:
 		gs.receiving.append({"product_id": str(c["product_id"]), "units": int(c["units"])})
 	gs.receiving_object = int(d["receiving_object"])
+	gs.auto_supply = bool(d.get("auto_supply", false))
+	gs.day_seq = int(d.get("day_seq", 0))
+	for r: Variant in d.get("recent", []):
+		if r is Dictionary:
+			var rd: Dictionary = r
+			var items: Dictionary = {}
+			for k: String in rd.get("items", {}):
+				items[k] = int(rd["items"][k])
+			gs.recent.append({"code": str(rd.get("code", "")), "recipient": str(rd.get("recipient", "")),
+				"city": str(rd.get("city", "")), "items": items, "carrier_id": str(rd.get("carrier_id", "")),
+				"rating": int(rd.get("rating", 0))})
 	gs.next_order_at = int(d["next_order_at"])
 	gs.day_stats = {}
 	for k: String in d["day_stats"]:

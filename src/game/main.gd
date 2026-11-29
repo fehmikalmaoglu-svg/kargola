@@ -320,6 +320,8 @@ func _build_ui() -> void:
 	_orders.offset_bottom = -12
 	_orders.select_requested.connect(_on_select_order)
 	_orders.courier_requested.connect(_on_courier)
+	_orders.release_requested.connect(_on_release_order)
+	_orders.table_requested.connect(_go_to_table)
 	root.add_child(_orders)
 
 	_stock = StockPanel.new(state)
@@ -522,10 +524,10 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(Props.conveyor(float(sz.y)))
 		"ramp":
 			var cid := state.carrier_of_ramp_object(id)
-			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW)))
+			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW), str(data.carriers[cid]["name"])))
 			var stack := Node3D.new()
 			stack.name = "Stack"
-			stack.position.y = 0.19
+			stack.position = Vector3(-0.05, 0.0, 0)
 			root.add_child(stack)
 			var label := _label3d("")
 			label.position.y = 1.7
@@ -579,7 +581,7 @@ func _refresh_ramps() -> void:
 			for c in stack.get_children():
 				c.queue_free()
 			for i in count:
-				Props.carton(stack, Vector3(0.36, 0.28, 0.36), Vector3(-0.2 + (i % 2) * 0.4, (i / 6) * 0.3, -0.7 + ((i / 2) % 3) * 0.45))
+				Props.carton(stack, Vector3(0.34, 0.26, 0.34), Vector3(-0.17 + (i % 2) * 0.36, (i / 6) * 0.27, -0.6 + ((i / 2) % 3) * 0.4))
 
 
 func _refresh_table_labels() -> void:
@@ -669,10 +671,33 @@ func _update_packages() -> void:
 			_packages[oid] = b
 		var t := 1.0 - (float(pkg["arrive_at"]) - now) / dur
 		_packages[oid].position = _along(_belt_path(pkg["carrier_id"]), t)
+	_update_paddles(now, dur)
 	for oid: int in _packages.keys():
 		if not alive.has(oid):
 			_packages[oid].queue_free()
 			_packages.erase(oid)
+
+
+## Ayırma kolları: firmasının paketi kavşağa yaklaşınca kol bandın üstüne döner.
+func _update_paddles(now: float, dur: float) -> void:
+	var dt := get_process_delta_time()
+	for cid: String in state.ramp_objects:
+		var id := state.ramp_objects[cid]
+		if not _visuals.has(id):
+			continue
+		var paddle := _visuals[id].find_child("Paddle", true, false) as Node3D
+		if paddle == null:
+			continue
+		var rz := _footprint_center(grid.object_cells(id)).z
+		var open := false
+		for pkg: Dictionary in state.conveyor:
+			if pkg["carrier_id"] != cid:
+				continue
+			var t := 1.0 - (float(pkg["arrive_at"]) - now) / dur
+			var p := _along(_belt_path(cid), t)
+			if absf(p.z - rz) < 1.2 and absf(p.x - BELT_X) < 0.6 and p.y < 1.0:
+				open = true
+		paddle.rotation.y = lerpf(paddle.rotation.y, deg_to_rad(-50.0) if open else 0.0, minf(1.0, dt * 8.0))
 
 
 func _spawn_truck(cid: String) -> void:
@@ -743,7 +768,7 @@ func _handle_events() -> void:
 			"order_new":
 				var o: Order = state.orders.get(e["order_id"])
 				if o != null:
-					_show_message("Yeni sipariş #%d — %s, %s" % [o.id, o.recipient, o.city], 2.5)
+					_show_message("Yeni sipariş %s — %s, %s" % [o.display_code(), o.recipient, o.city], 2.5)
 			"truck":
 				_spawn_truck(e["carrier_id"])
 				var cname: String = data.carriers[e["carrier_id"]]["name"]
@@ -768,7 +793,10 @@ func _handle_events() -> void:
 				_show_message("Tedarik tırı geldi: %d koli %s mal kabule indi" % [
 					e["cartons"], data.products[e["product_id"]]["name"]], 4.0)
 			"courier":
-				_show_message("Acil kurye #%d'yi götürdü: +₺%d, ücret ₺%d" % [e["order_id"], e["paid"], e["fee"]], 4.0)
+				var co: Order = state.orders.get(e["order_id"])
+				_show_message("Acil kurye %s siparişini götürdü: +%d ₺, ücret %d ₺" % [co.display_code() if co != null else "", e["paid"], e["fee"]], 4.0)
+			"auto_supply":
+				_show_message("Otomatik tedarik: %d adet %s" % [e["units"], data.products[e["product_id"]]["name"]], 3.0)
 			"day_over":
 				_close_packing()
 				_open_modal(true)
@@ -915,6 +943,21 @@ func _play_click(cell: Vector2i) -> void:
 		_on_player_arrived()
 
 
+func _on_release_order() -> void:
+	if state.release_order():
+		_pending = {}
+		_show_message("Sipariş bırakıldı — sepetteki ürünler rafına kondu", 3.0)
+	_refresh_ui()
+
+
+func _go_to_table() -> void:
+	var tables := grid.objects_of_kind("table")
+	if tables.is_empty():
+		_show_message("Depoda paketleme masası yok — İnşa sekmesinden koy")
+		return
+	_play_click(grid.object_cells(tables[0])[0])
+
+
 func _on_player_arrived() -> void:
 	if _pending.is_empty():
 		return
@@ -1001,9 +1044,9 @@ func _on_select_order(id: int) -> void:
 	if state.select_order(id):
 		var o := state.orders[id]
 		if state.waiting_for_stock(o):
-			_show_message("#%d için stok yetersiz — sipariş stok bekliyor" % o.id, 4.0)
+			_show_message("%s için stok yetersiz — sipariş stok bekliyor" % o.display_code(), 4.0)
 		else:
-			_show_message("#%d hazırlanıyor — sarı işaretli raflardan topla, sonra masaya git" % o.id, 4.0)
+			_show_message("%s hazırlanıyor — sarı işaretli raflardan topla, sonra masaya git" % o.display_code(), 4.0)
 	_refresh_ui()
 
 

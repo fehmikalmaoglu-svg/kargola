@@ -24,6 +24,13 @@ var delivered_at: int = -1
 var picker: int = 0    # toplayan: 0 yok, -1 oyuncu, >0 çalışan id
 var packer: int = 0    # paketleyen: 0 yok, -1 oyuncu, >0 çalışan id
 var staged: Dictionary[String, int] = {}  # masaya bırakılmış ürünler
+var code: String = ""      # ekranda görünen no: K-<gün>-<sıra>
+var rating: int = 0        # teslimde verilen yıldız (1-5), teslim edilmediyse 0
+
+
+## Ekranda gösterilecek sipariş no (eski kayıtlarda kod yoksa #id).
+func display_code() -> String:
+	return code if code != "" else "#%d" % id
 
 
 func is_late(now: int) -> bool:
@@ -78,6 +85,7 @@ func to_dict() -> Dictionary:
 		"carrier_id": carrier_id, "created_at": created_at, "deadline": deadline,
 		"status": int(status), "delivered_at": delivered_at,
 		"picker": picker, "packer": packer, "staged": staged.duplicate(),
+		"code": code, "rating": rating,
 	}
 
 
@@ -96,6 +104,8 @@ static func from_dict(d: Dictionary) -> Order:
 	o.delivered_at = int(d["delivered_at"])
 	o.picker = int(d.get("picker", 0))
 	o.packer = int(d.get("packer", 0))
+	o.code = str(d.get("code", ""))
+	o.rating = int(d.get("rating", 0))
 	var st: Dictionary = d.get("staged", {})
 	for k: String in st:
 		o.staged[k] = int(st[k])

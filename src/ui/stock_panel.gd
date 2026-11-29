@@ -1,5 +1,5 @@
 ## Stok sekmesi (Depo yönetimi penceresinde).
-## Ürünler: depodaki / mal kabuldeki / yoldaki adet ve tedarikçiden koli siparişi.
+## Üstte otomatik tedarik anahtarı. Ürünler: raftaki / yoldaki adet, adet seçip tedarik.
 ## Raflar: her rafa tek ürün atama (raf doluyken değiştirilemez).
 class_name StockPanel
 extends PanelContainer
@@ -12,26 +12,65 @@ var _racks_box: VBoxContainer
 var _product_rows: Dictionary[String, Dictionary] = {}
 var _rack_rows: Dictionary[int, Dictionary] = {}
 var _choices: Array[String] = []   # OptionButton sırası: "" + açık ürünler
+var _qty: Dictionary[String, int] = {}  # ürün -> seçilen tedarik adedi
+var _auto: CheckButton
 
 
 func _init(game_state: GameState) -> void:
 	state = game_state
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	visible = false
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	add_child(v)
+
+	var auto_card := PanelContainer.new()
+	auto_card.add_theme_stylebox_override("panel", UiStyle.card(12, 10))
+	var ah := HBoxContainer.new()
+	ah.add_theme_constant_override("separation", 10)
+	auto_card.add_child(ah)
+	_auto = CheckButton.new()
+	_auto.focus_mode = Control.FOCUS_NONE
+	_auto.text = "Otomatik tedarik"
+	_auto.add_theme_font_override("font", UiStyle.bold_font())
+	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+		_auto.add_theme_color_override(k, UiStyle.TEXT)
+	_auto.toggled.connect(_on_auto)
+	ah.add_child(_auto)
+	var hint := UiStyle.label("Stok + yoldaki %d'ün altına inince, paran yetiyorsa %d adet tedarik verilir. Tedarik %s sonra mal kabule gelir." % [
+		state.data.bal_int("auto_supply_below"), state.data.bal_int("auto_supply_units"),
+		UiStyle.duration_text(state.data.bal_int("supply_delay_minutes"))], 12, UiStyle.TEXT_DIM, true)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ah.add_child(hint)
+	v.add_child(auto_card)
+
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
-	add_child(cols)
-	_products_box = _column(cols, "Ürünler ve tedarik", "Koli %d adet · tır %d dk sonra mal kabule gelir" % [
-		state.data.bal_int("carton_units"), state.data.bal_int("supply_delay_minutes")])
-	_racks_box = _column(cols, "Raflar", "Her rafa tek ürün. Dolu rafın ürünü değiştirilemez.")
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	for spec: Array in [["ÜRÜN", 0], ["RAFTA", 120], ["YOLDA", 48], ["ADET", 100], ["", 150]]:
+		var l := UiStyle.caption(spec[0])
+		if spec[1] == 0:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			l.custom_minimum_size = Vector2(spec[1], 0)
+		head.add_child(l)
+	_products_box = _column(cols, "Ürünler ve tedarik", head, 3.0)
+	_racks_box = _column(cols, "Raflar", UiStyle.label("Her rafa tek ürün. Dolu rafın ürünü değiştirilemez.", 12, UiStyle.TEXT_DIM, true), 1.3)
 
 
-func _column(parent: Container, title: String, hint: String) -> VBoxContainer:
+func _column(parent: Container, title: String, sub: Control, ratio: float) -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_stretch_ratio = ratio
 	col.add_theme_constant_override("separation", 6)
 	col.add_child(UiStyle.title(title, 16))
-	col.add_child(UiStyle.label(hint, 12, UiStyle.TEXT_DIM, true))
+	if sub is Label:
+		(sub as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(sub)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -46,7 +85,7 @@ func _column(parent: Container, title: String, hint: String) -> VBoxContainer:
 
 static func _card_row() -> Array:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UiStyle.card(10, 9))
+	card.add_theme_stylebox_override("panel", UiStyle.card(10, 8))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
@@ -59,23 +98,34 @@ func refresh() -> void:
 	var unlocked := state.data.products_unlocked_at(state.level)
 	if unlocked != _choices.slice(1):
 		_rebuild_rows(unlocked)
+	_auto.set_pressed_no_signal(state.auto_supply)
 	for pid: String in _product_rows:
 		var r := _product_rows[pid]
 		var on_shelf := state.stock_of(pid)
-		var parts: PackedStringArray = ["rafta %d" % on_shelf]
+		var cap := 0
+		for id in state.shelves_for(pid):
+			cap += state.shelves[id].capacity
+		var bar: ProgressBar = r["bar"]
+		bar.max_value = maxi(cap, 1)
+		bar.value = on_shelf
+		(r["fill"] as Label).text = "%d/%d" % [on_shelf, cap]
+		var inc := state.incoming_units(pid)
+		(r["inc"] as Label).text = str(inc) if inc > 0 else "—"
+		var notes: PackedStringArray = ["birim %d ₺" % state.unit_cost(pid)]
 		var rec := state.receiving_units(pid)
 		if rec > 0:
-			parts.append("mal kabulde %d" % rec)
-		var inc := state.incoming_units(pid)
-		if inc > 0:
-			parts.append("yolda %d" % inc)
-		if state.shelves_for(pid).is_empty():
-			parts.append("rafı yok!")
-		(r["info"] as Label).text = " · ".join(parts)
-		(r["info"] as Label).add_theme_color_override("font_color",
-			UiStyle.BAD if state.shelves_for(pid).is_empty() else UiStyle.TEXT_DIM)
+			notes.append("mal kabulde %d" % rec)
+		var no_rack := state.shelves_for(pid).is_empty()
+		if no_rack:
+			notes.append("rafı yok!")
+		(r["info"] as Label).text = " · ".join(notes)
+		(r["info"] as Label).add_theme_color_override("font_color", UiStyle.BAD if no_rack else UiStyle.TEXT_DIM)
+		var q: int = _qty.get(pid, 5)
+		(r["qty"] as Label).text = str(q)
+		var cost := q * state.unit_cost(pid)
 		var b: Button = r["buy"]
-		b.disabled = state.money < state.carton_price(pid)
+		b.text = "Tedarik ver · %s ₺" % TopBar._thousands(cost)
+		b.disabled = state.money < cost
 	# Raflar: yeni yerleştirilenler için satır ekle, kaldırılanları sil.
 	var ids: Array[int] = []
 	ids.assign(state.shelves.keys())
@@ -111,17 +161,52 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 		var row: HBoxContainer = cr[1]
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 0)
-		col.add_child(UiStyle.label("%s  ·  %.1f L" % [p["name"], float(p["volume"])], 14, UiStyle.TEXT, true))
-		var info := UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
+		col.add_theme_constant_override("separation", -2)
+		col.add_child(UiStyle.label(str(p["name"]), 14, UiStyle.TEXT, true))
+		var info := UiStyle.label("", 11, UiStyle.TEXT_DIM, true)
 		col.add_child(info)
 		row.add_child(col)
-		var buy := UiStyle.button("+1 koli %d ₺" % state.carton_price(pid), 13, "primary")
+		var fillbox := HBoxContainer.new()
+		fillbox.custom_minimum_size = Vector2(120, 0)
+		fillbox.add_theme_constant_override("separation", 6)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(56, 8)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fillbox.add_child(bar)
+		var fill := UiStyle.label("", 13, UiStyle.TEXT, true)
+		fill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fillbox.add_child(fill)
+		row.add_child(fillbox)
+		var inc := UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
+		inc.custom_minimum_size = Vector2(48, 0)
+		inc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(inc)
+		var qbox := HBoxContainer.new()
+		qbox.custom_minimum_size = Vector2(100, 0)
+		qbox.add_theme_constant_override("separation", 3)
+		qbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var minus := UiStyle.button("–", 14)
+		minus.custom_minimum_size = Vector2(28, 28)
+		minus.pressed.connect(_step.bind(pid, -1))
+		qbox.add_child(minus)
+		var qty := UiStyle.label("", 14, UiStyle.TEXT, true)
+		qty.custom_minimum_size = Vector2(34, 0)
+		qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		qty.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		qbox.add_child(qty)
+		var plus := UiStyle.button("+", 14)
+		plus.custom_minimum_size = Vector2(28, 28)
+		plus.pressed.connect(_step.bind(pid, 1))
+		qbox.add_child(plus)
+		row.add_child(qbox)
+		var buy := UiStyle.button("", 13, "primary")
+		buy.custom_minimum_size = Vector2(150, 0)
 		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy.pressed.connect(_on_buy.bind(pid))
 		row.add_child(buy)
 		_products_box.add_child(cr[0])
-		_product_rows[pid] = {"info": info, "buy": buy}
+		_product_rows[pid] = {"info": info, "buy": buy, "bar": bar, "fill": fill, "inc": inc, "qty": qty}
 	for id: int in _rack_rows:
 		(_rack_rows[id]["root"] as Node).queue_free()
 	_rack_rows.clear()
@@ -131,17 +216,18 @@ func _make_rack_row(id: int) -> Dictionary:
 	var cr := _card_row()
 	var row: HBoxContainer = cr[1]
 	var lbl := UiStyle.label("", 14, UiStyle.TEXT, true)
-	lbl.custom_minimum_size = Vector2(60, 0)
+	lbl.custom_minimum_size = Vector2(52, 0)
 	row.add_child(lbl)
 	var opt := OptionButton.new()
 	opt.focus_mode = Control.FOCUS_NONE
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.clip_text = true
 	for pid in _choices:
 		opt.add_item("— Atanmamış —" if pid == "" else state.data.products[pid]["name"])
 	opt.item_selected.connect(_on_assign.bind(id))
 	row.add_child(opt)
 	var fill := UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
-	fill.custom_minimum_size = Vector2(52, 0)
+	fill.custom_minimum_size = Vector2(44, 0)
 	fill.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(fill)
 	_racks_box.add_child(cr[0])
@@ -149,12 +235,23 @@ func _make_rack_row(id: int) -> Dictionary:
 
 
 func _on_buy(pid: String) -> void:
-	if state.order_supply(pid):
-		message.emit("%s: 1 koli sipariş edildi, tır %d dk sonra gelir" % [
-			state.data.products[pid]["name"], state.data.bal_int("supply_delay_minutes")])
+	var q: int = _qty.get(pid, 5)
+	if state.order_supply_units(pid, q):
+		message.emit("%s: %d adet tedarik verildi, %s sonra mal kabule gelir" % [
+			state.data.products[pid]["name"], q, UiStyle.duration_text(state.data.bal_int("supply_delay_minutes"))])
 	else:
 		message.emit("Para yetmiyor")
 	refresh()
+
+
+func _step(pid: String, d: int) -> void:
+	_qty[pid] = clampi(_qty.get(pid, 5) + d, 1, 50)
+	refresh()
+
+
+func _on_auto(on: bool) -> void:
+	state.auto_supply = on
+	message.emit("Otomatik tedarik " + ("açık" if on else "kapalı"))
 
 
 func _on_assign(index: int, id: int) -> void:

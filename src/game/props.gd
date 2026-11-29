@@ -120,7 +120,7 @@ static func _collect(root: Node3D, n: Node, xf: Transform3D, groups: Dictionary,
 	for c in n.get_children():
 		if not (c is Node3D) or c is Label3D:
 			continue
-		if String(c.name) in ["Stack", "Label", "LegL", "LegR", "ArmL", "ArmR"]:
+		if String(c.name) in ["Stack", "Label", "LegL", "LegR", "ArmL", "ArmR", "Paddle"]:
 			continue
 		var cxf := xf * (c as Node3D).transform
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null and (c as MeshInstance3D).get_child_count() == 0:
@@ -251,16 +251,46 @@ static func pallet(parent: Node3D, pos: Vector3) -> void:
 		box(parent, Vector3(0.82, 0.03, 0.22), WOOD, pos + Vector3(0, 0.095, -0.72 + i * 0.36))
 
 
-## Kargo rampası (1x2): kenarı ikaz çizgili rampa sacı, firma renginde şerit, lastik tampon.
-static func ramp(col: Color) -> Node3D:
+## Firma alanı (1x2, kökeni ayak izinin ortası): zeminde firma renginde çerçeveli alan ve adı,
+## duvar tarafında rampa sacı, banttan inen eğimli oluk ve bant üstünde ayırma kolu ("Paddle").
+static func ramp(col: Color, title: String = "") -> Node3D:
 	var root := Node3D.new()
-	box(root, Vector3(0.96, 0.18, 1.96), Color("#5B6068"), Vector3(0, 0.09, 0))
-	for i in 7:
-		box(root, Vector3(0.9, 0.01, 0.06), Color("#6E747C"), Vector3(0, 0.185, -0.8 + i * 0.27))
-	hazard_strip(root, 1.96, Vector2(0.1, 0.02), Vector3(-0.43, 0.19, 0), true)
-	box(root, Vector3(0.1, 0.19, 1.96), col, Vector3(0.43, 0.095, 0))
-	for sz in [-0.7, 0.7]:
-		box(root, Vector3(0.12, 0.3, 0.25), RUBBER, Vector3(0.5, 0.3, sz))
+	box(root, Vector3(0.98, 0.006, 1.98), Color(col.r, col.g, col.b, 0.2), Vector3(0, 0.004, 0))
+	for sz in [-0.97, 0.97]:
+		box(root, Vector3(0.98, 0.012, 0.05), col, Vector3(0, 0.007, sz))
+	box(root, Vector3(0.05, 0.012, 1.98), col, Vector3(-0.47, 0.007, 0))
+	# Rampa sacı (duvar dibinde)
+	box(root, Vector3(0.26, 0.1, 1.5), Color("#5B6068"), Vector3(0.36, 0.05, 0))
+	hazard_strip(root, 1.5, Vector2(0.06, 0.02), Vector3(0.24, 0.1, 0), true)
+	for sz in [-0.82, 0.82]:
+		box(root, Vector3(0.12, 0.3, 0.2), RUBBER, Vector3(0.46, 0.25, sz))
+	# Eğimli oluk: bant kenarından (x=-0.72) alana iner
+	var chute := Node3D.new()
+	chute.position = Vector3(-0.5, 0.3, 0)
+	chute.rotation.z = -0.5
+	box(chute, Vector3(0.5, 0.03, 0.62), METAL, Vector3.ZERO)
+	for k in 4:
+		cyl(chute, 0.025, 0.6, Color("#B7BDC4"), Vector3(-0.18 + k * 0.12, 0.03, 0), 6).rotation_degrees.x = 90
+	for sz in [-0.32, 0.32]:
+		box(chute, Vector3(0.5, 0.1, 0.03), METAL_DARK, Vector3(0, 0.05, sz))
+	root.add_child(chute)
+	for sz in [-0.25, 0.25]:
+		box(root, Vector3(0.04, 0.2, 0.04), METAL_DARK, Vector3(-0.3, 0.1, sz))
+	# Ayırma kolu: bandın uzak kenarında menteşeli
+	var paddle := Node3D.new()
+	paddle.name = "Paddle"
+	paddle.position = Vector3(-1.28, BELT_TOP + 0.09, 0.3)
+	box(paddle, Vector3(0.05, 0.14, 0.62), Color("#F2C230"), Vector3(0, 0, -0.31))
+	cyl(paddle, 0.04, 0.22, METAL_DARK, Vector3(0, 0.02, 0), 8)
+	root.add_child(paddle)
+	if title != "":
+		var l := label(title.replace("i", "İ").to_upper(), 46, false)
+		l.no_depth_test = false
+		l.outline_size = 0
+		l.modulate = Color(col.r, col.g, col.b, 0.75)
+		l.rotation_degrees = Vector3(-90, 90, 0)
+		l.position = Vector3(-0.05, 0.015, 0)
+		root.add_child(l)
 	return bake(root)
 
 
