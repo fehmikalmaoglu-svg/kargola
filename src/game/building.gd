@@ -19,6 +19,9 @@ const CARRIER_COLORS := {"marti": Color("#2F6FD6"), "cinar": Color("#2E8B57"), "
 ## Doğudaki kamyon sahası ve güneydeki yol (dünya koordinatı, x/z).
 const TRUCK_LOT := Rect2(22.6, -3.0, 9.0, 18.0)
 const ROAD := Rect2(-14.0, 15.0, 52.0, 3.0)
+## Personel otoparkı (binanın batısı) ve yola bağlanan giriş yolu.
+const CAR_LOT := Rect2(-10.6, 3.6, 8.2, 9.6)
+const CAR_DRIVE := Rect2(-7.9, 13.2, 2.8, 1.8)
 ## Tavan lambalarının yerleri (salon içinde).
 const LAMP_X: Array[float] = [2.5, 7.0, 11.5, 16.0, 19.5]
 const LAMP_Z: Array[float] = [2.6, 6.5, 10.4]
@@ -135,11 +138,7 @@ func _build_outside() -> void:
 		var cx := gw - 3.0 + i * 1.6
 		Props.box(_outside, Vector3(1.4, 1.0, 0.9), Color("#2E3A33") if i == 0 else Color("#22303F"), Vector3(cx, 0.5, -2.0))
 		Props.box(_outside, Vector3(1.45, 0.06, 0.95), Props.RUBBER, Vector3(cx, 1.03, -2.0))
-	var car_cols: Array[Color] = [Color("#C0392B"), Color("#ECECEC"), Color("#5B6068"), Color("#2F6FD6")]
-	for i in car_cols.size():
-		var car := Props.car(car_cols[i])
-		car.position = Vector3(3.0 + i * 1.7, 0, gh + 2.6)
-		_outside.add_child(car)
+	_build_parking()
 	# Kamyon sahasının doğusunda çit
 	for i in 10:
 		Props.box(_outside, Vector3(0.06, 1.3, 0.06), Props.METAL_DARK, Vector3(TRUCK_LOT.end.x + 0.3, 0.65, TRUCK_LOT.position.y + i * 2.0))
@@ -149,7 +148,7 @@ func _build_outside() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var keep_out: Array[Rect2] = [Rect2(-2.5, -3.5, gw + 5.0, gh + 8.0), TRUCK_LOT.grow(1.2), ROAD.grow(0.8),
-		Rect2(TRUCK_LOT.position.x, TRUCK_LOT.end.y, 4.0, 4.0)]
+		Rect2(TRUCK_LOT.position.x, TRUCK_LOT.end.y, 4.0, 4.0), CAR_LOT.grow(1.0), CAR_DRIVE.grow(0.6)]
 	var placed := 0
 	var tries := 0
 	while placed < 60 and tries < 900:
@@ -170,6 +169,47 @@ func _build_outside() -> void:
 		placed += 1
 	for i in 14:
 		Props.bush(_outside, Vector3(-0.6 + i * 1.3, 0, gh + 1.0), rng.randf_range(0.7, 1.0))
+
+
+## Batıdaki otopark: iki sıra park yeri (araçlar doğu-batı yönünde), ortada sürüş şeridi,
+## güneyde yola bağlanan giriş. Arabalar yalnızca park yerlerinde durur.
+func _build_parking() -> void:
+	_plane(_outside, CAR_LOT, ASPHALT.lightened(0.06), -0.014)
+	_plane(_outside, CAR_DRIVE, ASPHALT.lightened(0.06), -0.014)
+	var white := Color("#F4F2EC")
+	var spots := 5
+	var step := (CAR_LOT.size.y - 1.2) / spots
+	var rows: Array[float] = [CAR_LOT.position.x + 1.4, CAR_LOT.end.x - 1.4]   # sıra merkezleri (x)
+	for rx in rows:
+		for k in spots + 1:
+			var z := CAR_LOT.position.y + 0.6 + k * step
+			Props.box(_outside, Vector3(2.6, 0.01, 0.08), white, Vector3(rx, -0.008, z))
+	# Kaldırım taşları ve sürüş şeridinde ok işaretleri
+	for rx in [CAR_LOT.position.x + 0.15, CAR_LOT.end.x - 0.15]:
+		Props.box(_outside, Vector3(0.25, 0.12, CAR_LOT.size.y), CONCRETE, Vector3(rx, 0.06, CAR_LOT.get_center().y))
+	for k in 3:
+		Props.box(_outside, Vector3(0.12, 0.01, 0.9), white, Vector3(CAR_LOT.get_center().x, -0.008, CAR_LOT.position.y + 2.0 + k * 3.0))
+	# Park etmiş arabalar (bazı yerler boş)
+	var car_cols: Array[Color] = [Color("#C0392B"), Color("#ECECEC"), Color("#5B6068"), Color("#2F6FD6"), Color("#F2C230"), Color("#2E8B57")]
+	var taken := [[0, 0], [0, 2], [0, 3], [1, 1], [1, 2], [1, 4]]
+	for i in taken.size():
+		var row: int = taken[i][0]
+		var spot: int = taken[i][1]
+		var car := Props.car(car_cols[i])
+		car.position = Vector3(rows[row], 0, CAR_LOT.position.y + 0.6 + (spot + 0.5) * step)
+		car.rotation_degrees.y = 90.0 if row == 0 else -90.0   # burnu sürüş şeridine bakar
+		_outside.add_child(car)
+	# Giriş tabelası
+	var sign := Node3D.new()
+	sign.position = Vector3(CAR_DRIVE.end.x + 0.5, 0, CAR_DRIVE.position.y + 0.6)
+	Props.box(sign, Vector3(0.06, 1.6, 0.06), Props.METAL_DARK, Vector3(0, 0.8, 0))
+	Props.box(sign, Vector3(0.6, 0.6, 0.05), Color("#2459B0"), Vector3(0, 1.75, 0))
+	var l := Props.label("P", 120, false)
+	l.outline_size = 0
+	l.modulate = Color.WHITE
+	l.position = Vector3(0, 1.75, 0.03)
+	sign.add_child(l)
+	_outside.add_child(sign)
 
 
 func _object_center(id: int) -> Vector3:

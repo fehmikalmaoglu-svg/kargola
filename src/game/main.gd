@@ -83,7 +83,7 @@ func _ready() -> void:
 	_build_environment()
 	_cam = IsoCamera.new()
 	_cam.name = "IsoCamera"
-	_cam.bounds = Rect2(Vector2(-4, -4), Vector2(grid.size) + Vector2(14, 8))   # kamyon sahası dahil
+	_cam.bounds = Rect2(Vector2(-12, -4), Vector2(grid.size) + Vector2(22, 8))   # otopark ve kamyon sahası dahil
 	_cam.position = Vector3(11.5, 0, 7.0)
 	_cam.yaw_deg = 340.0
 	add_child(_cam)
