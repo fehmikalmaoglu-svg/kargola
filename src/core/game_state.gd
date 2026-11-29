@@ -39,6 +39,9 @@ var stars := 3.0
 var orders: Dictionary[int, Order] = {}
 var active_order_id := -1
 var ramps: Dictionary[String, Array] = {}     # firma -> rampadaki sipariş id'leri
+## Kapıda bekleyen kamyon: firma -> en geç kalkış dakikası. Kamyon alım saatinde gelir, bantta
+## kendi firmasının paketi varsa onlar rampaya inene kadar (en fazla bant süresi) bekler.
+var truck_wait: Dictionary[String, int] = {}
 var ramp_objects: Dictionary[String, int] = {}  # firma -> ızgara nesne id
 var conveyor: Array[Dictionary] = []            # {"order_id", "carrier_id", "arrive_at"}
 var supply: Array[Dictionary] = []              # yoldaki tedarik: {"product_id", "cartons", "arrive_at"}
@@ -194,6 +197,10 @@ func step(dt: float) -> bool:
 
 ## Gün sonu: kira ödenir, rapor için olay yayınlanır.
 func _close_day() -> void:
+	# Gün biterken kapıda bekleyen kamyon varsa yükünü alıp gider.
+	for cid: String in truck_wait.keys():
+		truck_wait.erase(cid)
+		truck_pickup(cid, clock.minute)
 	var rent := data.bal_int("rent_per_day")
 	money -= rent
 	day_stats["rent"] = rent
@@ -221,8 +228,19 @@ func tick(minute: int) -> void:
 	Automation.tick(self)
 	for cid in unlocked_carriers():
 		var pickups: Array = data.carriers[cid]["pickups"]
-		if mod in pickups:
+		if mod in pickups and not truck_wait.has(cid):
+			truck_wait[cid] = minute + data.bal_int("conveyor_minutes")
+		if truck_wait.has(cid) and (minute >= truck_wait[cid] or not _belt_has(cid)):
+			truck_wait.erase(cid)
 			truck_pickup(cid, minute)
+
+
+## Bantta bu firmanın paketi var mı (rampaya henüz inmemiş)?
+func _belt_has(cid: String) -> bool:
+	for pkg: Dictionary in conveyor:
+		if pkg["carrier_id"] == cid:
+			return true
+	return false
 
 
 func start_next_day() -> void:
@@ -643,8 +661,17 @@ func order_supply_units(pid: String, units: int) -> bool:
 	money -= cost
 	day_stats["supply_costs"] += cost
 	var cu := data.bal_int("carton_units")
-	supply.append({"product_id": pid, "cartons": ceili(float(units) / cu), "units": units,
-		"arrive_at": clock.minute + data.bal_int("supply_delay_minutes")})
+	# Tek tedarik tırı: yolda tır varsa yeni sipariş aynı tıra yüklenir, birlikte gelir.
+	var at := clock.minute + data.bal_int("supply_delay_minutes")
+	var ns := next_supply()
+	if not ns.is_empty():
+		at = int(ns["arrive_at"])
+	for s: Dictionary in supply:
+		if s["product_id"] == pid and int(s["arrive_at"]) == at:
+			s["units"] = _supply_units(s) + units
+			s["cartons"] = ceili(float(s["units"]) / cu)
+			return true
+	supply.append({"product_id": pid, "cartons": ceili(float(units) / cu), "units": units, "arrive_at": at})
 	return true
 
 
@@ -816,6 +843,14 @@ func _advance_conveyor(minute: int) -> void:
 func truck_pickup(cid: String, minute: int) -> void:
 	var loaded: Array = ramps[cid].duplicate()
 	ramps[cid].clear()
+	# Rampa dolu olduğu için bant ucunda bekleyen paketleri de yükler.
+	var still: Array[Dictionary] = []
+	for pkg: Dictionary in conveyor:
+		if pkg["carrier_id"] == cid and minute >= int(pkg["arrive_at"]):
+			loaded.append(pkg["order_id"])
+		else:
+			still.append(pkg)
+	conveyor = still
 	var total := 0
 	for oid: int in loaded:
 		total += _deliver(orders[oid], minute)
@@ -850,7 +885,7 @@ func snapshot() -> Dictionary:
 	return {"minute": clock.minute, "money": money, "stars": stars, "xp": xp, "level": level,
 		"shelves": shelves.keys().map(func(k: int) -> Dictionary: return shelves[k].to_dict()),
 		"player": player.to_dict(), "grid": grid.to_dict(), "rng": str(rng.state),
-		"orders": os, "ramps": ramps.duplicate(true), "next_order_at": next_order_at,
+		"orders": os, "ramps": ramps.duplicate(true), "truck_wait": truck_wait.duplicate(), "next_order_at": next_order_at,
 		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
 		"automation": automation.duplicate(), "robots": robots.duplicate(true),
 		"next_id": generator.next_id, "day_stats": day_stats.duplicate()}

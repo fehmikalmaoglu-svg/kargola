@@ -237,8 +237,9 @@ func _make_rack_row(id: int) -> Dictionary:
 func _on_buy(pid: String) -> void:
 	var q: int = _qty.get(pid, 5)
 	if state.order_supply_units(pid, q):
-		message.emit("%s: %d adet tedarik verildi, %s sonra mal kabule gelir" % [
-			state.data.products[pid]["name"], q, UiStyle.duration_text(state.data.bal_int("supply_delay_minutes"))])
+		var at := int(state.next_supply().get("arrive_at", state.clock.minute))
+		message.emit("%s: %d adet tedarik tıra yüklendi, %s mal kabulde (%s sonra)" % [
+			state.data.products[pid]["name"], q, UiStyle.clock_text(at), UiStyle.duration_text(maxi(0, at - state.clock.minute))])
 	else:
 		message.emit("Para yetmiyor")
 	refresh()

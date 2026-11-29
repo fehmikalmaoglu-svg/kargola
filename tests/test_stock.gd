@@ -234,6 +234,10 @@ func test_next_supply_is_soonest() -> bool:
 	s.clock.minute += 30
 	s.order_supply_units("pen_set", 5)
 	assert_eq(str(s.next_supply()["product_id"]), "mug", "en erken gelen")
+	assert_eq(int(s.supply[0]["arrive_at"]), int(s.supply[1]["arrive_at"]), "tek tır: sonraki sipariş yoldaki tıra eklenir")
+	s.order_supply_units("mug", 5)
+	assert_eq(s.supply.size(), 2, "aynı ürün aynı tırda birleşir")
+	assert_eq(s.incoming_units("mug"), 10, "adetler toplandı")
 	_run_minutes(s, data.bal_int("supply_delay_minutes") + 30)
 	assert_true(s.next_supply().is_empty(), "hepsi geldi")
 	assert_eq(s.receiving_units("mug") >= 5 and s.receiving_units("pen_set") >= 5, true, "iki tedarik de mal kabulde")

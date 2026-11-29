@@ -50,7 +50,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"grid": gs.grid.to_dict(), "shelves": shelves, "player": gs.player.to_dict(),
 		"level": gs.level, "xp": gs.xp, "money": gs.money, "stars": gs.stars,
 		"orders": orders, "active_order_id": gs.active_order_id,
-		"ramps": gs.ramps.duplicate(true), "ramp_objects": gs.ramp_objects.duplicate(),
+		"ramps": gs.ramps.duplicate(true), "ramp_objects": gs.ramp_objects.duplicate(), "truck_wait": gs.truck_wait.duplicate(),
 		"conveyor": gs.conveyor.duplicate(true), "supply": gs.supply.duplicate(true),
 		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
@@ -339,6 +339,11 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 		gs.ramps[cid] = ids
 	for cid: String in d["ramp_objects"]:
 		gs.ramp_objects[cid] = int(d["ramp_objects"][cid])
+	var tw: Variant = d.get("truck_wait", {})
+	if tw is Dictionary:
+		for cid: String in tw:
+			if data.carriers.has(cid):
+				gs.truck_wait[cid] = int(tw[cid])
 	for c: Dictionary in d["conveyor"]:
 		gs.conveyor.append({"order_id": int(c["order_id"]), "carrier_id": str(c["carrier_id"]), "arrive_at": int(c["arrive_at"])})
 	for s: Dictionary in d["supply"]:
