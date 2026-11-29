@@ -17,6 +17,7 @@ var state: GameState
 var _row: HBoxContainer
 var _brand: Label
 var _level: Label
+var _ea: Label
 var _money: Label
 var _stars_box: HBoxContainer
 var _stars: Array[Icon] = []
@@ -61,7 +62,15 @@ func _init(game_state: GameState) -> void:
 	bv.add_theme_constant_override("separation", -4)
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
 	_brand = UiStyle.label("Kargola", 19, UiStyle.TEXT, true)
-	bv.add_child(_brand)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 6)
+	brow.add_child(_brand)
+	_ea = UiStyle.pill("ERKEN ERİŞİM", "warn", 9, 5)
+	_ea.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_ea.tooltip_text = "Kargola %s — oyun geliştirilmeye devam ediyor" % BuildInfo.text()
+	_ea.mouse_filter = Control.MOUSE_FILTER_PASS
+	brow.add_child(_ea)
+	bv.add_child(brow)
 	_level = UiStyle.label("", 11, UiStyle.TEXT_DIM, true)
 	_level.mouse_filter = Control.MOUSE_FILTER_PASS
 	bv.add_child(_level)
@@ -275,11 +284,13 @@ func refresh() -> void:
 	_sound_icon.set_kind("speaker_off" if muted else "speaker")
 	# Dar ekranda yer aç: önce marka adını, sonra yıldızları gizle.
 	_brand.visible = true
+	_ea.visible = true
 	_stars_box.get_child(1).visible = true
 	for i in range(1, 5):
 		_stars_box.get_child(i).visible = true
 	if _row.get_combined_minimum_size().x + 24 > size.x and size.x > 0:
 		_brand.visible = false
+		_ea.visible = false
 		if _row.get_combined_minimum_size().x + 24 > size.x:
 			for i in range(1, 5):
 				_stars_box.get_child(i).visible = false

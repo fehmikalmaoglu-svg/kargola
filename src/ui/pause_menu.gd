@@ -64,6 +64,7 @@ func _init() -> void:
 	quit.pressed.connect(quit_requested.emit)
 	v.add_child(quit)
 	v.add_child(UiStyle.label("Esc: menüyü kapat · Çıkarken oyun kaydedilir", 11, UiStyle.TEXT_DIM))
+	v.add_child(UiStyle.label("Kargola %s — oyun geliştirilmeye devam ediyor, kayıtlar güncellemelerde korunur" % BuildInfo.text(), 11, UiStyle.TEXT_DIM))
 	_update_new_game_text()
 
 

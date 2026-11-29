@@ -123,3 +123,19 @@ $env:GODOT = "C:\yol\Godot_v4.7.2-stable_win64_console.exe"
 ```
 
 Yeni test: `tests/test_<konu>.gd` oluştur, `extends TestCase`, metotlar `func test_x() -> bool:` ve son satır `return true`.
+
+## Erken Erişim sürümü (Windows kurulum dosyası)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File toolsuild_release.ps1
+```
+
+Testleri çalıştırır, oyunu `build/windows/Kargola.exe` (tek dosya, veri içinde) olarak dışa aktarır ve
+Inno Setup 6 ile `build/installer/Kargola-<sürüm>-ErkenErisim-Kurulum.exe` kurulum dosyasını derler.
+Kurulum yönetici izni istemez (`%LOCALAPPDATA%\Programs\Kargola`), Başlat menüsü ve isteğe bağlı
+masaüstü kısayolu ekler, Program Ekle/Kaldır'dan kaldırılır, başta erken erişim notunu
+(`installer/erken_erisim.txt`) gösterir. Sürüm `project.godot` içindeki `config/version`'dan okunur;
+oyunda üst barda "ERKEN ERİŞİM" etiketi, pencere başlığında ve Esc menüsünde sürüm yazar
+(`src/core/build_info.gd`). Gerekenler: Godot 4.7.2 Windows dışa aktarım şablonları, Inno Setup 6.
+Not: exe dosyasının kendi simgesi için Godot'ta rcedit ayarlanmadığından Godot simgesi kalır;
+kısayollar ve kurulum dosyası Kargola simgesini (`installer/kargola.ico`) kullanır.

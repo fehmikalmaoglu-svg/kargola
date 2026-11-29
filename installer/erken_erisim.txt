@@ -1,0 +1,22 @@
+KARGOLA — ERKEN ERİŞİM (v0.1.0)
+
+Kargola, izometrik 3D bir depo ve kargo yönetim oyunudur: siparişleri raflardan topla,
+masada paketle, banda koy ve kargo kamyonuna yetiştir. Deponu büyüt, robot ve çalışan al.
+
+Bu bir erken erişim sürümüdür:
+- Oyun geliştirilmeye devam ediyor; içerik, denge ve görseller değişebilir.
+- Hatalarla karşılaşabilirsin. Gördüğün sorunları ve önerilerini bize ilet.
+- Kayıtların güncellemelerde korunur. Kayıt yeri:
+  %APPDATA%\Godot\app_userdata\Kargola
+
+Sistem gereksinimleri:
+- Windows 10/11 (64 bit)
+- Vulkan destekli ekran kartı (son 8–10 yılın çoğu kartı)
+
+Kontroller:
+- Sol tık: yürü, raftan al, masada paketle
+- Sağ tık rafa: sepetteki fazla ürünü geri bırak · sağ sürükle: kamerayı döndür
+- Sol/orta sürükle: kaydır · tekerlek: yakınlaştır
+- Boşluk: duraklat · 1/2/4: hız · Esc: menü
+
+İyi oyunlar!

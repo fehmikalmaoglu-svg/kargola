@@ -79,6 +79,7 @@ var _startup_message := ""
 
 func _ready() -> void:
 	add_child(Sfx.new())   # önce: sonra eklenen her düğme tık sesi alır
+	get_window().title = "Kargola — %s" % BuildInfo.text()
 	InputSetup.ensure()
 	data = GameData.load_default()
 	var away := _create_state()
