@@ -16,10 +16,20 @@ func next_interval(rng: RandomNumberGenerator) -> int:
 	return rng.randi_range(data.bal_int("order_interval_min"), data.bal_int("order_interval_max"))
 
 
-func generate(rng: RandomNumberGenerator, now: int, level: int) -> Order:
+## stock verilirse (limit_stock) yalnızca serbest stoğu olan ürünlerden ve en fazla o kadar adet
+## sipariş üretir; hiçbir ürün stokta yoksa null döner.
+func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}) -> Order:
 	var products := data.products_unlocked_at(level)
 	var carriers := data.carriers_unlocked_at(level)
 	assert(not products.is_empty() and not carriers.is_empty(), "açık ürün/firma yok")
+	if limit_stock:
+		var avail: Array[String] = []
+		for pid in products:
+			if int(stock.get(pid, 0)) > 0:
+				avail.append(pid)
+		if avail.is_empty():
+			return null
+		products = avail
 
 	var o := Order.new()
 	o.id = next_id
@@ -37,6 +47,8 @@ func generate(rng: RandomNumberGenerator, now: int, level: int) -> Order:
 	for i in lines:
 		var pid: String = pool.pop_at(rng.randi_range(0, pool.size() - 1))
 		var qty := rng.randi_range(1, data.bal_int("order_qty_max"))
+		if limit_stock:
+			qty = mini(qty, int(stock[pid]))
 		var pv := data.product_volume(pid)
 		# En büyük kutuya sığmayacak kalemleri azalt ya da atla.
 		# Oyuncunun sepeti tek seferde taşıyabilsin: toplam adet sepet kapasitesini aşmaz.

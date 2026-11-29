@@ -7,6 +7,7 @@ extends PanelContainer
 signal select_requested(order_id: int)
 signal courier_requested(order_id: int)
 signal release_requested
+signal putback_requested
 signal table_requested
 
 const STRIPES := {
@@ -144,6 +145,12 @@ func _make_row(id: int) -> Dictionary:
 	b1.custom_minimum_size = Vector2(0, 28)
 	b1.pressed.connect(_on_secondary.bind(id))
 	buttons.add_child(b1)
+	var b0 := UiStyle.button("Fazlaları bırak", 12, "danger")
+	b0.custom_minimum_size = Vector2(0, 28)
+	b0.tooltip_text = "Siparişte olmayan ya da fazla alınan ürünler rafına geri konur"
+	b0.visible = false
+	b0.pressed.connect(func() -> void: putback_requested.emit())
+	buttons.add_child(b0)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,7 +162,7 @@ func _make_row(id: int) -> Dictionary:
 	v.add_child(buttons)
 	_list.add_child(root)
 	return {"root": root, "stripe": stripe, "head": head, "late": late, "status": status, "info": info,
-		"timer": timer, "chips": chips, "chips_key": "", "total": total, "secondary": b1, "action": b2,
+		"timer": timer, "chips": chips, "chips_key": "", "total": total, "secondary": b1, "action": b2, "putback": b0,
 		"kind": "", "active": null}
 
 
@@ -220,6 +227,9 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	for pid: String in o.items:
 		var have: int = state.player.cart.get(pid, 0) + o.staged.get(pid, 0) if active else -1
 		parts.append("%s:%d:%d" % [pid, o.items[pid], have])
+	var excess: Dictionary = state.cart_excess() if active else {}
+	for pid: String in excess:
+		parts.append("x%s:%d" % [pid, excess[pid]])
 	var key := ",".join(parts)
 	if r["chips_key"] != key:
 		r["chips_key"] = key
@@ -239,6 +249,10 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 				else:
 					text += "  %d/%d" % [have, need]
 			chips.add_child(UiStyle.pill(text, tone, 11, 6))
+		for pid: String in excess:
+			var ep := UiStyle.pill("✗ %d× %s fazla" % [excess[pid], state.data.products[pid]["name"]], "bad", 11, 6)
+			ep.tooltip_text = "Yanlış/fazla alındı: rafına tıkla ya da Fazlaları bırak"
+			chips.add_child(ep)
 
 	var total: Label = r["total"]
 	total.visible = active or o.status == Order.Status.AT_RAMP
@@ -247,6 +261,7 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var b1: Button = r["secondary"]
 	var b2: Button = r["action"]
 	b1.visible = false
+	(r["putback"] as Button).visible = active and not excess.is_empty()
 	b2.visible = true
 	b2.disabled = false
 	b2.tooltip_text = ""
@@ -276,7 +291,7 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 			kind = "secondary"
 		_:
 			b2.visible = false
-	(b2.get_parent() as Control).visible = b1.visible or b2.visible
+	(b2.get_parent() as Control).visible = b1.visible or b2.visible or (r["putback"] as Button).visible
 	if r["kind"] != kind:
 		r["kind"] = kind
 		UiStyle.style_button(b2, kind)

@@ -204,12 +204,16 @@ func _close_day() -> void:
 func tick(minute: int) -> void:
 	var mod := minute % GameClock.MINUTES_PER_DAY
 	if minute >= next_order_at and open_order_count() < data.bal_int("max_open_orders"):
-		var o := generator.generate(rng, minute, level)
-		day_seq += 1
-		o.code = "K-%d-%02d" % [clock.day(), day_seq]
-		orders[o.id] = o
-		events.append({"type": "order_new", "order_id": o.id})
-		next_order_at = minute + generator.next_interval(rng)
+		# Müşteri yalnızca depoda serbest stoğu olan ürünleri sipariş eder.
+		var o := generator.generate(rng, minute, level, true, free_stock())
+		if o == null:
+			next_order_at = minute + 10
+		else:
+			day_seq += 1
+			o.code = "K-%d-%02d" % [clock.day(), day_seq]
+			orders[o.id] = o
+			events.append({"type": "order_new", "order_id": o.id})
+			next_order_at = minute + generator.next_interval(rng)
 	_advance_conveyor(minute)
 	_advance_supply(minute)
 	if auto_supply:
@@ -380,6 +384,60 @@ func take_stock(pid: String, n: int) -> int:
 		if need <= 0:
 			break
 	return n - need
+
+
+## Sepette etkin siparişin gerektirdiğinden fazla olan (yanlış ya da fazla alınan) adetler.
+func cart_excess() -> Dictionary:
+	var o := active_order()
+	var out := {}
+	for pid: String in player.cart:
+		var need := 0
+		if o != null and o.status == Order.Status.PICKING:
+			need = maxi(0, int(o.items.get(pid, 0)) - int(o.staged.get(pid, 0)))
+		var extra := int(player.cart[pid]) - need
+		if extra > 0:
+			out[pid] = extra
+	return out
+
+
+## Sepetten bu rafın ürününden bir adet rafa geri bırakır.
+## Sonuç: "ok", "unassigned", "not_in_cart", "full".
+func put_back(shelf_id: int) -> String:
+	var s: Shelf = shelves.get(shelf_id)
+	if s == null or not s.is_assigned():
+		return "unassigned"
+	var pid := s.product_id
+	if int(player.cart.get(pid, 0)) <= 0:
+		return "not_in_cart"
+	if s.free_space() <= 0:
+		return "full"
+	s.add(1)
+	_cart_remove(pid, 1)
+	return "ok"
+
+
+## Sepetteki bütün fazla/yanlış ürünleri rafına geri koyar; geri konan adedi döner.
+func put_back_excess() -> int:
+	var moved := 0
+	var ex := cart_excess()
+	for pid: String in ex:
+		var left: int = ex[pid]
+		for id in shelves_for(pid):
+			var put := shelves[id].add(left)
+			left -= put
+			moved += put
+			_cart_remove(pid, put)
+			if left <= 0:
+				break
+	return moved
+
+
+func _cart_remove(pid: String, n: int) -> void:
+	var left := int(player.cart.get(pid, 0)) - n
+	if left > 0:
+		player.cart[pid] = left
+	else:
+		player.cart.erase(pid)
 
 
 ## Raftan bir ürün al. Sonuç: "ok", "unassigned", "cart_full", "empty".
@@ -588,6 +646,35 @@ func order_supply_units(pid: String, units: int) -> bool:
 	supply.append({"product_id": pid, "cartons": ceili(float(units) / cu), "units": units,
 		"arrive_at": clock.minute + data.bal_int("supply_delay_minutes")})
 	return true
+
+
+## En erken gelecek tedarik (yoksa boş sözlük).
+func next_supply() -> Dictionary:
+	var best: Dictionary = {}
+	for s: Dictionary in supply:
+		if best.is_empty() or int(s["arrive_at"]) < int(best["arrive_at"]):
+			best = s
+	return best
+
+
+## Açık siparişlere ayrılmamış stok (raflar + mal kabul): yeni müşteri siparişi yalnızca
+## bundan üretilir, böylece depoda olmayan ürün sipariş edilmez.
+func free_stock() -> Dictionary:
+	var free := {}
+	for pid: String in data.products_unlocked_at(level):
+		free[pid] = stock_of(pid) + receiving_units(pid)
+	var pj: Dictionary = robots.get("picker", {})
+	for o: Order in orders.values():
+		if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
+			continue
+		for pid: String in o.items:
+			var have: int = o.staged.get(pid, 0)
+			if o.id == active_order_id:
+				have += int(player.cart.get(pid, 0))
+			if pj.get("type", "") == "pick" and int(pj["order"]) == o.id:
+				have += int((pj["cart"] as Dictionary).get(pid, 0))
+			free[pid] = int(free.get(pid, 0)) - maxi(0, int(o.items[pid]) - have)
+	return free
 
 
 ## Yoldaki (henüz gelmemiş) adet.

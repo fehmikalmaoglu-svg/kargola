@@ -25,6 +25,19 @@ func _initialize() -> void:
 		print("tab ", tab, " visible=", main._management.tabs[tab].visible, " summary='", main._management._summary.text, "'")
 		await _shot("tab%d" % tab)
 	main._management.close_window()
+	st.money = maxi(st.money, 10000)
+	st.order_supply_units("mug", 5)
+	main._top_bar.refresh()
+	print("supply card visible=", main._top_bar._supply_card.visible, " text='", main._top_bar._supply_time.text, "'")
+	var rk := -1
+	for sid: int in st.shelves:
+		if st.shelves[sid].is_assigned() and st.shelves[sid].count > 0:
+			rk = sid
+	if rk >= 0:
+		st.pick_from(rk)
+		main._refresh_ui()
+		await _frames(1)
+		print("excess=", st.cart_excess(), " putback=", st.put_back_excess())
 	print("closed: any tab visible=", main._management.tabs.any(func(t: Control) -> bool: return t.visible))
 
 	# Raflar sekmesi: sıradaki yere raf satın al, sahnede görünür

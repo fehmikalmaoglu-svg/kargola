@@ -61,6 +61,9 @@ ekran görüntüleri kaydeder.
 - **Gün ışığı:** 15:30'dan sonra altın saat, 17:00 gün batımı, 18:00 mavi alacakaranlık; lambalar
   16:00'dan itibaren güçlenir. Gölgeleri yumuşatan dolgu ışığı var.
 - **Otomatik tedarik:** stok + yoldaki 5 adede inince (`auto_supply_at`) 10 adet sipariş verilir.
+- **Tedarik takibi:** üst barda TEDARİK kartı en yakın tırın geliş saatini ve geri sayımı gösterir (+N: yoldaki diğerleri, üzerine gelince hepsinin listesi). Aynı anda gelen tedarikler tek tırla ve tek mesajla gelir; ardışık tırlar sıraya girer, üst üste binmez.
+- **Stoka göre sipariş:** müşteri yalnızca açık siparişlere ayrılmamış stoğu (raf + mal kabul) olan ürünleri, en fazla o kadar adet sipariş eder.
+- **Yanlış ürünü bırakma:** sepette siparişte olmayan ya da fazla alınan ürün kartta kırmızı "✗ fazla" etiketiyle görünür. O ürünün rafına tıklayınca (ya da herhangi bir rafa sağ tıklayınca) bir adet geri konur; "Fazlaları bırak" düğmesi hepsini rafına döndürür.
 - **Ayarlar → Görüntü:** tam ekran ve grafik kalitesi (Dengeli / HD: 4x MSAA, 8K yumuşak gölge, yansıma,
   yüksek SSAO); `user://settings.cfg` dosyasında saklanır (`src/game/graphics_settings.gd`).
 - Toplanacak ürünün rafında kartın çevresinde sarı çerçeve ve ok yanar (havada yazı yok); toplanan

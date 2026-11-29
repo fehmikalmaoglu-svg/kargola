@@ -170,12 +170,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				if mb.pressed:
 					_rotating = true
+					_press_travel = 0.0
+					_dragged = false
 				else:
 					_rotating = false
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _rotating:
 			_rotate_by(-mm.relative.x * ROTATE_DEG_PER_PX)
+			_press_travel += mm.relative.length()
+			if _press_travel > DRAG_THRESHOLD_PX:
+				_dragged = true   # sağ sürükleme döndürmedir, rafa geri bırakma tıklaması sayılmaz
 		elif _pan_button != MOUSE_BUTTON_NONE:
 			_press_travel += mm.relative.length()
 			# Sol tuşta küçük titremeler tıklama sayılsın; eşik aşılınca kaydırma başlar.

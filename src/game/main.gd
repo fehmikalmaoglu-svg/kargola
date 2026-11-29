@@ -62,6 +62,8 @@ var _message_timer := 0.0
 var _depot: DepotPanel
 var _settings: SettingsPanel
 var _pause: PauseMenu
+const SUPPLY_TRUCK_GAP := 9.0   # ardışık tedarik tırları arası (gerçek saniye)
+var _supply_truck_free_at := 0.0
 var _speed_before_menu := 1
 var _last_pack_step := -1
 var _management: ManagementWindow
@@ -332,6 +334,7 @@ func _build_ui() -> void:
 	_orders.select_requested.connect(_on_select_order)
 	_orders.courier_requested.connect(_on_courier)
 	_orders.release_requested.connect(_on_release_order)
+	_orders.putback_requested.connect(_on_putback_excess)
 	_orders.table_requested.connect(_go_to_table)
 	root.add_child(_orders)
 
@@ -1006,6 +1009,13 @@ func _spawn_truck(cid: String) -> void:
 
 
 func _spawn_supply_truck() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var wait := maxf(0.0, _supply_truck_free_at - now)
+	_supply_truck_free_at = now + wait + SUPPLY_TRUCK_GAP
+	if wait > 0.0:
+		await get_tree().create_timer(wait).timeout
+		if not is_inside_tree():
+			return
 	var rc := _footprint_center(grid.object_cells(state.receiving_object))
 	_drive_truck(rc.z, Color("#7F8C8D"), "Tedarik", "")
 
@@ -1096,6 +1106,7 @@ func _notification(what: int) -> void:
 func _handle_events() -> void:
 	var level_lines: PackedStringArray = []
 	var top_level := 0
+	var arrived: PackedStringArray = []
 	for e: Dictionary in state.events:
 		match e["type"]:
 			"level_up":
@@ -1126,9 +1137,7 @@ func _handle_events() -> void:
 			"shelf_changed":
 				_refresh_visual(e["shelf"])
 			"supply_arrived":
-				_spawn_supply_truck()
-				_show_message("Tedarik tırı geldi: %d koli %s mal kabule indi" % [
-					e["cartons"], data.products[e["product_id"]]["name"]], 4.0)
+				arrived.append("%d koli %s" % [e["cartons"], data.products[e["product_id"]]["name"]])
 			"courier":
 				Sfx.play("cash", -2.0, 0.0)
 				var co: Order = state.orders.get(e["order_id"])
@@ -1141,6 +1150,10 @@ func _handle_events() -> void:
 				_report.show_report()
 				_save_now()
 	state.events.clear()
+	if not arrived.is_empty():
+		# Aynı anda gelen tedarikler tek tırla gelir; tırlar üst üste binmesin diye sıraya girer.
+		_spawn_supply_truck()
+		_show_message("Tedarik tırı geldi: %s mal kabule indi" % ", ".join(arrived), 5.0)
 	if top_level > 0:
 		_show_message("Depo seviye %d oldu!" % top_level, 4.0)
 		_queue_info("Seviye %d!" % top_level, "\n".join(level_lines) if not level_lines.is_empty() else "Depon büyüyor.")
@@ -1344,6 +1357,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			if cell.x < 0:
 				return
 			_play_click(cell)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
+			# Sağ tık rafa: sepetten o ürünü bir adet rafa geri bırak.
+			var rcell := _cell_at(mb.position)
+			if rcell.x < 0 or _cam.consume_drag():
+				return
+			var rid := grid.object_at(rcell)
+			if rid >= 0 and grid.objects[rid]["kind"] == "rack":
+				_play_click(rcell, true)
 
 
 func _cell_at(screen_pos: Vector2) -> Vector2i:
@@ -1357,7 +1378,7 @@ func _cell_at(screen_pos: Vector2) -> Vector2i:
 	return c
 
 
-func _play_click(cell: Vector2i) -> void:
+func _play_click(cell: Vector2i, right := false) -> void:
 	var id := grid.object_at(cell)
 	var target := cell
 	_pending = {}
@@ -1368,7 +1389,10 @@ func _play_click(cell: Vector2i) -> void:
 		target = grid.access_cell(id)
 		match grid.objects[id]["kind"]:
 			"rack":
-				_pending = {"type": "pick", "id": id}
+				# Sepette bu raftan fazla/yanlış ürün varsa (ya da sağ tık) önce geri bırakılır.
+				var rs: Shelf = state.shelves.get(id)
+				var extra := rs != null and rs.is_assigned() and state.cart_excess().has(rs.product_id)
+				_pending = {"type": "putback" if right or extra else "pick", "id": id}
 			"table":
 				_pending = {"type": "pack", "id": id}
 			"receiving":
@@ -1386,6 +1410,15 @@ func _play_click(cell: Vector2i) -> void:
 	state.player.follow(path)
 	if not state.player.is_moving():
 		_on_player_arrived()
+
+
+func _on_putback_excess() -> void:
+	var n := state.put_back_excess()
+	if n > 0:
+		_show_message("%d fazla ürün rafına geri kondu" % n, 3.0)
+		for id: int in state.shelves:
+			_refresh_visual(id)
+	_refresh_ui()
 
 
 func _on_release_order() -> void:
@@ -1409,6 +1442,19 @@ func _on_player_arrived() -> void:
 	var job := _pending
 	_pending = {}
 	match job["type"]:
+		"putback":
+			var ps: Shelf = state.shelves.get(job["id"])
+			match state.put_back(job["id"]):
+				"ok":
+					Sfx.play("pick", -4.0)
+					_show_message("−1 %s rafa geri kondu" % data.products[ps.product_id]["name"], 1.5)
+					_refresh_visual(job["id"])
+				"not_in_cart":
+					_show_message("Sepette bu üründen yok")
+				"full":
+					_show_message("Raf dolu — başka rafına bırak")
+				"unassigned":
+					_show_message("Bu rafa ürün atanmamış")
 		"pick":
 			var s: Shelf = state.shelves.get(job["id"])
 			match state.pick_from(job["id"]):

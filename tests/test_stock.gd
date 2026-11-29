@@ -179,3 +179,62 @@ func test_auto_supply_orders_when_low() -> bool:
 	s2.tick(s2.clock.minute)
 	assert_eq(s2.incoming_units(pid), 0, "para yoksa sipariş yok")
 	return true
+
+
+func test_orders_only_for_stocked_products() -> bool:
+	var s := GameState.new_game(data, 1)
+	for id: int in s.shelves:
+		s.shelves[id].count = 0
+	s.receiving.clear()
+	s.orders.clear()
+	_run_minutes(s, 120)
+	assert_eq(s.orders.size(), 0, "stok yokken sipariş gelmez")
+	var mug_rack := -1
+	for id: int in s.shelves:
+		if s.shelves[id].product_id == "mug":
+			mug_rack = id
+	if mug_rack < 0:
+		mug_rack = _empty_rack(s)
+		s.assign_shelf(mug_rack, "mug")
+	s.shelves[mug_rack].count = 2
+	_run_minutes(s, 200)
+	assert_true(s.orders.size() > 0, "stok gelince sipariş gelir")
+	var total := 0
+	for o: Order in s.orders.values():
+		for pid: String in o.items:
+			assert_eq(pid, "mug", "yalnızca stoktaki ürün")
+			total += o.items[pid]
+	assert_true(total <= 2, "serbest stoktan fazla sipariş yok")
+	return true
+
+
+func test_put_back_wrong_and_excess_items() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack := _empty_rack(s)
+	s.assign_shelf(rack, "mug")
+	s.shelves[rack].count = 5
+	var before := s.stock_of("mug")
+	assert_eq(s.put_back(rack), "not_in_cart", "sepette yok")
+	assert_eq(s.pick_from(rack), "ok", "alındı")
+	assert_eq(s.pick_from(rack), "ok", "alındı")
+	assert_eq(int(s.cart_excess().get("mug", 0)), 2, "etkin sipariş yokken hepsi fazla")
+	assert_eq(s.put_back(rack), "ok", "biri geri kondu")
+	assert_eq(s.shelves[rack].count, 4, "raf arttı")
+	assert_eq(s.put_back_excess(), 1, "kalan fazla geri kondu")
+	assert_eq(s.player.cart_units(), 0, "sepet boş")
+	assert_eq(s.stock_of("mug"), before, "raflardaki stok eski hâlinde")
+	return true
+
+
+func test_next_supply_is_soonest() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.money = 100000
+	assert_true(s.next_supply().is_empty(), "yolda tedarik yok")
+	s.order_supply_units("mug", 5)
+	s.clock.minute += 30
+	s.order_supply_units("pen_set", 5)
+	assert_eq(str(s.next_supply()["product_id"]), "mug", "en erken gelen")
+	_run_minutes(s, data.bal_int("supply_delay_minutes") + 30)
+	assert_true(s.next_supply().is_empty(), "hepsi geldi")
+	assert_eq(s.receiving_units("mug") >= 5 and s.receiving_units("pen_set") >= 5, true, "iki tedarik de mal kabulde")
+	return true

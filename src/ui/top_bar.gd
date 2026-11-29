@@ -26,6 +26,8 @@ var _orders: Label
 var _speed_buttons: Dictionary[int, Button] = {}
 var _carriers_box: HBoxContainer
 var _carrier_cards: Dictionary[String, Dictionary] = {}
+var _supply_card: PanelContainer
+var _supply_time: Label
 var _warning: Label
 var manage_button: Button
 var sound_button: Button
@@ -107,6 +109,21 @@ func _init(game_state: GameState) -> void:
 	_carriers_box = HBoxContainer.new()
 	_carriers_box.add_theme_constant_override("separation", 7)
 	_row.add_child(_carriers_box)
+
+	# Tedarik: en yakın tırın geliş saati ve geri sayım (yolda tedarik yoksa gizli).
+	_supply_card = _card()
+	var sh2: HBoxContainer = _supply_card.get_child(0)
+	sh2.add_child(_center(Icon.make("box", 22, Color.WHITE, Color("#7F8C8D"))))
+	var sv2 := VBoxContainer.new()
+	sv2.add_theme_constant_override("separation", -3)
+	sv2.alignment = BoxContainer.ALIGNMENT_CENTER
+	sv2.add_child(UiStyle.caption("TEDARİK", Color("#5D6D7E")))
+	_supply_time = UiStyle.label("", 12, UiStyle.TEXT, true)
+	sv2.add_child(_supply_time)
+	sh2.add_child(sv2)
+	_supply_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_supply_card.visible = false
+	_row.add_child(_supply_card)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -238,6 +255,20 @@ func refresh() -> void:
 		var nxt := state.next_pickup(cid)
 		var t: Label = _carrier_cards[cid]["time"]
 		t.text = "bugün bitti" if nxt < 0 else "%s · %s" % [UiStyle.clock_text(nxt), UiStyle.duration_text(nxt - state.clock.minute)]
+	var ns := state.next_supply()
+	_supply_card.visible = not ns.is_empty()
+	if not ns.is_empty():
+		var at := int(ns["arrive_at"])
+		var more := state.supply.size() - 1
+		_supply_time.text = "%s · %s" % [UiStyle.clock_text(at), UiStyle.duration_text(maxi(0, at - state.clock.minute))] + (
+			"  +%d" % more if more > 0 else "")
+		var tips: PackedStringArray = ["Yoldaki tedarik:"]
+		var list := state.supply.duplicate()
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["arrive_at"]) < int(b["arrive_at"]))
+		for s: Dictionary in list:
+			tips.append("%s  %d adet %s" % [UiStyle.clock_text(int(s["arrive_at"])), state._supply_units(s),
+				state.data.products[s["product_id"]]["name"]])
+		_supply_card.tooltip_text = "\n".join(tips)
 	var un := state.unassigned_cartons()
 	_warning.visible = un > 0
 	_warning.text = "%d koli rafsız" % un
