@@ -48,6 +48,12 @@ func _initialize() -> void:
 	await _frames(2)
 	print("screens: board=", main._board != null, " rows visible=", main._board._rows.filter(func(r: Dictionary) -> bool: return (r["panel"] as Control).visible).size(),
 		" clock='", main._board._clock.text, "' table idle=", main._table_screen._idle.visible, " '", main._table_screen._ready_count.text, "'")
+	for rid: int in st.shelves:
+		var sh: Shelf = st.shelves[rid]
+		var meshes: int = main._visuals[rid].find_children("*", "MeshInstance3D", true, false).size()
+		print("  rack ", sh.product_id, " count=", sh.count, " model=", ProductModels.has_model(sh.product_id), " meshes=", meshes,
+			" card='", (main._visuals[rid].find_child("CardText", true, false) as Label3D).text.replace("
+", " "), "'")
 	print("  walls=", main._building._sides.size(), " lamps=", main._building._lights.size(), " sorter paddles=",
 		main._visuals[grid_first(main, "sorter")].find_children("Paddle_*", "", true, false).size())
 

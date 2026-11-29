@@ -238,26 +238,41 @@ func _build_interior() -> void:
 	for i in 4:
 		Props.box(_outside, Vector3(0.45, 1.8, 0.5), Color("#3D5A80").darkened(i * 0.04), Vector3(0.26, 0.9, 0.6 + i * 0.52))
 		Props.box(_outside, Vector3(0.02, 0.1, 0.06), Color("#C9CED6"), Vector3(0.5, 1.0, 0.6 + i * 0.52))
-	Props.cyl(_outside, 0.09, 0.45, Color("#C0392B"), Vector3(0.16, 0.9, 3.0), 10)
-	Props.box(_outside, Vector3(0.04, 0.3, 0.3), Color("#C0392B"), Vector3(0.04, 1.5, 3.0))
+	# Yangın tüpleri (model): batı duvarında ve mal kabulün yanında
+	for spot: Array in [[Vector3(0.2, 0, 3.0), 90.0], [Vector3(16.5, 0, 0.25), 0.0]]:
+		var ext := ProductModels.load_fit("res://assets/models/fire_extinguisher.glb", 0.6)
+		if ext != null:
+			ext.position = spot[0]
+			ext.rotation_degrees.y = spot[1]
+			_outside.add_child(ext)
+	# Malzeme rafı (model): batı duvarında, dolapların yanında
+	var supplies := ProductModels.load_fit("res://assets/models/shelves_double/scene.gltf", 2.0)
+	if supplies != null:
+		supplies.position = Vector3(0.28, 0, 5.0)
+		supplies.rotation_degrees.y = 90.0
+		_outside.add_child(supplies)
 	var barrels: Array[Color] = [Color("#2F6FD6"), Color("#2E8B57"), Color("#2F6FD6")]
 	for i in 3:
 		Props.cyl(_outside, 0.24, 0.8, barrels[i], Vector3(0.35, 0.4, 6.6 + i * 0.52), 12)
 	# Palet yığınları ve koliler
-	for spec: Array in [[Vector3(2.2, 0, 0.6), 5, 2], [Vector3(14.0, 0, 0.6), 3, 4], [Vector3(2.4, 0, 5.0), 7, 0]]:
+	for spot: Vector3 in [Vector3(2.2, 0.72, 0.6), Vector3(14.0, 0.44, 0.6)]:
+		var boxes := ProductModels.load_fit("res://assets/models/free_pack_boxes.glb", 1.15)
+		if boxes != null:
+			boxes.position = spot
+			_outside.add_child(boxes)
+	for spec: Array in [[Vector3(2.2, 0, 0.6), 5, 0], [Vector3(14.0, 0, 0.6), 3, 0], [Vector3(2.4, 0, 6.4), 7, 0]]:
 		var base: Vector3 = spec[0]
 		var n: int = spec[1]
 		for k in n:
 			Props.box(_outside, Vector3(1.2, 0.12, 0.9), Props.WOOD_DARK, base + Vector3(0, 0.06 + k * 0.14, 0))
 		for k in int(spec[2]):
 			Props.carton(_outside, Vector3(0.5, 0.4, 0.4), base + Vector3(-0.28 + (k % 2) * 0.56, 0.12 + n * 0.14 + (k / 2) * 0.4, 0))
-	# Tedarik alanı yanında transpalet
-	var jack := Node3D.new()
-	jack.position = Vector3(20.4, 0, 1.2)
-	Props.box(jack, Vector3(0.5, 0.08, 1.0), Color("#E07A1F"), Vector3(0, 0.08, 0))
-	Props.box(jack, Vector3(0.3, 0.4, 0.2), Color("#E07A1F"), Vector3(0, 0.3, -0.55))
-	Props.box(jack, Vector3(0.05, 0.8, 0.05), Props.METAL_DARK, Vector3(0, 0.8, -0.6))
-	_outside.add_child(jack)
+	# Tedarik alanı yanında el arabası (model)
+	var truck := ProductModels.load_fit("res://assets/models/hand_truck.glb", 1.25)
+	if truck != null:
+		truck.position = Vector3(20.4, 0, 1.0)
+		truck.rotation_degrees.y = -60.0
+		_outside.add_child(truck)
 	# Yaya yolu: masanın önü boyunca sarı kesikli çizgi
 	for i in 14:
 		Props.box(_outside, Vector3(0.5, 0.006, 0.08), Props.HAZARD, Vector3(4.6 + i * 0.75, 0.006, 9.96))

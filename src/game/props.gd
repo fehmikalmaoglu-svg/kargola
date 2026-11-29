@@ -7,8 +7,8 @@ const WOOD := Color("#C89A62")
 const WOOD_DARK := Color("#9C7246")
 const METAL := Color("#8E959E")
 const METAL_DARK := Color("#4A5059")
-const RACK_UPRIGHT := Color("#E9731C")
-const RACK_BEAM := Color("#24456E")
+const RACK_UPRIGHT := Color("#2A2D33")
+const RACK_BEAM := Color("#E9731C")
 const CARTON := Color("#C8A06A")
 const TAPE := Color("#E9D9A8")
 const HAZARD := Color("#F2C230")
@@ -165,28 +165,30 @@ static func hazard_strip(parent: Node3D, length: float, thick: Vector2, pos: Vec
 
 # --- Depo parçaları (kökeni ayak izinin ortası; önü +z) ----------------------------------
 
-## Turuncu dikmeli, lacivert kirişli 3 katlı palet rafı. fill 0..1 doluluk, col ürün rengi.
-static func rack(fill: float, col: Color) -> Node3D:
+## Raf katlarının tabla üst yükseklikleri (rafın kendi koordinatında).
+const RACK_LEVELS: Array[float] = [0.14, 0.66, 1.18, 1.7]
+const RACK_TOP := 2.25
+
+## Siyah dikmeli, turuncu kirişli, ahşap tablalı 4 katlı raf (2x1). Ürünler ve kart main'de eklenir.
+## Önü +z; tepede ürün kartının asıldığı kiriş.
+static func rack_frame() -> Node3D:
 	var root := Node3D.new()
-	var h := 2.2
-	for sx in [-0.93, 0.93]:
-		for sz in [-0.36, 0.36]:
-			box(root, Vector3(0.07, h, 0.07), RACK_UPRIGHT, Vector3(sx, h * 0.5, sz))
+	var h := RACK_TOP
+	for sx in [-0.95, 0.95]:
+		for sz in [-0.4, 0.4]:
+			box(root, Vector3(0.06, h, 0.06), RACK_UPRIGHT, Vector3(sx, h * 0.5, sz))
+			box(root, Vector3(0.14, 0.03, 0.14), HAZARD, Vector3(sx, 0.015, sz))
 		# Yan çaprazlar
-		for y in [0.55, 1.35]:
-			box(root, Vector3(0.04, 0.04, 0.72), RACK_UPRIGHT, Vector3(sx, y, 0))
-	var levels := [0.1, 0.82, 1.54]
-	for y: float in levels:
-		for sz in [-0.36, 0.36]:
-			box(root, Vector3(1.86, 0.1, 0.05), RACK_BEAM, Vector3(0, y, sz))
-		box(root, Vector3(1.8, 0.025, 0.7), Color("#A9AFB7"), Vector3(0, y + 0.05, 0))
-	var slots := int(ceil(clampf(fill, 0.0, 1.0) * 15.0))
-	for i in slots:
-		var lvl := i / 5
-		var k := i % 5
-		var hh := 0.42 + 0.08 * ((i * 7) % 3) / 2.0
-		carton(root, Vector3(0.32, hh, 0.56), Vector3(-0.72 + k * 0.36, levels[lvl] + 0.065, 0.02),
-			col.lerp(CARTON, 0.35 if (i % 2) == 0 else 0.15))
+		for k in 4:
+			var y := 0.3 + k * 0.5
+			var d := box(root, Vector3(0.03, 0.03, 0.86), RACK_UPRIGHT.lightened(0.15), Vector3(sx, y + 0.25, 0))
+			d.rotation.x = 0.55 if k % 2 == 0 else -0.55
+	for y: float in RACK_LEVELS:
+		for sz in [-0.4, 0.4]:
+			box(root, Vector3(1.9, 0.08, 0.05), RACK_BEAM, Vector3(0, y - 0.05, sz))
+		box(root, Vector3(1.86, 0.025, 0.78), Color("#D9B98A"), Vector3(0, y - 0.0125, 0))
+	for sz in [-0.4, 0.4]:
+		box(root, Vector3(1.9, 0.08, 0.05), RACK_BEAM, Vector3(0, h - 0.04, sz))
 	return bake(root)
 
 

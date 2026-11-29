@@ -571,14 +571,11 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 	var root := Node3D.new()
 	match kind:
 		"rack":
+			root.add_child(Props.rack_frame())
 			var shelf: Shelf = state.shelves.get(id)
-			var col := Color("#B0B0B0")
-			if shelf != null and shelf.is_assigned():
-				col = CATEGORY_COLORS.get(data.products[shelf.product_id]["category"], col)
-			var fill := 0.0 if shelf == null else float(shelf.count) / shelf.capacity
-			root.add_child(Props.rack(fill, col))
+			_fill_rack(root, shelf)
 			var label := _label3d("")
-			label.position.y = 2.65
+			label.position.y = 2.75
 			label.name = "Label"
 			root.add_child(label)
 		"table":
@@ -660,6 +657,36 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 	return root
 
 
+## Rafa stok kadar ürün dizer (alttan üste, her katta 5) ve tepeye ürün adlı beyaz kart asar.
+func _fill_rack(root: Node3D, shelf: Shelf) -> void:
+	var card := Node3D.new()
+	card.position = Vector3(0, Props.RACK_TOP + 0.16, 0.42)
+	Props.box(card, Vector3(0.82, 0.28, 0.03), Color("#F7F5F0"), Vector3.ZERO)
+	Props.box(card, Vector3(0.82, 0.05, 0.035), Color("#1F2328"), Vector3(0, -0.14, 0))
+	var name_l := Props.label("", 30, false)
+	name_l.outline_size = 0
+	name_l.modulate = Color("#1F2328")
+	name_l.position = Vector3(0, 0.03, 0.02)
+	name_l.name = "CardText"
+	card.add_child(name_l)
+	root.add_child(card)
+	if shelf == null or not shelf.is_assigned():
+		name_l.text = "BOŞ RAF"
+		name_l.modulate = Color("#9A5A0C")
+		return
+	var p: Dictionary = data.products[shelf.product_id]
+	name_l.text = "%s
+%d / %d" % [str(p["name"]).replace("i", "İ").to_upper(), shelf.count, shelf.capacity]
+	var per := maxi(1, ceili(shelf.capacity / float(Props.RACK_LEVELS.size())))
+	var spacing := 1.7 / per
+	for i in shelf.count:
+		var lvl := mini(i / per, Props.RACK_LEVELS.size() - 1)
+		var k := i % per
+		var unit := ProductModels.make(data, shelf.product_id)
+		unit.position = Vector3(-0.85 + spacing * (k + 0.5), Props.RACK_LEVELS[lvl], 0.06 if (k % 2) == 0 else -0.04)
+		root.add_child(unit)
+
+
 func _refresh_rack_labels() -> void:
 	var active := state.active_order()
 	for id: int in state.shelves:
@@ -670,13 +697,13 @@ func _refresh_rack_labels() -> void:
 			continue
 		var s := state.shelves[id]
 		if not s.is_assigned():
-			label.text = "Atanmamış raf"
-			label.modulate = Color(1, 1, 1, 0.7)
+			label.text = ""
 			continue
 		var needed: bool = active != null and active.status == Order.Status.PICKING \
 			and active.items.has(s.product_id) \
 			and state.player.cart.get(s.product_id, 0) < active.items[s.product_id]
-		label.text = "%s%s  %d/%d" % ["▶ " if needed else "", data.products[s.product_id]["name"], s.count, s.capacity]
+		# Raf kartı adı ve stoğu gösterir; üstteki işaret yalnızca toplanacak ürünün rafında çıkar.
+		label.text = "▶ %s  %d/%d" % [data.products[s.product_id]["name"], s.count, s.capacity] if needed else ""
 		label.modulate = UiStyle.WARN if needed else Color.WHITE
 		label.font_size = 48 if needed else 40
 
@@ -887,6 +914,10 @@ func _process(delta: float) -> void:
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
 		_save_now()
+
+
+func _exit_tree() -> void:
+	ProductModels.clear()
 
 
 func _notification(what: int) -> void:
