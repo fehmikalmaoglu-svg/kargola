@@ -23,6 +23,8 @@ New-Item -ItemType Directory -Force "build\windows" | Out-Null
 & $Godot --headless --path . --export-release "Windows" "build/windows/Kargola.exe"
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path "build\windows\Kargola.exe")) { throw "Dışa aktarma başarısız" }
 
+# Eski çıktıyı sil: antivirüs taradığı dosyanın üstüne yazılırken Inno Setup "EndUpdateResource" hatası verebiliyor.
+Remove-Item "build\installer\*.exe" -Force -ErrorAction SilentlyContinue
 & $Iscc "/DAppVersion=$version" "installer\kargola.iss"
 if ($LASTEXITCODE -ne 0) { throw "Kurulum derlenemedi" }
 Get-ChildItem "build\installer\*.exe" | ForEach-Object { Write-Host ("Hazır: {0} ({1:N1} MB)" -f $_.FullName, ($_.Length / 1MB)) }

@@ -1047,9 +1047,17 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String, load_ra
 	var tw := create_tween()
 	tw.tween_property(truck, "position:z", door_z, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(truck, "rotation_degrees:y", 90.0, 0.5)
-	tw.tween_callback(func() -> void: Sfx.play("truck_beep", -8.0, 0.0))
-	tw.tween_property(truck, "position:x", dock_x, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw.finished
+	if not is_instance_valid(truck):
+		return
+	# Kapılar yanaşmadan önce, sahada açılıp kasanın yanlarına yaslanır (rampaya gömülmez).
+	await _truck_doors(truck, true)
+	if not is_instance_valid(truck):
+		return
+	Sfx.play("truck_beep", -8.0, 0.0)
+	var back := create_tween()
+	back.tween_property(truck, "position:x", dock_x, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await back.finished
 	if not is_instance_valid(truck):
 		return
 	# Şoför kabinden iner ve kasanın arkasına yürür.
@@ -1058,22 +1066,27 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String, load_ra
 	driver.global_position = truck.to_global(Vector3(1.05, 0, 1.6))
 	Sfx.play("door", -6.0)
 	await _walk(driver, truck.to_global(Vector3(0.0, 0, -2.6)))
-	await _truck_doors(truck, true)
 	if load_ramp != "":
 		await _carry_parcels(driver, truck, load_ramp)
 	else:
 		await get_tree().create_timer(1.4).timeout
 	if not is_instance_valid(truck):
 		return
-	await _truck_doors(truck, false)
 	if on_done.is_valid():
 		on_done.call()
 	await _walk(driver, truck.to_global(Vector3(1.05, 0, 1.6)))
 	driver.queue_free()
 	Sfx.play("door", -6.0)
 	Sfx.play("truck_engine", -7.0, 0.05)
+	var pull := create_tween()
+	pull.tween_property(truck, "position:x", lane_x, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	await pull.finished
+	if not is_instance_valid(truck):
+		return
+	await _truck_doors(truck, false)   # rampadan uzaklaşınca kapanır
+	if not is_instance_valid(truck):
+		return
 	var out := create_tween()
-	out.tween_property(truck, "position:x", lane_x, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	out.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
 	out.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	out.tween_callback(truck.queue_free)
@@ -1103,7 +1116,7 @@ func _truck_doors(truck: Node3D, open: bool) -> void:
 	for spec: Array in [["DoorL", 1.0], ["DoorR", -1.0]]:
 		var h := truck.find_child(str(spec[0]), false, false) as Node3D
 		if h != null:
-			tw.tween_property(h, "rotation_degrees:y", 105.0 * float(spec[1]) if open else 0.0, 0.5) \
+			tw.tween_property(h, "rotation_degrees:y", 265.0 * float(spec[1]) if open else 0.0, 0.8) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	Sfx.play("door", -5.0, 0.1)
 	await tw.finished

@@ -688,13 +688,14 @@ static func truck(col: Color, title: String, cid: String = "") -> Node3D:
 			cyl(root, 0.34, 0.26, RUBBER, Vector3(sx, 0.34, sz), 14).rotation_degrees.z = 90
 			cyl(root, 0.17, 0.28, Color("#B9BEC4"), Vector3(sx, 0.34, sz), 10).rotation_degrees.z = 90
 	var out := bake(root)
-	# Arka kapı: iki kanat, dış kenarlarındaki menteşeden dışarı açılır (DoorL / DoorR).
+	# Arka kapı: iki kanat, dış kenarlarındaki menteşeden dışarı açılır ve kasanın yanlarına
+	# yaslanır (DoorL / DoorR). Menteşe kasadan biraz dışarıda: açıkken kanat yan duvara gömülmez.
 	for s in [-1.0, 1.0]:
 		var hinge := Node3D.new()
 		hinge.name = "DoorL" if s < 0.0 else "DoorR"
-		hinge.position = Vector3(0.89 * s, 1.55, -2.03)
+		hinge.position = Vector3(0.93 * s, 1.55, -2.05)
 		out.add_child(hinge)
-		box(hinge, Vector3(0.88, 1.82, 0.05), Color("#D5D8DC"), Vector3(-0.445 * s, 0, 0))
+		box(hinge, Vector3(0.9, 1.82, 0.05), Color("#D5D8DC"), Vector3(-0.465 * s, 0, 0))
 		box(hinge, Vector3(0.03, 1.6, 0.03), Color("#9AA0A6"), Vector3(-0.8 * s, 0, -0.03))
 		box(hinge, Vector3(0.06, 0.2, 0.04), METAL_DARK, Vector3(-0.78 * s, -0.1, -0.05))
 	if title == "":
