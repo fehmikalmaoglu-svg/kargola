@@ -1,4 +1,4 @@
-## Stok paneli (solda, üst bardaki "Stok" düğmesiyle açılır).
+## Stok sekmesi (Depo yönetimi penceresinde).
 ## Ürünler: depodaki / mal kabuldeki / yoldaki adet ve tedarikçiden koli siparişi.
 ## Raflar: her rafa tek ürün atama (raf doluyken değiştirilemez).
 class_name StockPanel
@@ -16,28 +16,41 @@ var _choices: Array[String] = []   # OptionButton sırası: "" + açık ürünle
 
 func _init(game_state: GameState) -> void:
 	state = game_state
-	add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG, 6, 10))
-	custom_minimum_size = Vector2(370, 0)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	visible = false
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	add_child(cols)
+	_products_box = _column(cols, "Ürünler ve tedarik", "Koli %d adet · tır %d dk sonra mal kabule gelir" % [
+		state.data.bal_int("carton_units"), state.data.bal_int("supply_delay_minutes")])
+	_racks_box = _column(cols, "Raflar", "Her rafa tek ürün. Dolu rafın ürünü değiştirilemez.")
+
+
+func _column(parent: Container, title: String, hint: String) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 6)
+	col.add_child(UiStyle.title(title, 16))
+	col.add_child(UiStyle.label(hint, 12, UiStyle.TEXT_DIM, true))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 8)
-	scroll.add_child(v)
-	v.add_child(UiStyle.label("Ürünler ve tedarik", 18, UiStyle.ACCENT))
-	v.add_child(UiStyle.label("Koli: %d adet · tır %d dk sonra mal kabule gelir" % [
-		state.data.bal_int("carton_units"), state.data.bal_int("supply_delay_minutes")], 13, UiStyle.TEXT_DIM))
-	_products_box = VBoxContainer.new()
-	_products_box.add_theme_constant_override("separation", 4)
-	v.add_child(_products_box)
-	v.add_child(HSeparator.new())
-	v.add_child(UiStyle.label("Raflar", 18, UiStyle.ACCENT))
-	v.add_child(UiStyle.label("Her rafa tek ürün. Dolu rafın ürünü değiştirilemez.", 13, UiStyle.TEXT_DIM))
-	_racks_box = VBoxContainer.new()
-	_racks_box.add_theme_constant_override("separation", 4)
-	v.add_child(_racks_box)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 6)
+	scroll.add_child(box)
+	parent.add_child(col)
+	return box
+
+
+static func _card_row() -> Array:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiStyle.card(10, 9))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	return [card, row]
 
 
 func refresh() -> void:
@@ -94,17 +107,20 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 	_product_rows.clear()
 	for pid in unlocked:
 		var p: Dictionary = state.data.products[pid]
-		var row := HBoxContainer.new()
+		var cr := _card_row()
+		var row: HBoxContainer = cr[1]
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UiStyle.label("%s  (%.1f L)" % [p["name"], float(p["volume"])], 15))
-		var info := UiStyle.label("", 13, UiStyle.TEXT_DIM)
+		col.add_theme_constant_override("separation", 0)
+		col.add_child(UiStyle.label("%s  ·  %.1f L" % [p["name"], float(p["volume"])], 14, UiStyle.TEXT, true))
+		var info := UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
 		col.add_child(info)
 		row.add_child(col)
-		var buy := UiStyle.button("+1 koli ₺%d" % state.carton_price(pid), 13)
+		var buy := UiStyle.button("+1 koli %d ₺" % state.carton_price(pid), 13, "primary")
+		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy.pressed.connect(_on_buy.bind(pid))
 		row.add_child(buy)
-		_products_box.add_child(row)
+		_products_box.add_child(cr[0])
 		_product_rows[pid] = {"info": info, "buy": buy}
 	for id: int in _rack_rows:
 		(_rack_rows[id]["root"] as Node).queue_free()
@@ -112,8 +128,9 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 
 
 func _make_rack_row(id: int) -> Dictionary:
-	var row := HBoxContainer.new()
-	var lbl := UiStyle.label("", 15)
+	var cr := _card_row()
+	var row: HBoxContainer = cr[1]
+	var lbl := UiStyle.label("", 14, UiStyle.TEXT, true)
 	lbl.custom_minimum_size = Vector2(60, 0)
 	row.add_child(lbl)
 	var opt := OptionButton.new()
@@ -123,12 +140,12 @@ func _make_rack_row(id: int) -> Dictionary:
 		opt.add_item("— Atanmamış —" if pid == "" else state.data.products[pid]["name"])
 	opt.item_selected.connect(_on_assign.bind(id))
 	row.add_child(opt)
-	var fill := UiStyle.label("", 14, UiStyle.TEXT_DIM)
+	var fill := UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
 	fill.custom_minimum_size = Vector2(52, 0)
 	fill.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(fill)
-	_racks_box.add_child(row)
-	return {"root": row, "name": lbl, "opt": opt, "fill": fill}
+	_racks_box.add_child(cr[0])
+	return {"root": cr[0], "name": lbl, "opt": opt, "fill": fill}
 
 
 func _on_buy(pid: String) -> void:

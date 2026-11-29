@@ -1,0 +1,396 @@
+## Düşük poligonlu 3B nesneler (kodla üretilir, dış model dosyası yok): raflar, masa,
+## bant, rampa, insan, el arabası, kamyon, ağaç... Malzemeler renge göre önbelleklenir.
+class_name Props
+extends RefCounted
+
+const WOOD := Color("#C89A62")
+const WOOD_DARK := Color("#9C7246")
+const METAL := Color("#8E959E")
+const METAL_DARK := Color("#4A5059")
+const RACK_UPRIGHT := Color("#2F5D9E")
+const RACK_BEAM := Color("#E0782B")
+const CARTON := Color("#C8A06A")
+const TAPE := Color("#E9D9A8")
+const HAZARD := Color("#F2C230")
+const HAZARD_DARK := Color("#22252A")
+const RUBBER := Color("#1E2024")
+const SKIN := Color("#E8B58C")
+
+static var _mats: Dictionary = {}
+
+
+static func mat(c: Color, unshaded := false, emissive := 0.0) -> StandardMaterial3D:
+	var key := "%s|%s|%s" % [c.to_html(), unshaded, emissive]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.85
+	if c.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if emissive > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emissive
+	_mats[key] = m
+	return m
+
+
+static func box(parent: Node3D, size: Vector3, c: Color, pos := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = mat(c)
+	mi.mesh = bm
+	mi.position = pos
+	if parent != null:
+		parent.add_child(mi)
+	return mi
+
+
+static func cyl(parent: Node3D, radius: float, height: float, c: Color, pos := Vector3.ZERO, sides := 10, top := -1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius if top < 0.0 else top
+	cm.bottom_radius = radius
+	cm.height = height
+	cm.radial_segments = sides
+	cm.rings = 1
+	cm.material = mat(c)
+	mi.mesh = cm
+	mi.position = pos
+	if parent != null:
+		parent.add_child(mi)
+	return mi
+
+
+static func ball(parent: Node3D, radius: float, c: Color, pos := Vector3.ZERO, segs := 8) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = radius
+	sm.height = radius * 2.0
+	sm.radial_segments = segs
+	sm.rings = maxi(3, segs / 2)
+	sm.material = mat(c)
+	mi.mesh = sm
+	mi.position = pos
+	if parent != null:
+		parent.add_child(mi)
+	return mi
+
+
+static func label(text: String, size: int = 40, billboard := true) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.006
+	l.outline_size = 10
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED if billboard else BaseMaterial3D.BILLBOARD_DISABLED
+	l.no_depth_test = billboard
+	return l
+
+
+## Statik parçaları malzemeye göre tek ağda birleştirir (web'de çizim çağrısı azalır).
+## Label3D ve adlandırılmış düğümler (Stack, Label, LegL...) olduğu gibi kalır.
+static func bake(root: Node3D) -> Node3D:
+	var groups := {}     # malzeme -> SurfaceTool
+	var mats := {}
+	var victims: Array[Node] = []
+	_collect(root, root, Transform3D.IDENTITY, groups, mats, victims)
+	if victims.size() < 2:
+		return root
+	var am := ArrayMesh.new()
+	for key: Variant in groups:
+		var st: SurfaceTool = groups[key]
+		st.commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, mats[key])
+	for v in victims:
+		v.get_parent().remove_child(v)
+		v.free()
+	var mi := MeshInstance3D.new()
+	mi.name = "Baked"
+	mi.mesh = am
+	root.add_child(mi)
+	return root
+
+
+static func _collect(root: Node3D, n: Node, xf: Transform3D, groups: Dictionary, mats: Dictionary, victims: Array[Node]) -> void:
+	for c in n.get_children():
+		if not (c is Node3D) or c is Label3D:
+			continue
+		if String(c.name) in ["Stack", "Label", "LegL", "LegR", "ArmL", "ArmR"]:
+			continue
+		var cxf := xf * (c as Node3D).transform
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null and (c as MeshInstance3D).get_child_count() == 0:
+			var mi := c as MeshInstance3D
+			var mesh := mi.mesh
+			for si in mesh.get_surface_count():
+				var m: Material = mi.material_override if mi.material_override != null else mesh.surface_get_material(si)
+				if not groups.has(m):
+					var st := SurfaceTool.new()
+					st.begin(Mesh.PRIMITIVE_TRIANGLES)
+					groups[m] = st
+					mats[m] = m
+				(groups[m] as SurfaceTool).append_from(mesh, si, cxf)
+			victims.append(c)
+		else:
+			_collect(root, c, cxf, groups, mats, victims)
+
+
+## Bantlı karton koli (taban ortada, y=0'da).
+static func carton(parent: Node3D, size: Vector3, pos := Vector3.ZERO, c: Color = CARTON) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	box(n, size, c, Vector3(0, size.y * 0.5, 0))
+	box(n, Vector3(size.x * 0.22, 0.012, size.z + 0.004), TAPE, Vector3(0, size.y + 0.002, 0))
+	if parent != null:
+		parent.add_child(n)
+	return n
+
+
+## Sarı-siyah ikaz şeridi: uzunluk boyunca dönüşümlü parçalar (x ekseninde).
+static func hazard_strip(parent: Node3D, length: float, thick: Vector2, pos: Vector3, along_z := false) -> void:
+	var n := maxi(2, int(round(length / 0.25)))
+	var seg := length / n
+	for i in n:
+		var c := HAZARD if i % 2 == 0 else HAZARD_DARK
+		var off := -length * 0.5 + seg * (i + 0.5)
+		if along_z:
+			box(parent, Vector3(thick.x, thick.y, seg), c, pos + Vector3(0, 0, off))
+		else:
+			box(parent, Vector3(seg, thick.y, thick.x), c, pos + Vector3(off, 0, 0))
+
+
+# --- Depo parçaları (kökeni ayak izinin ortası; önü +z) ----------------------------------
+
+## Mavi dikmeli, turuncu kirişli 3 katlı raf. fill 0..1 doluluk, col ürün rengi.
+static func rack(fill: float, col: Color) -> Node3D:
+	var root := Node3D.new()
+	var h := 2.2
+	for sx in [-0.93, 0.93]:
+		for sz in [-0.36, 0.36]:
+			box(root, Vector3(0.07, h, 0.07), RACK_UPRIGHT, Vector3(sx, h * 0.5, sz))
+		# Yan çaprazlar
+		for y in [0.55, 1.35]:
+			box(root, Vector3(0.04, 0.04, 0.72), RACK_UPRIGHT, Vector3(sx, y, 0))
+	var levels := [0.1, 0.82, 1.54]
+	for y: float in levels:
+		for sz in [-0.36, 0.36]:
+			box(root, Vector3(1.86, 0.1, 0.05), RACK_BEAM, Vector3(0, y, sz))
+		box(root, Vector3(1.8, 0.025, 0.7), Color("#A9AFB7"), Vector3(0, y + 0.05, 0))
+	var slots := int(ceil(clampf(fill, 0.0, 1.0) * 15.0))
+	for i in slots:
+		var lvl := i / 5
+		var k := i % 5
+		var hh := 0.42 + 0.08 * ((i * 7) % 3) / 2.0
+		carton(root, Vector3(0.32, hh, 0.56), Vector3(-0.72 + k * 0.36, levels[lvl] + 0.065, 0.02),
+			col.lerp(CARTON, 0.35 if (i % 2) == 0 else 0.15))
+	return bake(root)
+
+
+## Paketleme masası: ahşap tabla, monitör, klavye, bant makinesi, etiket yazıcı, alt rafta katlı kartonlar.
+static func table() -> Node3D:
+	var root := Node3D.new()
+	var top_y := 0.86
+	box(root, Vector3(1.92, 0.06, 0.86), WOOD, Vector3(0, top_y, 0))
+	box(root, Vector3(1.92, 0.04, 0.05), WOOD_DARK, Vector3(0, top_y - 0.03, 0.43))
+	for sx in [-0.88, 0.88]:
+		for sz in [-0.36, 0.36]:
+			box(root, Vector3(0.06, top_y, 0.06), METAL_DARK, Vector3(sx, top_y * 0.5, sz))
+	box(root, Vector3(1.8, 0.03, 0.74), METAL, Vector3(0, 0.22, 0))
+	for i in 4:
+		box(root, Vector3(0.7, 0.025, 0.55), CARTON.darkened(0.05 * i), Vector3(-0.45, 0.25 + i * 0.027, 0))
+	carton(root, Vector3(0.4, 0.3, 0.35), Vector3(0.45, 0.235, 0))
+	# Monitör
+	box(root, Vector3(0.18, 0.02, 0.14), METAL_DARK, Vector3(-0.55, top_y + 0.04, -0.25))
+	box(root, Vector3(0.04, 0.28, 0.04), METAL_DARK, Vector3(-0.55, top_y + 0.17, -0.27))
+	box(root, Vector3(0.56, 0.36, 0.04), RUBBER, Vector3(-0.55, top_y + 0.38, -0.25))
+	var screen := box(root, Vector3(0.5, 0.3, 0.01), Color("#8FD3FF"), Vector3(-0.55, top_y + 0.38, -0.225))
+	screen.material_override = mat(Color("#8FD3FF"), false, 0.6)
+	box(root, Vector3(0.42, 0.02, 0.14), Color("#30343A"), Vector3(-0.55, top_y + 0.04, 0.05))
+	# Bant makinesi, etiket yazıcı
+	box(root, Vector3(0.22, 0.1, 0.12), Color("#C0392B"), Vector3(0.1, top_y + 0.08, -0.2))
+	cyl(root, 0.06, 0.05, TAPE, Vector3(0.1, top_y + 0.16, -0.2)).rotation_degrees.x = 90
+	box(root, Vector3(0.22, 0.16, 0.2), Color("#F4F4F2"), Vector3(0.6, top_y + 0.11, -0.22))
+	box(root, Vector3(0.14, 0.005, 0.1), Color.WHITE, Vector3(0.6, top_y + 0.035, -0.05))
+	return bake(root)
+
+
+## Otomatik bantlama makinesi.
+static func taper() -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(0.86, 0.6, 0.8), Color("#4C5A6B"), Vector3(0, 0.3, 0))
+	for i in 5:
+		cyl(root, 0.04, 0.8, METAL, Vector3(-0.34 + i * 0.17, 0.64, 0), 8).rotation_degrees.x = 90
+	for sx in [-0.4, 0.4]:
+		box(root, Vector3(0.06, 0.6, 0.06), HAZARD, Vector3(sx, 0.95, 0))
+	box(root, Vector3(0.86, 0.14, 0.3), HAZARD, Vector3(0, 1.28, 0))
+	cyl(root, 0.08, 0.1, TAPE, Vector3(0, 1.15, 0.0)).rotation_degrees.z = 90
+	box(root, Vector3(0.14, 0.1, 0.04), Color("#2ECC71"), Vector3(0.3, 0.45, 0.41))
+	return bake(root)
+
+
+## Mal kabul alanı (2x2): ikaz çizgili zemin ve iki palet. "Stack" düğümü paletlerin üstünde.
+static func receiving() -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(1.96, 0.02, 1.96), Color("#BDB6A6"), Vector3(0, 0.01, 0))
+	for s in [-1.0, 1.0]:
+		hazard_strip(root, 1.96, Vector2(0.08, 0.025), Vector3(0, 0.013, 0.94 * s))
+		hazard_strip(root, 1.96, Vector2(0.08, 0.025), Vector3(0.94 * s, 0.013, 0), true)
+	for px in [-0.45, 0.45]:
+		pallet(root, Vector3(px, 0, 0))
+	return bake(root)
+
+
+static func pallet(parent: Node3D, pos: Vector3) -> void:
+	for i in 3:
+		box(parent, Vector3(0.12, 0.08, 1.7), WOOD_DARK, pos + Vector3(-0.32 + i * 0.32, 0.04, 0))
+	for i in 5:
+		box(parent, Vector3(0.82, 0.03, 0.22), WOOD, pos + Vector3(0, 0.095, -0.72 + i * 0.36))
+
+
+## Kargo rampası (1x2): kenarı ikaz çizgili rampa sacı, firma renginde şerit, lastik tampon.
+static func ramp(col: Color) -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(0.96, 0.18, 1.96), Color("#5B6068"), Vector3(0, 0.09, 0))
+	for i in 7:
+		box(root, Vector3(0.9, 0.01, 0.06), Color("#6E747C"), Vector3(0, 0.185, -0.8 + i * 0.27))
+	hazard_strip(root, 1.96, Vector2(0.1, 0.02), Vector3(-0.43, 0.19, 0), true)
+	box(root, Vector3(0.1, 0.19, 1.96), col, Vector3(0.43, 0.095, 0))
+	for sz in [-0.7, 0.7]:
+		box(root, Vector3(0.12, 0.3, 0.25), RUBBER, Vector3(0.5, 0.3, sz))
+	return bake(root)
+
+
+## Yerde duran bant (uzunluk z ekseninde). Üst yüzü BELT_TOP yüksekliğinde.
+const BELT_TOP := 0.46
+
+static func conveyor(length: float) -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(0.56, 0.04, length), Color("#2D3036"), Vector3(0, BELT_TOP - 0.02, 0))
+	for sx in [-0.31, 0.31]:
+		box(root, Vector3(0.06, 0.14, length), METAL, Vector3(sx, BELT_TOP - 0.04, 0))
+	var n := int(length)
+	for i in n + 1:
+		var z := -length * 0.5 + i * (length / n)
+		for sx in [-0.28, 0.28]:
+			box(root, Vector3(0.05, BELT_TOP - 0.1, 0.05), METAL_DARK, Vector3(sx, (BELT_TOP - 0.1) * 0.5, z))
+		box(root, Vector3(0.6, 0.04, 0.05), METAL_DARK, Vector3(0, 0.12, z))
+	# Bant üstünde hareket hissi veren çıtalar
+	for i in n * 3:
+		box(root, Vector3(0.54, 0.006, 0.05), Color("#3C4048"), Vector3(0, BELT_TOP + 0.002, -length * 0.5 + (i + 0.5) * length / (n * 3)))
+	for s in [-1.0, 1.0]:
+		cyl(root, 0.07, 0.6, METAL, Vector3(0, BELT_TOP - 0.05, s * length * 0.5), 10).rotation_degrees.z = 90
+	box(root, Vector3(0.3, 0.3, 0.4), Color("#2E8B57"), Vector3(0.45, 0.25, length * 0.5 - 0.4))
+	return bake(root)
+
+
+# --- Karakterler ve araçlar ------------------------------------------------------------
+
+## Baretli, yelekli çalışan. Kol ve bacaklar adlandırılır (yürüme salınımı için). Önü -z.
+static func person(vest: Color, helmet: Color = HAZARD) -> Node3D:
+	var root := Node3D.new()
+	var pants := Color("#34495E")
+	for sx in [-0.09, 0.09]:
+		var leg := Node3D.new()
+		leg.name = "LegL" if sx < 0 else "LegR"
+		leg.position = Vector3(sx, 0.62, 0)
+		box(leg, Vector3(0.13, 0.6, 0.15), pants, Vector3(0, -0.3, 0))
+		box(leg, Vector3(0.14, 0.07, 0.22), RUBBER, Vector3(0, -0.585, -0.03))
+		root.add_child(leg)
+	box(root, Vector3(0.36, 0.5, 0.22), Color("#ECECEC"), Vector3(0, 0.88, 0))
+	box(root, Vector3(0.38, 0.4, 0.24), vest, Vector3(0, 0.9, 0))
+	box(root, Vector3(0.385, 0.05, 0.245), Color("#DDE3E8"), Vector3(0, 0.84, 0))
+	for sx in [-0.235, 0.235]:
+		var arm := Node3D.new()
+		arm.name = "ArmL" if sx < 0 else "ArmR"
+		arm.position = Vector3(sx, 1.08, 0)
+		box(arm, Vector3(0.1, 0.46, 0.12), Color("#ECECEC"), Vector3(0, -0.22, 0))
+		box(arm, Vector3(0.09, 0.08, 0.1), SKIN, Vector3(0, -0.48, 0))
+		root.add_child(arm)
+	ball(root, 0.15, SKIN, Vector3(0, 1.3, 0), 10)
+	var hat := ball(root, 0.165, helmet, Vector3(0, 1.36, 0), 10)
+	hat.scale = Vector3(1, 0.62, 1)
+	box(root, Vector3(0.3, 0.025, 0.12), helmet, Vector3(0, 1.36, -0.15))
+	return root
+
+
+## Yürürken kol ve bacak salınımı. t: zaman (sn), moving: hareket ediyor mu.
+static func animate_person(p: Node3D, t: float, moving: bool) -> void:
+	var a := sin(t * 9.0) * 0.6 if moving else 0.0
+	for n: String in ["LegL", "ArmR"]:
+		var c := p.get_node_or_null(n) as Node3D
+		if c != null:
+			c.rotation.x = a
+	for n: String in ["LegR", "ArmL"]:
+		var c := p.get_node_or_null(n) as Node3D
+		if c != null:
+			c.rotation.x = -a
+
+
+## Platformlu el arabası (önü -z, kişinin önünde durur).
+static func cart() -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(0.46, 0.05, 0.6), Color("#2F6FD6"), Vector3(0, 0.14, 0))
+	for sx in [-0.2, 0.2]:
+		for sz in [-0.24, 0.24]:
+			cyl(root, 0.06, 0.04, RUBBER, Vector3(sx, 0.06, sz), 8).rotation_degrees.z = 90
+	for sx in [-0.2, 0.2]:
+		box(root, Vector3(0.03, 0.7, 0.03), METAL_DARK, Vector3(sx, 0.5, 0.29))
+	box(root, Vector3(0.44, 0.03, 0.03), METAL_DARK, Vector3(0, 0.85, 0.29))
+	return root
+
+
+## Kargo kamyonu (önü +z). Kasada firma rengi şerit ve adı.
+static func truck(col: Color, title: String) -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(1.7, 0.25, 4.6), METAL_DARK, Vector3(0, 0.45, 0.2))
+	box(root, Vector3(1.7, 1.75, 3.3), Color("#F4F2EC"), Vector3(0, 1.5, -0.3))
+	box(root, Vector3(1.72, 0.32, 3.3), col, Vector3(0, 1.0, -0.3))
+	box(root, Vector3(1.6, 1.35, 1.2), col, Vector3(0, 1.2, 2.0))
+	box(root, Vector3(1.5, 0.5, 0.05), Color("#9FC6DE"), Vector3(0, 1.55, 2.61))
+	for sz in [-1.3, 0.0, 1.95]:
+		for sx in [-0.8, 0.8]:
+			cyl(root, 0.32, 0.26, RUBBER, Vector3(sx, 0.32, sz), 12).rotation_degrees.z = 90
+	if title != "":
+		for s in [-1.0, 1.0]:
+			var l := label(title, 64, false)
+			l.modulate = col.darkened(0.25)
+			l.outline_size = 0
+			l.position = Vector3(0.861 * s, 1.75, -0.3)
+			l.rotation_degrees.y = 90.0 * s
+			root.add_child(l)
+	return bake(root)
+
+
+## Park etmiş küçük araba.
+static func car(col: Color) -> Node3D:
+	var root := Node3D.new()
+	box(root, Vector3(1.0, 0.45, 2.0), col, Vector3(0, 0.4, 0))
+	box(root, Vector3(0.9, 0.38, 1.1), col.lightened(0.1), Vector3(0, 0.8, -0.1))
+	box(root, Vector3(0.92, 0.3, 1.0), Color("#9FC6DE"), Vector3(0, 0.82, -0.1))
+	for sz in [-0.65, 0.65]:
+		for sx in [-0.5, 0.5]:
+			cyl(root, 0.2, 0.14, RUBBER, Vector3(sx, 0.2, sz), 10).rotation_degrees.z = 90
+	return bake(root)
+
+
+## Alçak poligonlu ağaç; v: 0..1 çeşit.
+static func tree(v: float) -> Node3D:
+	var root := Node3D.new()
+	var h := 0.9 + v * 0.7
+	cyl(root, 0.1, h, Color("#7A5534"), Vector3(0, h * 0.5, 0), 6)
+	var green := Color("#5E9E4A").lerp(Color("#3F7D3A"), v)
+	if v < 0.5:
+		ball(root, 0.75 + v * 0.4, green, Vector3(0, h + 0.5, 0), 6)
+		ball(root, 0.5, green.lightened(0.08), Vector3(0.25, h + 1.05, 0.1), 6)
+	else:
+		cyl(root, 0.85, 1.4, green, Vector3(0, h + 0.6, 0), 7, 0.0)
+		cyl(root, 0.65, 1.1, green.lightened(0.06), Vector3(0, h + 1.3, 0), 7, 0.0)
+	return root
+
+
+static func bush(parent: Node3D, pos: Vector3, s: float) -> void:
+	ball(parent, 0.35 * s, Color("#4F8F3F"), pos + Vector3(0, 0.25 * s, 0), 6)

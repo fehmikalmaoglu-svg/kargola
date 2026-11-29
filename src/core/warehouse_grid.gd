@@ -11,7 +11,8 @@ const KINDS := {
 	"rack": {"name": "Raf", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"table": {"name": "Paketleme masası", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"taper": {"name": "Otomatik bantlama", "size": Vector2i(1, 1), "access": Vector2i(0, 1)},
-	"ramp": {"name": "Kargo rampası", "size": Vector2i(1, 2), "access": Vector2i(-1, 0), "fixed": true},
+	"ramp": {"name": "Kargo rampası", "size": Vector2i(1, 2), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
+	"conveyor": {"name": "Konveyör bant", "size": Vector2i(1, 8), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"receiving": {"name": "Mal kabul alanı", "size": Vector2i(2, 2), "access": Vector2i(2, 0), "fixed": true},
 }
 
@@ -184,6 +185,9 @@ func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 func unreachable_objects(from: Vector2i) -> Array[int]:
 	var out: Array[int] = []
 	for id: int in objects:
+		# Rampa ve bant kendi kendine çalışır; yanına kimse yürümez.
+		if KINDS[objects[id]["kind"]].get("no_access", false):
+			continue
 		if not is_reachable(from, access_cell(id)):
 			out.append(id)
 	return out

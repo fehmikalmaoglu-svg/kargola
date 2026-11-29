@@ -1,4 +1,4 @@
-## İzometrik ortografik kamera, yalnızca fare ve dokunmatikle kontrol edilir.
+## Eğik perspektif depo kamerası, yalnızca fare ve dokunmatikle kontrol edilir.
 ## Fare: sol sürükle = kaydır · sağ sürükle = döndür (bırakılan açıda kalır) ·
 ## orta sürükle = kaydır · tekerlek = yakınlaştır.
 ## Dokunmatik: tek parmak sürükle = kaydır · iki parmak = yakınlaştır.
@@ -6,7 +6,8 @@
 class_name IsoCamera
 extends Node3D
 
-const PITCH_DEG := -35.264        # gerçek izometrik açı
+const PITCH_DEG := -42.0
+const FOV_DEG := 36.0
 const DRAG_THRESHOLD_PX := 8.0
 const ROTATE_DEG_PER_PX := 0.35
 
@@ -14,7 +15,9 @@ const ROTATE_DEG_PER_PX := 0.35
 @export var zoom_max := 32.0
 @export var bounds := Rect2(0, 0, 24, 20)
 
-var yaw_deg := 45.0
+var yaw_deg := 315.0
+## Pivot noktasında görünen dikey dünya genişliği (eski ortografik "size" karşılığı).
+var view_size := 16.0
 var camera: Camera3D
 var _pan_button := MOUSE_BUTTON_NONE   # kaydırma için basılı tutulan tuş
 var _rotating := false
@@ -33,12 +36,12 @@ func _ready() -> void:
 	add_child(arm)
 	camera = Camera3D.new()
 	camera.name = "Camera"
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 16.0
-	camera.near = 0.1
-	camera.far = 200.0
-	camera.position = Vector3(0, 0, 50)
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov = FOV_DEG
+	camera.near = 0.3
+	camera.far = 260.0
 	arm.add_child(camera)
+	_apply_view()
 	camera.make_current()
 	rotation_degrees.y = yaw_deg
 
@@ -51,18 +54,28 @@ func consume_drag() -> bool:
 
 
 func zoom_by(factor: float) -> void:
-	camera.size = clampf(camera.size * factor, zoom_min, zoom_max)
+	set_view_size(view_size * factor)
+
+
+func set_view_size(v: float) -> void:
+	view_size = clampf(v, zoom_min, zoom_max)
+	_apply_view()
+
+
+func _apply_view() -> void:
+	if camera != null:
+		camera.position = Vector3(0, 0, view_size * 0.5 / tan(deg_to_rad(FOV_DEG * 0.5)))
 
 
 ## Ekran pikselini zemindeki dünya kaymasına çevirir (zemini tutup sürükleme hissi).
 func pan_pixels(rel: Vector2) -> void:
 	var vp_h := float(get_viewport().get_visible_rect().size.y)
-	var per_px := camera.size / vp_h
+	var per_px := view_size / vp_h
 	var right := global_basis.x
 	var fwd := -global_basis.z
 	right.y = 0
 	fwd.y = 0
-	# Ortografik izdüşümde dikey ekran hareketi zeminde 1/sin(eğim) kadar uzar.
+	# Eğik bakışta dikey ekran hareketi zeminde yaklaşık 1/sin(eğim) kadar uzar.
 	var v_scale := 1.0 / sin(deg_to_rad(-PITCH_DEG))
 	position += -right.normalized() * rel.x * per_px + fwd.normalized() * rel.y * per_px * v_scale
 	position.x = clampf(position.x, bounds.position.x, bounds.end.x)
@@ -117,7 +130,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_dragged = false
 			elif _touches.size() == 2:
 				_pinch_start = _pinch_distance()
-				_zoom_start = camera.size
+				_zoom_start = view_size
 				_dragged = true
 		else:
 			_touches.erase(t.index)
@@ -130,7 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_dragged = true
 				pan_pixels(d.relative)
 		elif _touches.size() == 2 and _pinch_start > 0.0:
-			camera.size = clampf(_zoom_start * _pinch_start / maxf(_pinch_distance(), 1.0), zoom_min, zoom_max)
+			set_view_size(_zoom_start * _pinch_start / maxf(_pinch_distance(), 1.0))
 
 
 func _pinch_distance() -> float:

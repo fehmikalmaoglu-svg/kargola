@@ -7,7 +7,9 @@ extends RefCounted
 const RAMP_CELLS := {"marti": Vector2i(11, 1), "cinar": Vector2i(11, 4), "yeni": Vector2i(11, 7)}
 const START_RACKS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(4, 1), Vector2i(7, 1), Vector2i(1, 4), Vector2i(4, 4)]
 const START_TABLE := Vector2i(8, 6)
-const START_PLAYER := Vector2i(10, 8)
+const START_PLAYER := Vector2i(8, 8)
+## Masadan rampalara giden yer bandı (x=10, y=1..8). Uçlarındaki y=0 ve y=9 geçit kalır.
+const CONVEYOR_CELL := Vector2i(10, 1)
 const RECEIVING_CELL := Vector2i(1, 7)
 
 var data: GameData
@@ -62,12 +64,59 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 		s.ramp_objects[cid] = s.grid.place("ramp", RAMP_CELLS[cid], 0)
 		s.ramps[cid] = []
 	s.receiving_object = s.grid.place("receiving", RECEIVING_CELL, 0)
+	s.grid.place("conveyor", CONVEYOR_CELL, 0)
 	s.player = Agent.new(START_PLAYER)
 	s.player.speed = game_data.bal_float("walk_cells_per_minute")
 	s.player.capacity = game_data.bal_int("cart_capacity")
 	s._reset_day()
 	s.roll_candidates()
 	return s
+
+
+## Eski kayıtlarda bant yok: yeri boşsa ve kimsenin erişim karesini kapatmıyorsa yerleştirir.
+func ensure_conveyor() -> bool:
+	if not grid.objects_of_kind("conveyor").is_empty():
+		return true
+	var fp := WarehouseGrid.footprint("conveyor", CONVEYOR_CELL, 0)
+	for id: int in grid.objects:
+		if WarehouseGrid.KINDS[grid.objects[id]["kind"]].get("no_access", false):
+			continue
+		if grid.access_cell(id) in fp:
+			return false
+	return grid.place("conveyor", CONVEYOR_CELL, 0) >= 0
+
+
+## Yürünemeyen karede kalan karakterleri (ör. yeni bandın üstü) gittikleri yere ya da en yakın boş kareye alır.
+func relocate_stuck_agents() -> void:
+	var agents: Array[Agent] = [player]
+	for w in workers:
+		agents.append(w.agent)
+	for a in agents:
+		if grid.is_walkable(a.cell):
+			continue
+		var dest := a.cell
+		if a.is_moving() and grid.is_walkable(a.path.back()):
+			dest = a.path.back()
+		else:
+			dest = nearest_walkable(a.cell)
+		a.stop()
+		a.cell = dest
+		a.pos = Agent.center(dest)
+
+
+func nearest_walkable(from: Vector2i) -> Vector2i:
+	var seen: Dictionary[Vector2i, bool] = {from: true}
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		if grid.is_walkable(c):
+			return c
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := c + d
+			if not seen.has(n) and Rect2i(Vector2i.ZERO, grid.size).has_point(n):
+				seen[n] = true
+				queue.append(n)
+	return START_PLAYER
 
 
 # --- Zaman ---------------------------------------------------------------------

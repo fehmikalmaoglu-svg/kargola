@@ -1,32 +1,75 @@
 ## Gün sonu raporu. Oyuncu onaylamadan yeni gün başlamaz.
-## (Maaş ve kira çalışan/ekonomi sistemiyle eklenecek.)
 class_name DayReport
 extends PanelContainer
 
 signal confirmed
 
 var state: GameState
-var _body: Label
+var _title: Label
+var _income: VBoxContainer
+var _costs: VBoxContainer
+var _net: Label
+var _summary: Label
 
 
 func _init(game_state: GameState) -> void:
 	state = game_state
-	add_theme_stylebox_override("panel", UiStyle.panel(Color(0.12, 0.13, 0.15, 0.97), 8, 20))
-	set_anchors_preset(Control.PRESET_CENTER)
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(420, 0)
 	visible = false
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	add_child(v)
-	v.add_child(UiStyle.label("Gün sonu raporu", 22, UiStyle.ACCENT))
-	_body = UiStyle.label("", 17)
-	v.add_child(_body)
-	var b := UiStyle.button("Yeni güne başla", 17)
+	var v := UiStyle.modal_shell(self, Vector2(560, 0))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(TopBar._center(Icon.make("list", 20)))
+	_title = UiStyle.title("", 20)
+	head.add_child(_title)
+	v.add_child(head)
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 12)
+	v.add_child(cols)
+	_income = _col(cols, "TESLİMAT")
+	_costs = _col(cols, "GİDERLER")
+
+	var net_card := PanelContainer.new()
+	net_card.add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG_SOFT, 12, 12))
+	var nh := HBoxContainer.new()
+	net_card.add_child(nh)
+	var nl := UiStyle.label("Günün neti", 15, UiStyle.TEXT, true)
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nh.add_child(nl)
+	_net = UiStyle.label("", 18, UiStyle.TEXT, true)
+	nh.add_child(_net)
+	v.add_child(net_card)
+	_summary = UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
+	v.add_child(_summary)
+
+	var b := UiStyle.button("Yeni güne başla", 15, "primary")
 	b.custom_minimum_size = Vector2(0, 44)
 	b.pressed.connect(_on_confirm)
 	v.add_child(b)
+
+
+func _col(parent: Container, title: String) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiStyle.card(12, 12))
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 4)
+	card.add_child(c)
+	c.add_child(UiStyle.caption(title))
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 3)
+	c.add_child(rows)
+	parent.add_child(card)
+	return rows
+
+
+func _row(parent: VBoxContainer, key: String, value: String, color: Color = UiStyle.TEXT) -> void:
+	var h := HBoxContainer.new()
+	var l := UiStyle.label(key, 14, UiStyle.TEXT_DIM)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	h.add_child(UiStyle.label(value, 14, color, true))
+	parent.add_child(h)
 
 
 func show_report() -> void:
@@ -37,11 +80,22 @@ func show_report() -> void:
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
 			open_late += 1
-	_body.text = "Gün %d\n\nKazanç: ₺%d\nKutu: ₺%d · Kurye: ₺%d · Tedarik: ₺%d\nMaaşlar: ₺%d · Kira: ₺%d · Bölge: ₺%d\nNet: ₺%d\n\nTeslim edilen: %d (geciken %d)\nBekleyen geciken sipariş: %d\nKasa: ₺%d   ·   ★ %.1f   ·   Seviye %d" % [
-		state.clock.day(), d["income"], d["box_costs"], d["courier_costs"], d["supply_costs"],
-		d["salaries"], d["rent"], invest, d["income"] - expenses,
-		d["delivered"], d["late"], open_late, state.money, state.stars, state.level]
+	_title.text = "Gün %d bitti" % state.clock.day()
+	for c in _income.get_children() + _costs.get_children():
+		c.queue_free()
+	_row(_income, "Kazanç", "%s ₺" % TopBar._thousands(d["income"]), UiStyle.OK)
+	_row(_income, "Teslim edilen", str(d["delivered"]))
+	_row(_income, "Geç teslim", str(d["late"]), UiStyle.WARN if d["late"] > 0 else UiStyle.TEXT)
+	_row(_income, "Bekleyen geciken", str(open_late), UiStyle.BAD if open_late > 0 else UiStyle.TEXT)
+	for spec: Array in [["Kutu", d["box_costs"]], ["Kurye", d["courier_costs"]], ["Tedarik", d["supply_costs"]],
+			["Maaşlar", d["salaries"]], ["Kira", d["rent"]], ["Bölge", invest]]:
+		_row(_costs, spec[0], "%s ₺" % TopBar._thousands(spec[1]))
+	var net: int = d["income"] - expenses
+	_net.text = "%s%s ₺" % ["+" if net >= 0 else "−", TopBar._thousands(absi(net))]
+	_net.add_theme_color_override("font_color", UiStyle.OK if net >= 0 else UiStyle.BAD)
+	_summary.text = "Kasa %s ₺ · Memnuniyet %.1f · Seviye %d" % [TopBar._thousands(state.money), state.stars, state.level]
 	visible = true
+	reset_size()
 
 
 func _on_confirm() -> void:

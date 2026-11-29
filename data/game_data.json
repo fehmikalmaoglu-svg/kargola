@@ -3,23 +3,23 @@
 	"balance": {
 		"real_seconds_per_game_minute": 1.0,
 		"day_start_minute": 480,
-		"day_end_minute": 1200,
-		"order_interval_min": 20,
-		"order_interval_max": 45,
+		"day_end_minute": 1080,
+		"order_interval_min": 15,
+		"order_interval_max": 35,
 		"order_deadline_min": 180,
 		"order_deadline_max": 360,
 		"order_lines_max": 3,
 		"order_qty_max": 2,
 		"late_payout_factor": 0.6,
-		"star_start": 3.0,
+		"star_start": 5.0,
 		"star_on_time": 0.05,
 		"star_late": -0.25,
 		"courier_fee": 60,
 		"walk_cells_per_minute": 4.0,
 		"cart_capacity": 6,
 		"shelf_capacity": 20,
-		"start_money": 500,
-		"max_open_orders": 6,
+		"start_money": 1000,
+		"max_open_orders": 40,
 		"conveyor_minutes": 3,
 		"xp_on_time": 10,
 		"xp_late": 4,
@@ -47,9 +47,9 @@
 		{ "id": "large", "name": "Büyük", "volume": 40.0, "cost": 25 }
 	],
 	"carriers": [
-		{ "id": "marti", "name": "Martı Kargo", "level": 1, "pickups": [660, 900, 1140], "ramp_capacity": 12 },
+		{ "id": "marti", "name": "Martı Kargo", "level": 1, "pickups": [660, 840, 1050], "ramp_capacity": 12 },
 		{ "id": "cinar", "name": "Çınar Lojistik", "level": 2, "pickups": [720, 1020], "ramp_capacity": 16 },
-		{ "id": "yeni", "name": "Üçüncü Firma (TBD)", "level": 5, "pickups": [600, 960, 1170], "ramp_capacity": 20 }
+		{ "id": "yeni", "name": "Üçüncü Firma (TBD)", "level": 5, "pickups": [600, 900, 1060], "ramp_capacity": 20 }
 	],
 	"categories": [
 		{ "id": "electronics", "name": "Elektronik" },

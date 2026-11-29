@@ -29,14 +29,17 @@ func test_new_game_layout() -> bool:
 	assert_eq(s.grid.objects_of_kind("rack").size(), 5, "5 raf")
 	assert_eq(s.grid.objects_of_kind("ramp").size(), 3, "3 rampa")
 	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "başlangıçta her şeye yol var")
-	assert_eq(s.money, 500, "başlangıç parası")
+	assert_eq(s.money, data.bal_int("start_money"), "başlangıç parası")
 	return true
 
 
 func test_orders_arrive_and_respect_cap() -> bool:
+	var old_cap: int = data.balance["max_open_orders"]
+	data.balance["max_open_orders"] = 6
 	var s := GameState.new_game(data, 5)
-	_run_minutes(s, 600)
-	assert_eq(s.open_order_count(), data.bal_int("max_open_orders"), "açık sipariş sınırı")
+	_run_minutes(s, 500)
+	data.balance["max_open_orders"] = old_cap
+	assert_eq(s.open_order_count(), 6, "açık sipariş sınırı")
 	return true
 
 
@@ -163,4 +166,36 @@ func test_day_end_clears_delivered() -> bool:
 	assert_false(s.orders.has(o.id), "teslim edilen panelden kalktı")
 	assert_eq(s.day_stats["delivered"], 0, "gün sayaçları sıfırlandı")
 	assert_eq(s.clock.day(), 2, "2. gün")
+	return true
+
+
+func test_floor_conveyor_layout() -> bool:
+	var s := GameState.new_game(data, 1)
+	var belts := s.grid.objects_of_kind("conveyor")
+	assert_eq(belts.size(), 1, "yer bandı var")
+	for y in range(1, 9):
+		assert_false(s.grid.is_walkable(Vector2i(10, y)), "bant (10,%d) yürünmez" % y)
+	assert_true(s.grid.is_walkable(Vector2i(10, 0)) and s.grid.is_walkable(Vector2i(10, 9)), "bandın uçları geçit")
+	assert_true(s.grid.is_walkable(s.player.cell), "oyuncu boş karede başlar")
+	s.grid.unlock_zone("east")
+	assert_true(s.grid.is_reachable(s.player.cell, Vector2i(14, 5)), "doğu kanadına geçit var")
+	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "rampalar ve bant erişim istemez")
+	return true
+
+
+func test_old_save_gets_conveyor_and_agents_moved() -> bool:
+	var s := GameState.new_game(data, 2)
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(s, 1))
+	var objs: Array = d["grid"]["objects"]
+	for i in range(objs.size() - 1, -1, -1):
+		if objs[i]["kind"] == "conveyor":
+			objs.remove_at(i)
+	d["player"]["cell"] = [10, 8]
+	d["player"]["pos"] = [10.5, 8.5]
+	var r := SaveGame.from_dict(data, d)
+	assert_true(r["ok"], "yüklendi")
+	var gs: GameState = r["state"]
+	assert_eq(gs.grid.objects_of_kind("conveyor").size(), 1, "bant eklendi")
+	assert_true(gs.grid.is_walkable(gs.player.cell), "oyuncu banttan indirildi")
+	assert_true((gs.player.cell - Vector2i(10, 8)).length() <= 1.5, "en yakın kareye")
 	return true

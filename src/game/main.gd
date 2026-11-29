@@ -7,18 +7,16 @@ const CATEGORY_COLORS := {
 	"home": Color("#c9844f"),
 	"stationery": Color("#6aa56a"),
 }
-const CARRIER_COLORS := {"marti": Color("#3d7fd1"), "cinar": Color("#3f9b5a"), "yeni": Color("#8e5cc4")}
-const COLOR_FLOOR := Color("#b8b2a6")
-const COLOR_FLOOR_LOCKED := Color("#5c5c62")
+const CARRIER_COLORS := Building.CARRIER_COLORS
 const COLOR_GRID := Color(0, 0, 0, 0.12)
 const COLOR_OK := Color(0.3, 0.85, 0.4, 0.45)
 const COLOR_BAD := Color(0.95, 0.3, 0.25, 0.45)
 const COLOR_CARTON := Color("#c8a06a")
 const PIECES: Array[String] = ["rack", "table", "taper"]
-const BELT_Y := 2.1
-const BELT_X := 10.5
+const FEED_Y := 1.9            # masadan banda giden askı hattının yüksekliği
+const BELT_X := 10.5           # yer bandının ekseni (x=10 sütunu)
 const AUTOSAVE_SECONDS := 120.0
-const TUTORIAL := "Sağdaki panelden bir siparişte \"Hazırla\"ya bas, sonra raflardan ürünleri topla."
+const TUTORIAL := "Soldaki panelden bir siparişte \"Hazırla\"ya bas, sonra raflardan ürünleri topla."
 
 var state: GameState
 var data: GameData
@@ -28,12 +26,16 @@ var _cam: IsoCamera
 var _visuals: Dictionary[int, Node3D] = {}
 var _floor_root: Node3D
 var _player_node: Node3D
-var _cart_node: MeshInstance3D
-var _carton_node: MeshInstance3D
+var _player_body: Node3D
+var _cart_node: Node3D
+var _carton_node: Node3D
+var _building: Building
+var _feeder: Node3D
+var _anim_time := 0.0
 var _receiving_count := -1
 var _hover: MeshInstance3D
 var _ghost: MeshInstance3D
-var _packages: Dictionary[int, MeshInstance3D] = {}  # bant üstündeki paketler
+var _packages: Dictionary[int, Node3D] = {}  # bant üstündeki paketler
 var _ramp_counts: Dictionary[String, int] = {}
 
 var _pending := {}           # vardığında yapılacak iş: {"type": "pick"|"pack", "id": int}
@@ -52,14 +54,15 @@ var _worker_nodes: Dictionary[int, Dictionary] = {}   # çalışan id -> {"node"
 var _packing: PackingScreen
 var _report: DayReport
 var _modal: ColorRect
-var _build_bar: HBoxContainer
+var _build_bar: PanelContainer
 var _piece_buttons: Array[Button] = []
 var _message: Label
 var _tooltip: Label
 var _message_timer := 0.0
 var _depot: DepotPanel
 var _settings: SettingsPanel
-var _left_panels: Array[Control] = []
+var _management: ManagementWindow
+var _build_tab: BuildTab
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
 var _info_speed := -1          # bilgi penceresi açılırken durdurulan hız
@@ -81,21 +84,28 @@ func _ready() -> void:
 	_build_environment()
 	_cam = IsoCamera.new()
 	_cam.name = "IsoCamera"
-	_cam.bounds = Rect2(Vector2.ZERO, Vector2(grid.size))
+	_cam.bounds = Rect2(Vector2.ZERO, Vector2(grid.size)).grow(4.0)
 	_cam.position = Vector3(6, 0, 5)
 	add_child(_cam)
+	_building = Building.new()
+	_building.name = "Building"
+	add_child(_building)
+	_building.setup(state)
 	_floor_root = Node3D.new()
 	add_child(_floor_root)
 	_rebuild_floor()
-	_build_belt()
+	_feeder = Node3D.new()
+	add_child(_feeder)
 	for id: int in grid.objects:
 		_refresh_visual(id)
+	_build_feeder()
 	_build_player()
 	_build_markers()
 	_build_ui()
+	_building.update_walls(_cam.yaw_deg, 0.0)
 	_refresh_ui()
-	# Sağdaki sipariş paneli rampaları örtmesin: depoyu ekranın sol tarafına al.
-	_cam.pan_pixels(Vector2(-170, 0))
+	# Soldaki sipariş paneli depoyu örtmesin: depoyu ekranın sağına al.
+	_cam.pan_pixels(Vector2(150, 0))
 	_show_message(_startup_message, 6.0)
 	if not away.is_empty():
 		_queue_info("Sen yokken", Offline.report_text(state, away))
@@ -137,19 +147,24 @@ func _create_state() -> Dictionary:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#2b2d33")
+	env.background_color = Color("#BFDCEB")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#c8ccd8")
-	env.ambient_light_energy = 0.35
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ambient_light_color = Color("#DCE3EC")
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color("#BFDCEB")
+	env.fog_density = 0.004
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 30, 0)
-	sun.light_energy = 0.75
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.light_color = Color("#FFF4E2")
+	sun.light_energy = 1.05
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
+	sun.shadow_opacity = 0.75
+	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 
 
@@ -175,22 +190,19 @@ static func _box(size: Vector3, c: Color) -> MeshInstance3D:
 func _rebuild_floor() -> void:
 	for ch in _floor_root.get_children():
 		ch.queue_free()
+	if _building != null and _floor_root.get_child_count() > 0:
+		_building.rebuild()
 	for z: Dictionary in grid.zones:
+		if not z["unlocked"]:
+			continue
 		var r: Rect2i = z["rect"]
 		var plane := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(r.size)
-		pm.material = _mat(COLOR_FLOOR if z["unlocked"] else COLOR_FLOOR_LOCKED)
+		pm.material = Props.mat(Building.FLOOR)
 		plane.mesh = pm
 		plane.position = Vector3(r.position.x + r.size.x * 0.5, 0, r.position.y + r.size.y * 0.5)
 		_floor_root.add_child(plane)
-		if not z["unlocked"]:
-			var l := _label3d("Kilitli bölge", 64)
-			l.position = plane.position + Vector3(0, 0.05, 0)
-			l.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-			l.rotation_degrees = Vector3(-90, 0, 0)
-			l.modulate = Color(1, 1, 1, 0.5)
-			_floor_root.add_child(l)
 	var im := ImmediateMesh.new()
 	im.surface_begin(Mesh.PRIMITIVE_LINES, _mat(COLOR_GRID, true))
 	for z: Dictionary in grid.zones:
@@ -210,23 +222,36 @@ func _rebuild_floor() -> void:
 	_floor_root.add_child(lines)
 
 
-## Tavana asılı bant: masadan rampalara giden hat (yürüme yolunu kapatmaz).
-func _build_belt() -> void:
-	var table := grid.objects_of_kind("table")[0]
-	var tc := _footprint_center(grid.object_cells(table))
-	var stub_len := BELT_X - tc.x
-	var stub := _box(Vector3(stub_len, 0.08, 0.5), Color("#3b3f46"))
-	stub.position = Vector3(tc.x + stub_len * 0.5, BELT_Y - 0.12, tc.z)
-	add_child(stub)
-	var z0 := 1.0
-	var z1 := 9.0
-	var main_belt := _box(Vector3(0.5, 0.08, z1 - z0), Color("#3b3f46"))
-	main_belt.position = Vector3(BELT_X, BELT_Y - 0.12, (z0 + z1) * 0.5)
-	add_child(main_belt)
-	for z in [2.0, 5.0, 8.0]:
-		var post := _box(Vector3(0.08, BELT_Y, 0.08), Color("#2a2d33"))
-		post.position = Vector3(BELT_X + 0.3, BELT_Y * 0.5, z)
-		add_child(post)
+## Masadan yer bandına askı hattı: masa taşınınca yeniden kurulur.
+func _build_feeder() -> void:
+	for c in _feeder.get_children():
+		c.queue_free()
+	var tables := grid.objects_of_kind("table")
+	if tables.is_empty():
+		return
+	var tc := _footprint_center(grid.object_cells(tables[0]))
+	var drop := _feed_drop_z(tc.z)
+	var dark := Color("#3B3F46")
+	var a := Vector3(tc.x, FEED_Y, tc.z)
+	var b := Vector3(BELT_X, FEED_Y, drop)
+	var mid := Vector3(a.x, FEED_Y, b.z)
+	for seg: Array in [[a, mid], [mid, b]]:
+		var p0: Vector3 = seg[0]
+		var p1: Vector3 = seg[1]
+		var l := p0.distance_to(p1)
+		if l < 0.05:
+			continue
+		var rail := Props.box(_feeder, Vector3(0.36 if absf(p1.x - p0.x) < 0.01 else l, 0.06, l if absf(p1.x - p0.x) < 0.01 else 0.36), dark, (p0 + p1) * 0.5 + Vector3(0, -0.2, 0))
+		rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for p: Vector3 in [a, mid, b]:
+		Props.box(_feeder, Vector3(0.06, FEED_Y - 0.2, 0.06), Props.METAL_DARK, Vector3(p.x + 0.25, (FEED_Y - 0.2) * 0.5, p.z + 0.25))
+	# Bandın üstüne inen oluk
+	Props.box(_feeder, Vector3(0.4, FEED_Y - Props.BELT_TOP - 0.25, 0.4), Color("#A7ADB5"), Vector3(BELT_X, (FEED_Y - 0.2 + Props.BELT_TOP + 0.05) * 0.5, drop))
+
+
+## Paketin banda indiği nokta: masanın hizası, bandın boyu içinde.
+func _feed_drop_z(z: float) -> float:
+	return clampf(z, 1.4, 8.6)
 
 
 func _label3d(text: String, size: int = 40) -> Label3D:
@@ -242,19 +267,12 @@ func _label3d(text: String, size: int = 40) -> Label3D:
 
 func _build_player() -> void:
 	_player_node = Node3D.new()
-	var body := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.25
-	cm.height = 1.4
-	cm.material = _mat(Color("#f28c28"))
-	body.mesh = cm
-	body.position.y = 0.7
-	_player_node.add_child(body)
-	_cart_node = _box(Vector3(0.45, 0.3, 0.6), Color("#8a8f99"))
-	_cart_node.position = Vector3(0, 0.3, -0.45)
+	_player_body = Props.person(Color("#F28C28"))
+	_player_node.add_child(_player_body)
+	_cart_node = Props.cart()
+	_cart_node.position = Vector3(0, 0, -0.62)
 	_player_node.add_child(_cart_node)
-	_carton_node = _box(Vector3(0.5, 0.4, 0.5), COLOR_CARTON)
-	_carton_node.position = Vector3(0, 0.75, -0.45)
+	_carton_node = Props.carton(null, Vector3(0.48, 0.36, 0.46), Vector3(0, 0.17, -0.62))
 	_carton_node.visible = false
 	_player_node.add_child(_carton_node)
 	add_child(_player_node)
@@ -284,103 +302,117 @@ func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UiStyle.theme()
 	layer.add_child(root)
 
 	_top_bar = TopBar.new(state)
 	_top_bar.speed_pressed.connect(_set_speed)
-	_top_bar.build_pressed.connect(_on_build_button)
-	_top_bar.stock_pressed.connect(_on_stock_button)
-	_top_bar.workers_pressed.connect(_on_workers_button)
-	_top_bar.depot_pressed.connect(_toggle_left.bind(1 << 2))
-	_top_bar.settings_pressed.connect(_toggle_left.bind(1 << 3))
+	_top_bar.manage_pressed.connect(_toggle_management)
+	_top_bar.sound_pressed.connect(_toggle_sound)
+	_top_bar.settings_pressed.connect(_toggle_settings)
 	root.add_child(_top_bar)
 
 	_orders = OrderPanel.new(state)
-	_orders.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_orders.offset_left = -345
-	_orders.offset_right = -10
-	_orders.offset_top = 58
-	_orders.offset_bottom = -10
+	_orders.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_orders.offset_left = 12
+	_orders.offset_right = 312
+	_orders.offset_top = 76
+	_orders.offset_bottom = -12
 	_orders.select_requested.connect(_on_select_order)
 	_orders.courier_requested.connect(_on_courier)
 	root.add_child(_orders)
 
 	_stock = StockPanel.new(state)
-	_stock.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	_stock.offset_left = 10
-	_stock.offset_right = 380
-	_stock.offset_top = 58
-	_stock.offset_bottom = -40
 	_stock.message.connect(_show_message)
-	root.add_child(_stock)
-
 	_workers_panel = WorkerPanel.new(state)
-	_workers_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	_workers_panel.offset_left = 10
-	_workers_panel.offset_right = 420
-	_workers_panel.offset_top = 58
-	_workers_panel.offset_bottom = -40
 	_workers_panel.message.connect(_show_message)
-	root.add_child(_workers_panel)
-
+	_build_tab = BuildTab.new(state, PIECES)
+	_build_tab.place_requested.connect(_on_place_requested)
+	_build_tab.edit_requested.connect(_on_place_requested.bind(-1))
 	_depot = DepotPanel.new(state)
 	_depot.message.connect(_show_message)
 	_depot.zone_bought.connect(_on_zone_bought)
+	var tabs: Array[Control] = [_stock, _workers_panel, _build_tab, _depot]
+	_management = ManagementWindow.new(state, tabs)
+	_management.closed.connect(_refresh_ui)
+
 	_settings = SettingsPanel.new()
 	_settings.save_requested.connect(_on_save_requested)
 	_settings.export_requested.connect(func() -> void: _save_io.export_save(state))
 	_settings.import_requested.connect(func() -> void: _save_io.import_save())
 	_settings.new_game_requested.connect(_on_new_game_requested)
-	for p: Control in [_depot, _settings]:
-		p.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-		p.offset_left = 10
-		p.offset_right = 400
-		p.offset_top = 58
-		p.offset_bottom = -40
-		root.add_child(p)
-	_left_panels = [_stock, _workers_panel, _depot, _settings]
+	_settings.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_settings.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_settings.offset_left = -352
+	_settings.offset_right = -12
+	_settings.offset_top = 76
+	root.add_child(_settings)
 
-	_message = UiStyle.label("", 18)
-	_message.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	_message.add_theme_constant_override("outline_size", 5)
+	_message = UiStyle.label("", 15, Color.WHITE, true)
+	var msb := UiStyle.panel(Color(UiStyle.DARK, 0.94), 18, 0)
+	msb.content_margin_left = 18
+	msb.content_margin_right = 18
+	msb.content_margin_top = 8
+	msb.content_margin_bottom = 8
+	_message.add_theme_stylebox_override("normal", msb)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_message.offset_top = -46
-	_message.offset_bottom = -16
+	_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_message.offset_top = -58
+	_message.offset_bottom = -20
+	_message.visible = false
 	root.add_child(_message)
 
-	var help := UiStyle.label("Sol tık: yürü / al · Sol sürükle: kaydır · Sağ sürükle: döndür · Tekerlek: yakınlaştır", 13, UiStyle.TEXT_DIM)
-	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	help.offset_left = 12
-	help.offset_top = -26
+	var help := UiStyle.label("Sol tık: yürü / al · Sol sürükle: kaydır · Sağ sürükle: döndür · Tekerlek: yakınlaştır", 12, Color(1, 1, 1, 0.92), true)
+	var hsb := UiStyle.panel(Color(UiStyle.DARK, 0.62), 14, 0)
+	hsb.content_margin_left = 12
+	hsb.content_margin_right = 12
+	hsb.content_margin_top = 5
+	hsb.content_margin_bottom = 5
+	help.add_theme_stylebox_override("normal", hsb)
+	help.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	help.offset_right = -12
+	help.offset_bottom = -12
+	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(help)
 
-	_build_bar = HBoxContainer.new()
+	_build_bar = PanelContainer.new()
+	_build_bar.add_theme_stylebox_override("panel", UiStyle.shadowed(UiStyle.card(14, 8), 10))
 	_build_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_build_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_build_bar.offset_top = -96
-	_build_bar.offset_bottom = -56
-	_build_bar.add_theme_constant_override("separation", 6)
+	_build_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_build_bar.offset_top = -126
+	_build_bar.offset_bottom = -70
+	var bb := HBoxContainer.new()
+	bb.add_theme_constant_override("separation", 6)
+	_build_bar.add_child(bb)
+	bb.add_child(TopBar._center(Icon.make("build", 18)))
+	bb.add_child(TopBar._center(UiStyle.label("İnşa", 14, UiStyle.TEXT, true)))
 	for i in PIECES.size():
-		var b := UiStyle.button(WarehouseGrid.KINDS[PIECES[i]]["name"], 15)
+		var b := UiStyle.button(WarehouseGrid.KINDS[PIECES[i]]["name"], 14)
 		b.toggle_mode = true
 		b.pressed.connect(_select_piece.bind(i))
-		_build_bar.add_child(b)
+		bb.add_child(b)
 		_piece_buttons.append(b)
-	var rot := UiStyle.button("↻ Döndür", 15)
+	var rot := UiStyle.button("Döndür (R)", 14)
 	rot.pressed.connect(_rotate_piece)
-	_build_bar.add_child(rot)
-	var done := UiStyle.button("✓ Bitti", 15)
+	bb.add_child(rot)
+	var done := UiStyle.button("Bitti", 14, "primary")
 	done.pressed.connect(_set_build_mode.bind(false))
-	_build_bar.add_child(done)
+	bb.add_child(done)
 	_build_bar.visible = false
 	root.add_child(_build_bar)
 
-	_tooltip = UiStyle.label("", 15)
-	_tooltip.add_theme_stylebox_override("normal", UiStyle.panel(Color(0.1, 0.1, 0.12, 0.9), 4, 6))
+	_tooltip = UiStyle.label("", 13, UiStyle.TEXT, true)
+	_tooltip.add_theme_stylebox_override("normal", UiStyle.shadowed(UiStyle.card(8, 8), 6))
+	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tooltip.visible = false
 	root.add_child(_tooltip)
+
+	root.add_child(_management)
 
 	_modal = ColorRect.new()
 	_modal.color = Color(0, 0, 0, 0.35)
@@ -401,22 +433,16 @@ func _build_ui() -> void:
 
 func _refresh_ui() -> void:
 	_top_bar.refresh()
-	_top_bar.build_button.set_pressed_no_signal(_build_mode)
-	_top_bar.stock_button.set_pressed_no_signal(_stock.visible)
-	_top_bar.workers_button.set_pressed_no_signal(_workers_panel.visible)
-	_top_bar.depot_button.set_pressed_no_signal(_depot.visible)
 	_top_bar.settings_button.set_pressed_no_signal(_settings.visible)
-	_depot.refresh()
+	_management.refresh()
 	_orders.refresh()
-	_stock.refresh()
-	_workers_panel.refresh()
 	_refresh_table_labels()
 	for i in _piece_buttons.size():
 		_piece_buttons[i].set_pressed_no_signal(i == _piece and _moving_id < 0)
 		var kind := PIECES[i]
 		var open := state.piece_unlocked(kind)
 		_piece_buttons[i].disabled = not open
-		_piece_buttons[i].text = str(WarehouseGrid.KINDS[kind]["name"]) + ("" if open else " 🔒 Sv %d" % Progression.piece_level(data, kind))
+		_piece_buttons[i].text = str(WarehouseGrid.KINDS[kind]["name"]) + ("" if open else " · Sv %d" % Progression.piece_level(data, kind))
 	_refresh_rack_labels()
 	_refresh_ramps()
 	_refresh_receiving()
@@ -426,6 +452,7 @@ func _show_message(text: String, seconds := 3.5) -> void:
 	_message.text = text
 	_message_timer = seconds
 	_message.modulate.a = 1.0
+	_message.visible = text != ""
 
 
 func _set_speed(s: int) -> void:
@@ -453,78 +480,55 @@ func _refresh_visual(id: int) -> void:
 	node.rotation_degrees.y = -90.0 * int(o["rot"])
 	add_child(node)
 	_visuals[id] = node
+	if o["kind"] == "table" and _feeder != null:
+		_build_feeder()
 
 
 func _make_piece_mesh(kind: String, id: int) -> Node3D:
 	var root := Node3D.new()
 	match kind:
 		"rack":
-			var metal := Color("#5d6470")
-			var back := _box(Vector3(1.9, 1.5, 0.06), metal)
-			back.position = Vector3(0, 0.75, -0.37)
-			root.add_child(back)
-			for sx in [-0.93, 0.93]:
-				var post := _box(Vector3(0.06, 1.5, 0.8), metal)
-				post.position = Vector3(sx, 0.75, 0)
-				root.add_child(post)
-			for sy in [0.05, 0.75, 1.45]:
-				var plank := _box(Vector3(1.86, 0.05, 0.78), Color("#8b929c"))
-				plank.position = Vector3(0, sy, 0)
-				root.add_child(plank)
 			var shelf: Shelf = state.shelves.get(id)
-			var col := Color("#b0b0b0")
+			var col := Color("#B0B0B0")
 			if shelf != null and shelf.is_assigned():
 				col = CATEGORY_COLORS.get(data.products[shelf.product_id]["category"], col)
 			var fill := 0.0 if shelf == null else float(shelf.count) / shelf.capacity
-			# Doluluk: alt iki katta 5er koli yuvası
-			for i in ceili(fill * 10):
-				var carton := _box(Vector3(0.32, 0.5, 0.6), col)
-				carton.position = Vector3(-0.72 + (i % 5) * 0.36, 0.33 + (i / 5) * 0.7, 0.02)
-				root.add_child(carton)
+			root.add_child(Props.rack(fill, col))
 			var label := _label3d("")
-			label.position.y = 2.0
+			label.position.y = 2.65
 			label.name = "Label"
 			root.add_child(label)
 		"table":
-			var t := _box(Vector3(1.9, 0.9, 0.9), Color("#a0774f"))
-			t.position.y = 0.45
-			root.add_child(t)
+			root.add_child(Props.table())
 			var l := _label3d("Paketleme")
-			l.position.y = 1.4
+			l.position.y = 1.75
 			l.name = "Label"
 			root.add_child(l)
 		"taper":
-			var m := _box(Vector3(0.9, 1.1, 0.9), Color("#4c5a6b"))
-			m.position.y = 0.55
-			root.add_child(m)
+			root.add_child(Props.taper())
 		"receiving":
-			var pad := _box(Vector3(1.95, 0.04, 1.95), Color("#c9b03a"))
-			pad.position.y = 0.02
-			root.add_child(pad)
-			var inner := _box(Vector3(1.6, 0.05, 1.6), Color("#8f8f86"))
-			inner.position.y = 0.025
-			root.add_child(inner)
+			root.add_child(Props.receiving())
 			var stack := Node3D.new()
 			stack.name = "Stack"
+			stack.position.y = 0.11
 			root.add_child(stack)
 			var label := _label3d("")
-			label.position.y = 1.5
+			label.position.y = 1.7
 			label.name = "Label"
 			root.add_child(label)
 			_receiving_count = -1
+		"conveyor":
+			var sz: Vector2i = WarehouseGrid.KINDS["conveyor"]["size"]
+			root.add_child(Props.conveyor(float(sz.y)))
 		"ramp":
 			var cid := state.carrier_of_ramp_object(id)
-			var deck := _box(Vector3(0.95, 0.25, 1.95), Color("#3a3d44"))
-			deck.position.y = 0.125
-			root.add_child(deck)
-			var stripe := _box(Vector3(0.12, 0.26, 1.95), CARRIER_COLORS.get(cid, Color.YELLOW))
-			stripe.position = Vector3(0.42, 0.13, 0)
-			root.add_child(stripe)
+			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW)))
 			var stack := Node3D.new()
 			stack.name = "Stack"
+			stack.position.y = 0.19
 			root.add_child(stack)
 			var label := _label3d("")
-			label.position.y = 1.6
+			label.position.y = 1.7
 			label.name = "Label"
 			root.add_child(label)
 			_ramp_counts[cid] = -1
@@ -575,9 +579,7 @@ func _refresh_ramps() -> void:
 			for c in stack.get_children():
 				c.queue_free()
 			for i in count:
-				var b := _box(Vector3(0.36, 0.28, 0.36), COLOR_CARTON)
-				b.position = Vector3(-0.2 + (i % 2) * 0.4, 0.4 + (i / 6) * 0.3, -0.7 + ((i / 2) % 3) * 0.45)
-				stack.add_child(b)
+				Props.carton(stack, Vector3(0.36, 0.28, 0.36), Vector3(-0.2 + (i % 2) * 0.4, (i / 6) * 0.3, -0.7 + ((i / 2) % 3) * 0.45))
 
 
 func _refresh_table_labels() -> void:
@@ -609,9 +611,8 @@ func _refresh_receiving() -> void:
 	for c in stack.get_children():
 		c.queue_free()
 	for i in mini(n, 24):
-		var b := _box(Vector3(0.42, 0.32, 0.42), COLOR_CARTON.darkened(0.1 * (i % 2)))
-		b.position = Vector3(-0.6 + (i % 3) * 0.6, 0.2 + (i / 9) * 0.34, -0.6 + ((i / 3) % 3) * 0.6)
-		stack.add_child(b)
+		Props.carton(stack, Vector3(0.42, 0.32, 0.42), Vector3(-0.6 + (i % 3) * 0.6, (i / 9) * 0.34, -0.6 + ((i / 3) % 3) * 0.6),
+			COLOR_CARTON.darkened(0.1 * (i % 2)))
 
 
 func _shelf_tooltip(s: Shelf) -> String:
@@ -635,9 +636,12 @@ func _belt_path(cid: String) -> PackedVector3Array:
 	var table := grid.objects_of_kind("table")[0]
 	var tc := _footprint_center(grid.object_cells(table))
 	var rc := _footprint_center(grid.object_cells(state.ramp_objects[cid]))
+	var drop := _feed_drop_z(tc.z)
+	var on_belt := Props.BELT_TOP + 0.01
 	return PackedVector3Array([
-		Vector3(tc.x, 1.0, tc.z), Vector3(tc.x, BELT_Y, tc.z), Vector3(BELT_X, BELT_Y, tc.z),
-		Vector3(BELT_X, BELT_Y, rc.z), Vector3(rc.x, BELT_Y, rc.z)])
+		Vector3(tc.x, 0.95, tc.z), Vector3(tc.x, FEED_Y - 0.15, tc.z), Vector3(tc.x, FEED_Y - 0.15, drop),
+		Vector3(BELT_X, FEED_Y - 0.15, drop), Vector3(BELT_X, on_belt, drop),
+		Vector3(BELT_X, on_belt, rc.z), Vector3(rc.x, 0.2, rc.z)])
 
 
 static func _along(path: PackedVector3Array, t: float) -> Vector3:
@@ -661,8 +665,7 @@ func _update_packages() -> void:
 		var oid: int = pkg["order_id"]
 		alive[oid] = true
 		if not _packages.has(oid):
-			var b := _box(Vector3(0.4, 0.3, 0.4), COLOR_CARTON)
-			add_child(b)
+			var b := Props.carton(self, Vector3(0.4, 0.3, 0.4))
 			_packages[oid] = b
 		var t := 1.0 - (float(pkg["arrive_at"]) - now) / dur
 		_packages[oid].position = _along(_belt_path(pkg["carrier_id"]), t)
@@ -674,29 +677,23 @@ func _update_packages() -> void:
 
 func _spawn_truck(cid: String) -> void:
 	var rc := _footprint_center(grid.object_cells(state.ramp_objects[cid]))
-	_drive_truck(Vector3(rc.x + 1.6, 0, rc.z - 0.4), CARRIER_COLORS.get(cid, Color.WHITE))
+	_drive_truck(Vector3(rc.x + 1.6, 0, rc.z - 1.0), CARRIER_COLORS.get(cid, Color.WHITE), str(data.carriers[cid]["name"]))
 
 
 func _spawn_supply_truck() -> void:
 	var rc := _footprint_center(grid.object_cells(state.receiving_object))
-	_drive_truck(Vector3(rc.x - 2.4, 0, rc.z), Color("#9a9a9a"))
+	_drive_truck(Vector3(rc.x - 3.4, 0, rc.z - 1.0), Color("#7F8C8D"), "Tedarik")
 
 
-## Kamyon dışarıdan gelir, hedefin yanında bekler ve gider.
-func _drive_truck(stop: Vector3, col: Color) -> void:
-	var truck := Node3D.new()
-	var cargo := _box(Vector3(1.6, 1.6, 3.2), col.lightened(0.15))
-	cargo.position = Vector3(0, 1.1, 0)
-	truck.add_child(cargo)
-	var cab := _box(Vector3(1.5, 1.2, 1.1), col)
-	cab.position = Vector3(0, 0.9, 2.2)
-	truck.add_child(cab)
-	truck.position = Vector3(stop.x, 0, -8)
+## Kamyon yoldan gelir, hedefin yanında bekler ve geri geri çıkar.
+func _drive_truck(stop: Vector3, col: Color, title: String) -> void:
+	var truck := Props.truck(col, title)
+	truck.position = Vector3(stop.x, 0, -14)
 	add_child(truck)
 	var tw := create_tween()
-	tw.tween_property(truck, "position:z", stop.z, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(truck, "position:z", stop.z, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.2)
-	tw.tween_property(truck, "position:z", 30.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(truck, "position:z", -16.0, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(truck.queue_free)
 
 
@@ -706,8 +703,10 @@ func _process(delta: float) -> void:
 	if state.update(delta):
 		_on_player_arrived()
 	_handle_events()
+	_anim_time += delta
 	_sync_player(delta)
 	_sync_workers(delta)
+	_building.update_walls(_cam.yaw_deg, delta)
 	_update_packages()
 	_update_hover()
 	_ui_timer -= delta
@@ -717,6 +716,8 @@ func _process(delta: float) -> void:
 	if _message_timer > 0.0:
 		_message_timer -= delta
 		_message.modulate.a = clampf(_message_timer, 0.0, 1.0)
+		if _message_timer <= 0.0:
+			_message.visible = false
 	_pump_info()
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
@@ -785,12 +786,10 @@ func _sync_player(delta: float) -> void:
 	if dir.length() > 0.001 and delta > 0.0:
 		_player_node.rotation.y = lerp_angle(_player_node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
 	_player_node.position = target
-	_cart_node.scale = Vector3.ONE * (1.0 + 0.15 * state.player.cart_units())
+	Props.animate_person(_player_body, _anim_time, state.player.is_moving())
+	_cart_node.scale = Vector3.ONE * (1.0 + 0.08 * state.player.cart_units())
 	_carton_node.visible = not state.player.carton.is_empty()
 
-
-const WORKER_COLORS: Array[Color] = [Color("#3a86c8"), Color("#4caf7a"), Color("#c85a9e"), Color("#d9c23a"),
-	Color("#7a5fd0"), Color("#d0743a"), Color("#3ab6b0"), Color("#9e9e9e")]
 
 
 func _sync_workers(delta: float) -> void:
@@ -806,7 +805,8 @@ func _sync_workers(delta: float) -> void:
 		if dir.length() > 0.001 and delta > 0.0:
 			node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
 		node.position = target
-		(r["cart"] as Node3D).scale = Vector3.ONE * (1.0 + 0.15 * w.agent.cart_units())
+		Props.animate_person(r["body"], _anim_time, w.agent.is_moving())
+		(r["cart"] as Node3D).scale = Vector3.ONE * (1.0 + 0.08 * w.agent.cart_units())
 		(r["carton"] as Node3D).visible = not w.agent.carton.is_empty()
 		var label: Label3D = r["label"]
 		label.text = w.name + (" ⚠" if w.blocked else "")
@@ -819,27 +819,21 @@ func _sync_workers(delta: float) -> void:
 
 func _make_worker_node(w: Worker) -> Dictionary:
 	var node := Node3D.new()
-	var body := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.23
-	cm.height = 1.3
-	cm.material = _mat(WORKER_COLORS[(w.id - 1) % WORKER_COLORS.size()])
-	body.mesh = cm
-	body.position.y = 0.65
+	var body := Props.person(WorkerColors.of(w.id))
+	body.scale = Vector3.ONE * 0.95
 	node.add_child(body)
-	var cart := _box(Vector3(0.42, 0.28, 0.55), Color("#8a8f99"))
-	cart.position = Vector3(0, 0.28, -0.42)
+	var cart := Props.cart()
+	cart.position = Vector3(0, 0, -0.6)
 	node.add_child(cart)
-	var carton := _box(Vector3(0.45, 0.36, 0.45), COLOR_CARTON)
-	carton.position = Vector3(0, 0.7, -0.42)
+	var carton := Props.carton(null, Vector3(0.45, 0.34, 0.44), Vector3(0, 0.17, -0.6))
 	carton.visible = false
 	node.add_child(carton)
 	var label := _label3d(w.name, 34)
-	label.position.y = 1.65
+	label.position.y = 1.85
 	node.add_child(label)
 	node.position = Vector3(w.agent.pos.x, 0, w.agent.pos.y)
 	add_child(node)
-	return {"node": node, "cart": cart, "carton": carton, "label": label}
+	return {"node": node, "body": body, "cart": cart, "carton": carton, "label": label}
 
 
 # --- Girdi ---------------------------------------------------------------------------------
@@ -850,7 +844,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_build"):
 		_set_build_mode(not _build_mode)
 	elif event.is_action_pressed(&"cancel"):
-		_set_build_mode(false)
+		if _management.visible:
+			_management.close_window()
+		elif _settings.visible:
+			_toggle_settings()
+		else:
+			_set_build_mode(false)
 	elif event.is_action_pressed(&"rotate_piece") and _build_mode:
 		_rotate_piece()
 	elif event.is_action_pressed(&"cycle_piece") and _build_mode and _moving_id < 0:
@@ -956,11 +955,11 @@ func _take_carton() -> void:
 		_show_message("Koli mal kabule bırakıldı")
 		return
 	if state.receiving.is_empty():
-		_show_message("Mal kabulde koli yok — Stok panelinden tedarik sipariş et")
+		_show_message("Mal kabulde koli yok — Depo yönetimi › Stok sekmesinden tedarik sipariş et")
 		return
 	var target := state.take_carton()
 	if target < 0:
-		_show_message("Kolilerin rafı yok ya da raflar dolu — Stok panelinden raf ata")
+		_show_message("Kolilerin rafı yok ya da raflar dolu — Depo yönetimi › Stok sekmesinden raf ata")
 		return
 	var path := grid.find_path(state.player.cell, grid.access_cell(target))
 	if path.is_empty() and state.player.cell != grid.access_cell(target):
@@ -978,7 +977,7 @@ func _try_open_packing() -> void:
 	if p == null:
 		var o := state.active_order()
 		if o == null:
-			_show_message("Önce sağdaki panelden bir sipariş seç (Hazırla) — masada hazır sipariş yok")
+			_show_message("Önce soldaki panelden bir sipariş seç (Hazırla) — masada hazır sipariş yok")
 		else:
 			_show_message("Sepette eksik ürün var — sarı işaretli raflara git")
 		return
@@ -1086,25 +1085,42 @@ func _on_zone_bought(_id: String) -> void:
 
 # --- İnşa modu ------------------------------------------------------------------------------
 
-func _on_stock_button() -> void:
-	_toggle_left(1 << 0)
+## Depo yönetimi penceresi (Stok · Çalışanlar · İnşa · Depo ve seviye).
+func _toggle_management() -> void:
+	if _management.visible:
+		_management.close_window()
+	else:
+		_open_management()
 
 
-func _on_workers_button() -> void:
-	_toggle_left(1 << 1)
-
-
-## Soldaki paneller (stok, çalışanlar, depo, ayarlar): aynı anda yalnızca biri açık.
-## bit: _left_panels içindeki sıranın biti.
-func _toggle_left(bit: int) -> void:
-	for i in _left_panels.size():
-		var p := _left_panels[i]
-		p.visible = (not p.visible) if (1 << i) == bit else false
+func _open_management(tab: int = -1) -> void:
+	_settings.visible = false
+	_set_build_mode(false)
+	_management.open(tab)
 	_refresh_ui()
 
 
-func _on_build_button() -> void:
-	_set_build_mode(not _build_mode)
+func _toggle_settings() -> void:
+	_settings.visible = not _settings.visible
+	if _settings.visible:
+		_management.close_window()
+	_refresh_ui()
+
+
+func _toggle_sound() -> void:
+	_top_bar.muted = not _top_bar.muted
+	AudioServer.set_bus_mute(0, _top_bar.muted)
+	_top_bar.refresh()
+
+
+## İnşa sekmesinden: pencere kapanır, inşa modu seçilen parçayla açılır (-1: yalnızca taşıma).
+func _on_place_requested(i: int) -> void:
+	_management.close_window()
+	_set_build_mode(true)
+	if i >= 0:
+		_select_piece(i)
+	else:
+		_show_message("Taşımak istediğin nesneye tıkla", 3.0)
 
 
 func _set_build_mode(on: bool) -> void:

@@ -1,6 +1,6 @@
-## Sağdaki sipariş paneli. Her sipariş için numara, alıcı, şehir, ürünler, kargo firması,
-## alım saati, kalan süre ve durum gösterilir. Satırlar sipariş id'sine göre saklanır ve
-## yalnızca metinleri güncellenir; böylece tıklanan düğme yeniden kurulurken kaybolmaz.
+## Soldaki sipariş paneli. Her kart: numara ve alıcı, kalan süre rozeti, şehir · firma · alım
+## saati, ürünler (seçili siparişte toplananlar ✓), durum rozeti ve işlem düğmesi.
+## Kartlar sipariş id'sine göre saklanır, yalnızca içerikleri güncellenir.
 class_name OrderPanel
 extends PanelContainer
 
@@ -9,27 +9,48 @@ signal courier_requested(order_id: int)
 
 var state: GameState
 var _list: VBoxContainer
-var _title: Label
-var _rows: Dictionary[int, Dictionary] = {}  # id -> {"root", "head", "items", "info", "status", "action"}
+var _count: Label
+var _empty: Label
+var _rows: Dictionary[int, Dictionary] = {}
 
 
 func _init(game_state: GameState) -> void:
 	state = game_state
-	add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG, 6, 8))
-	custom_minimum_size = Vector2(330, 0)
+	add_theme_stylebox_override("panel", UiStyle.shadowed(UiStyle.panel(UiStyle.BG, 14, 12, UiStyle.LINE)))
+	custom_minimum_size = Vector2(300, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 10)
 	add_child(box)
-	_title = UiStyle.label("Siparişler", 18, UiStyle.ACCENT)
-	box.add_child(_title)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(TopBar._center(Icon.make("list", 17)))
+	var t := UiStyle.title("Siparişler", 17)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	_count = UiStyle.pill("", "muted", 12)
+	head.add_child(_count)
+	box.add_child(head)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
+	var inner := VBoxContainer.new()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("separation", 8)
+	scroll.add_child(inner)
+	_empty = UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty.custom_minimum_size = Vector2(250, 0)
+	inner.add_child(_empty)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 6)
-	scroll.add_child(_list)
+	_list.add_theme_constant_override("separation", 8)
+	inner.add_child(_list)
+
+
+func _hours_text() -> String:
+	return "%s–%s" % [UiStyle.clock_text(state.clock.day_start), UiStyle.clock_text(state.clock.day_end)]
 
 
 func refresh() -> void:
@@ -50,68 +71,101 @@ func refresh() -> void:
 		if not alive.has(id):
 			(_rows[id]["root"] as Node).queue_free()
 			_rows.erase(id)
-	_title.text = "Siparişler (%d açık)" % state.open_order_count()
+	var open := state.open_order_count()
+	UiStyle.set_pill(_count, "%d açık" % open, "muted")
+	_empty.visible = open == 0
+	_empty.text = "Şu an açık sipariş yok. Siparişler %s arasında düşer." % _hours_text()
 
 
 func _make_row(id: int) -> Dictionary:
 	var root := PanelContainer.new()
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 3)
 	root.add_child(v)
-	var head := UiStyle.label("", 15)
-	var items := UiStyle.label("", 14, UiStyle.TEXT_DIM)
+	var top := HBoxContainer.new()
+	var head := UiStyle.label("", 14, UiStyle.TEXT, true)
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.clip_text = true
+	top.add_child(head)
+	var timer := UiStyle.pill("", "ok", 11)
+	top.add_child(timer)
+	v.add_child(top)
+	var info := UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
+	v.add_child(info)
+	var items := UiStyle.label("", 13, UiStyle.TEXT)
 	items.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var info := UiStyle.label("", 13, UiStyle.TEXT_DIM)
+	v.add_child(items)
 	var bottom := HBoxContainer.new()
-	var status := UiStyle.label("", 14)
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var action := UiStyle.button("", 13)
-	action.pressed.connect(_on_action.bind(id))
+	bottom.add_theme_constant_override("separation", 6)
+	var status := UiStyle.pill("", "muted", 11, 6)
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(status)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(gap)
+	var action := UiStyle.button("", 13, "primary")
+	action.custom_minimum_size = Vector2(0, 30)
+	action.pressed.connect(_on_action.bind(id))
 	bottom.add_child(action)
-	for c: Control in [head, items, info, bottom]:
-		v.add_child(c)
+	v.add_child(bottom)
 	_list.add_child(root)
-	return {"root": root, "head": head, "items": items, "info": info, "status": status, "action": action}
+	return {"root": root, "head": head, "timer": timer, "items": items, "info": info, "status": status, "action": action, "kind": ""}
 
 
 func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var active := o.id == state.active_order_id
 	(r["root"] as PanelContainer).add_theme_stylebox_override("panel",
-		UiStyle.panel(UiStyle.BG_ROW_ACTIVE if active else UiStyle.BG_ROW, 5, 7))
-	(r["head"] as Label).text = "#%d  %s — %s" % [o.id, o.recipient, o.city]
+		UiStyle.card(11, 10, UiStyle.DARK if active else UiStyle.LINE, 2 if active else 1))
+	(r["head"] as Label).text = "#%d · %s" % [o.id, o.recipient]
+	var timer: Label = r["timer"]
+	if o.status == Order.Status.DELIVERED:
+		UiStyle.set_pill(timer, "teslim " + UiStyle.clock_text(o.delivered_at), "muted")
+	else:
+		var left := o.remaining_minutes(now)
+		UiStyle.set_pill(timer, UiStyle.duration_text(left), UiStyle.time_tone(left))
+	var cname: String = str(state.data.carriers[o.carrier_id]["name"]).split(" ")[0]
+	var pickup := state.next_pickup(o.carrier_id)
+	(r["info"] as Label).text = "%s · %s · alım %s" % [o.city, cname, UiStyle.clock_text(pickup) if pickup >= 0 else "yarın"]
 	var parts: PackedStringArray = []
 	for pid: String in o.items:
-		var have: int = state.player.cart.get(pid, 0) if active else 0
-		var mark := " ✓" if active and have >= o.items[pid] else ""
-		parts.append("%s ×%d%s" % [state.data.products[pid]["name"], o.items[pid], mark])
-	(r["items"] as Label).text = ", ".join(parts)
-	var carrier: String = state.data.carriers[o.carrier_id]["name"]
-	var pickup := state.next_pickup(o.carrier_id)
-	var pickup_txt := UiStyle.clock_text(pickup) if pickup >= 0 else "yarın"
-	var remain := "teslim " + UiStyle.clock_text(o.delivered_at) if o.status == Order.Status.DELIVERED \
-		else "kalan " + UiStyle.minutes_text(o.remaining_minutes(now))
-	(r["info"] as Label).text = "%s · alım %s · %s" % [carrier, pickup_txt, remain]
+		var name: String = state.data.products[pid]["name"]
+		if active:
+			var have: int = state.player.cart.get(pid, 0) + o.staged.get(pid, 0)
+			var need: int = o.items[pid]
+			if have >= need:
+				parts.append("✓ %s ×%d" % [name, need])
+			else:
+				parts.append("%s ×%d  (%d/%d)" % [name, need, have, need])
+		else:
+			parts.append("%s ×%d" % [name, o.items[pid]])
+	(r["items"] as Label).text = ("\n" if active else ", ").join(parts)
 
-	var st := o.status_label(now)
+	var label := o.status_label(now)
+	var tone := label
 	if o.status == Order.Status.DELIVERED and o.delivered_at > o.deadline:
-		st = "Teslim edildi (geç)"
+		label = "Teslim edildi (geç)"
+		tone = "warn"
 	elif state.waiting_for_stock(o):
-		st += " · stok bekliyor"
+		label = "Stok bekliyor"
+		tone = "bad"
 	elif o.status != Order.Status.DELIVERED and o.status != Order.Status.AT_RAMP:
 		if o.packer > 0:
-			st += " · 👷 %s paketliyor" % _worker_name(o.packer)
+			label = "%s paketliyor" % _worker_name(o.packer)
+			tone = "Paketleniyor"
 		elif o.picker > 0:
-			st += " · 👷 %s topluyor" % _worker_name(o.picker)
+			label = "%s topluyor" % _worker_name(o.picker)
+			tone = "Toplanıyor"
 		elif o.is_staged():
-			st = "Masada hazır" + (" · gecikti" if o.is_late(now) else "")
-	var st_label: Label = r["status"]
-	st_label.text = st
-	st_label.add_theme_color_override("font_color", UiStyle.STATUS_COLORS.get(o.status_label(now), Color.WHITE))
+			label = "Masada hazır"
+			tone = "Masada hazır"
+	UiStyle.set_pill(r["status"], label, tone, 6)
 
 	var b: Button = r["action"]
 	b.visible = true
 	b.disabled = false
+	b.tooltip_text = ""
+	var kind := "primary"
 	var worker_busy := o.picker > 0 or o.packer > 0
 	match o.status:
 		Order.Status.NEW, Order.Status.PICKING:
@@ -119,15 +173,22 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 				b.text = "Masada"
 				b.disabled = true
 				b.tooltip_text = "Paketleme masasına tıkla"
+			elif active:
+				b.text = "Seçili"
+				b.disabled = true
 			else:
-				b.text = "Seçili" if active else "Hazırla"
-				b.disabled = active or worker_busy
+				b.text = "Hazırla"
+				b.disabled = worker_busy
 		Order.Status.AT_RAMP:
-			b.text = "Acil kurye ₺%d" % state.data.bal_int("courier_fee")
+			b.text = "Acil kurye %d ₺" % state.data.bal_int("courier_fee")
 			b.disabled = state.money < state.data.bal_int("courier_fee")
+			kind = "secondary"
 		_:
 			b.visible = false
-	(r["root"] as PanelContainer).modulate.a = 0.55 if o.status == Order.Status.DELIVERED else 1.0
+	if r["kind"] != kind:
+		r["kind"] = kind
+		UiStyle.style_button(b, kind)
+	(r["root"] as PanelContainer).modulate.a = 0.6 if o.status == Order.Status.DELIVERED else 1.0
 
 
 func _worker_name(id: int) -> String:

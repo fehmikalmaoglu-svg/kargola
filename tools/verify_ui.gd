@@ -1,0 +1,99 @@
+## Yeni arayüzün bütün pencerelerini gerçek sahnede açıp kapatır (hata çıkıyor mu).
+## Pencere açılmadan (başsız) çalışır, oyuncunun kaydına dokunmaz.
+## godot --headless --path . --script res://tools/verify_ui.gd
+## Pencereli çalıştırılırsa (--headless olmadan) user://_verify_ui_*.png ekran görüntüleri kaydeder.
+extends SceneTree
+
+const PFX := "user://_verify_ui"
+
+var _shots := false
+
+
+func _initialize() -> void:
+	SaveIO.prefix = PFX
+	SaveIO.pending_new_game = true
+	_shots = DisplayServer.get_name() != "headless"
+	var main: Node = load("res://src/game/main.tscn").instantiate()
+	root.add_child(main)
+	await _frames(3)
+	var st: GameState = main.state
+	await _shot("hud")
+
+	for tab in 4:
+		main._open_management(tab)
+		await _frames(2)
+		print("tab ", tab, " visible=", main._management.tabs[tab].visible, " summary='", main._management._summary.text, "'")
+		await _shot("tab%d" % tab)
+	main._management.close_window()
+	print("closed: any tab visible=", main._management.tabs.any(func(t: Control) -> bool: return t.visible))
+
+	main._build_tab.place_requested.emit(0)
+	await _frames(1)
+	print("build mode=", main._build_mode, " piece=", main._piece, " bar=", main._build_bar.visible)
+	main._set_build_mode(false)
+
+	main._toggle_settings()
+	await _frames(1)
+	print("settings=", main._settings.visible)
+	await _shot("settings")
+	main._toggle_settings()
+	main._toggle_sound()
+	print("muted=", main._top_bar.muted, " bus=", AudioServer.is_bus_mute(0))
+	main._toggle_sound()
+
+	# Bir siparişi doğrudan sepete koyup paketleme ekranını aç.
+	while st.orders.is_empty():
+		st.tick(st.clock.minute + 1)
+		st.clock.minute += 1
+	var o: Order = st.orders.values()[0]
+	st.select_order(o.id)
+	for pid: String in o.items:
+		st.player.cart[pid] = o.items[pid]
+	main._refresh_ui()
+	await _frames(1)
+	await _shot("orders")
+	main._try_open_packing()
+	await _frames(1)
+	var ps: PackingScreen = main._packing
+	print("packing visible=", ps.visible, " sub='", ps._sub.text, "' step0='", ps._steps[0].text, "'")
+	ps._choose_box(ps.packing.recommended())
+	ps._on_tape()
+	ps._on_label()
+	await _frames(1)
+	print("  steps: ", ps._steps.map(func(l: Label) -> String: return l.text), " label='", ps._label_preview.text, "'")
+	await _shot("packing")
+	ps._on_send()
+	await _frames(1)
+	print("  after send visible=", ps.visible)
+
+	main._show_message("Deneme mesajı", 2.0)
+	await _frames(1)
+	print("message visible=", main._message.visible)
+	main._report.show_report()
+	await _frames(1)
+	print("report title='", main._report._title.text, "' net='", main._report._net.text, "'")
+	await _shot("report")
+	main._report.visible = false
+	main._info.show_info("Seviye 2!", "Yeni ürünler: Deneme")
+	await _frames(1)
+	await _shot("info")
+	main._info._on_close()
+
+	for suf in [".json", ".bak.json"]:
+		if FileAccess.file_exists(PFX + suf):
+			DirAccess.remove_absolute(PFX + suf)
+	print("verify_ui bitti")
+	quit()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _shot(name: String) -> void:
+	if not _shots:
+		return
+	await _frames(2)
+	var img := root.get_texture().get_image()
+	img.save_png("user://_verify_ui_%s.png" % name)

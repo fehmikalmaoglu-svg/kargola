@@ -24,12 +24,25 @@ navmesh'e ihtiyaç yok.
 
 ## Çalıştırma ve kontroller
 
-Godot'ta projeyi aç ve F5. Kamera yalnızca fareyle: sol sürükle kaydır · sağ sürükle döndür ·
-tekerlek yakınlaştır. Sol tık: yürü / raftan al · B: inşa modu (T parça, R döndür, nesneye tık: taşı, Esc iptal) ·
+Godot'ta projeyi aç ve F5. Eğik perspektif kamera yalnızca fareyle: sol sürükle kaydır · sağ sürükle
+döndür (bırakılan açıda kalır) · tekerlek yakınlaştır. Sol tık: yürü / raftan al · B: inşa modu (T parça, R döndür, nesneye tık: taşı, Esc iptal) ·
 Boşluk: duraklat · 1/2/3: 1x/2x/4x.
 
 Görsel kontrol: `godot --path . --script res://tools/screenshot.gd -- <klasör>` sahneyi açıp
 ekran görüntüleri kaydeder.
+
+## Görünüm ve arayüz
+
+- **Arayüz** (Claude Design taslağından): açık krem tema `src/ui/ui_style.gd`, kodla çizilen simgeler
+  `src/ui/icon.gd`. Üstte kartlı bar (kasa, memnuniyet, saat, hız, açık sipariş, firma alım saatleri),
+  solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Çalışanlar · İnşa · Depo ve seviye sekmeleri,
+  dişli altında kayıt ayarları.
+- **3B:** model dosyası yok; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
+  `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
+  Kameraya bakan duvarlar alçalır.
+- **Bant:** masadan rampalara giden yer bandı ızgarada sabit bir nesnedir (x=10, y=1..8; uçları geçit).
+  Eski kayıtlara yüklenirken eklenir, üstünde kalan karakterler yakın boş kareye alınır.
+- Arayüz akışı doğrulaması: `godot --headless --path . --script res://tools/verify_ui.gd`
 
 ## Seviye ve kayıt
 
@@ -41,7 +54,7 @@ ekran görüntüleri kaydeder.
   ondalıklar `f64:<bitler>` olarak saklanır; böylece yüklenen oyun birebir aynı devam eder.
 - **Otomatik kayıt:** `user://kargola_save.json` (Web'de tarayıcı deposu) — gün sonunda, yeni
   günde, 2 dakikada bir, pencere odaktan çıkınca. Önceki kayıt `.bak.json` olarak saklanır.
-  Ayarlar (⚙) panelinden dosyaya indirilir ve dosyadan yüklenir.
+  Dişli (ayarlar) menüsünden dosyaya indirilir ve dosyadan yüklenir.
 - **Çevrimdışı:** `src/core/offline.gd`. En fazla 12 saat sayılır; 12 saat bir mesai kadar
   iş eder. Yalnızca çalışanlar varsa ilerler, stok yettiği kadar sipariş tamamlanır, saat ilerlemez.
 - Sahne üzerinden doğrulama (oyuncunun kaydına dokunmaz):

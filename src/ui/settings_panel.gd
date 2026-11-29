@@ -1,4 +1,5 @@
-## Ayarlar paneli: kaydet, kaydı dosyaya indir, dosyadan yükle, yeni oyun.
+## Ayarlar (dişli simgesinin altındaki açılır kart): kaydet, kaydı dosyaya indir,
+## dosyadan yükle, yeni oyun.
 class_name SettingsPanel
 extends PanelContainer
 
@@ -13,35 +14,45 @@ var _confirm_left := 0.0
 
 
 func _init() -> void:
-	add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG, 6, 10))
+	add_theme_stylebox_override("panel", UiStyle.shadowed(UiStyle.panel(UiStyle.BG, 14, 14, UiStyle.LINE), 16))
 	custom_minimum_size = Vector2(340, 0)
 	visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	add_child(v)
-	v.add_child(UiStyle.label("Kayıt", 20, UiStyle.ACCENT))
-	var info := UiStyle.label("Oyun gün sonunda, birkaç dakikada bir ve sekmeden çıkınca otomatik kaydedilir. Kapalıyken çalışanların en fazla 12 saat çalışır.", 13, UiStyle.TEXT_DIM)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.add_child(TopBar._center(Icon.make("save", 18)))
+	head.add_child(UiStyle.title("Kayıt", 17))
+	v.add_child(head)
+	var info := UiStyle.label("Oyun gün sonunda, birkaç dakikada bir ve sekmeden çıkınca otomatik kaydedilir. Kapalıyken çalışanların en fazla 12 saat çalışır.", 12, UiStyle.TEXT_DIM, true)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(info)
-	_last = UiStyle.label("Henüz kaydedilmedi", 14)
+	_last = UiStyle.pill("Henüz kaydedilmedi", "muted", 12, 8)
+	_last.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(_last)
-	for spec: Array in [["💾 Şimdi kaydet", save_requested], ["⬇ Kaydı dosyaya indir", export_requested],
-			["⬆ Dosyadan kayıt yükle", import_requested]]:
-		var b := UiStyle.button(spec[0], 15)
+	for spec: Array in [["Şimdi kaydet", "save", save_requested, "primary"],
+			["Kaydı dosyaya indir", "download", export_requested, "secondary"],
+			["Dosyadan kayıt yükle", "upload", import_requested, "secondary"]]:
+		var b := UiStyle.button("      " + str(spec[0]), 14, spec[3])
 		b.custom_minimum_size = Vector2(0, 38)
-		b.pressed.connect((spec[1] as Signal).emit)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var ic := Icon.make(spec[1], 16, Color.WHITE if spec[3] == "primary" else UiStyle.TEXT)
+		ic.position = Vector2(12, 11)
+		b.add_child(ic)
+		b.pressed.connect((spec[2] as Signal).emit)
 		v.add_child(b)
-	v.add_child(HSeparator.new())
-	_new_game = UiStyle.button("", 15)
+	v.add_child(UiStyle.hsep())
+	_new_game = UiStyle.button("", 14, "danger")
 	_new_game.custom_minimum_size = Vector2(0, 38)
 	_new_game.pressed.connect(_on_new_game)
 	v.add_child(_new_game)
 	_update_new_game_text()
-	v.add_child(UiStyle.label("Kayıt %d · oyun %s" % [SaveGame.VERSION, SaveGame.game_version()], 12, UiStyle.TEXT_DIM))
+	v.add_child(UiStyle.label("Kayıt %d · oyun %s" % [SaveGame.VERSION, SaveGame.game_version()], 11, UiStyle.TEXT_DIM))
 
 
 func set_last_saved(text: String) -> void:
-	_last.text = text
+	UiStyle.set_pill(_last, text, "bad" if text.begins_with("⚠") else "ok", 8)
 
 
 func _process(delta: float) -> void:
@@ -52,8 +63,8 @@ func _process(delta: float) -> void:
 
 
 func _update_new_game_text() -> void:
-	_new_game.text = "⚠ Emin misin? Bütün ilerleme silinir — tekrar bas" if _confirm_left > 0.0 else "Yeni oyun başlat"
-	_new_game.add_theme_color_override("font_color", UiStyle.BAD if _confirm_left > 0.0 else Color.WHITE)
+	_new_game.text = "Emin misin? Bütün ilerleme silinir — tekrar bas" if _confirm_left > 0.0 else "Yeni oyun başlat"
+	UiStyle.style_button(_new_game, "primary" if _confirm_left > 0.0 else "danger")
 
 
 ## İki adımlı onay: ilk basış uyarır, 4 saniye içindeki ikinci basış yeni oyunu başlatır.

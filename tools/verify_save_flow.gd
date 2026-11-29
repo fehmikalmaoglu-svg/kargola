@@ -79,7 +79,7 @@ func _initialize() -> void:
 	print("  top level='", main._top_bar._level.text, "' taper btn='", main._piece_buttons[2].text, "' disabled=", main._piece_buttons[2].disabled)
 
 	# 4) Depo paneli ve bölge satın alma
-	main._toggle_left(1 << 2)
+	main._open_management(3)
 	st.money = 2000
 	main._depot.refresh()
 	var row: Dictionary = main._depot._zone_rows["east"]
@@ -93,10 +93,10 @@ func _initialize() -> void:
 	await process_frame
 	print("  bought: money=", st.money, " walkable=", st.grid.is_walkable(Vector2i(14, 3)),
 		" floor nodes ", floors_before, "->", main._floor_root.get_child_count(), " msg='", main._message.text, "'")
-	main._toggle_left(1 << 3)
+	main._toggle_settings()
 	print("  panels: depot=", main._depot.visible, " settings=", main._settings.visible)
 	for b: Node in main._settings.find_children("*", "Button", true, false):
-		if (b as Button).text.begins_with("💾"):
+		if (b as Button).text.strip_edges() == "Şimdi kaydet":
 			(b as Button).pressed.emit()
 	print("  save button msg='", main._message.text, "' last='", main._settings._last.text, "'")
 

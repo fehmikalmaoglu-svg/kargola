@@ -353,6 +353,8 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 		gs.candidates.append({"name": str(c["name"]), "walk_speed": float(c["walk_speed"]),
 			"capacity": int(c["capacity"]), "pack_skill": float(c["pack_skill"]), "salary": int(c["salary"])})
 	gs.next_worker_id = int(d["next_worker_id"])
+	gs.ensure_conveyor()
+	gs.relocate_stuck_agents()
 	# Kayıt anında oyuncunun paketleme ekranı açıksa o oturum geri gelmez: sipariş toplamaya döner.
 	for o: Order in gs.orders.values():
 		if o.packer == -1:

@@ -1,4 +1,4 @@
-## Depo paneli: seviye, XP çubuğu, bir sonraki seviyede açılacaklar ve satın alınabilir bölgeler.
+## Depo sekmesi (Depo yönetimi penceresinde): seviye, XP çubuğu, bir sonraki seviyede açılacaklar ve satın alınabilir bölgeler.
 class_name DepotPanel
 extends PanelContainer
 
@@ -16,52 +16,69 @@ var _zone_rows: Dictionary[String, Dictionary] = {}
 
 func _init(game_state: GameState) -> void:
 	state = game_state
-	add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG, 6, 10))
-	custom_minimum_size = Vector2(380, 0)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	visible = false
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	add_child(cols)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 8)
-	scroll.add_child(v)
-	_title = UiStyle.label("", 20, UiStyle.ACCENT)
-	v.add_child(_title)
+	cols.add_child(v)
+	var lvl_card := PanelContainer.new()
+	lvl_card.add_theme_stylebox_override("panel", UiStyle.card(12, 14))
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 7)
+	lvl_card.add_child(lv)
+	_title = UiStyle.title("", 18)
+	lv.add_child(_title)
 	_xp_bar = ProgressBar.new()
 	_xp_bar.show_percentage = false
-	_xp_bar.custom_minimum_size = Vector2(0, 14)
-	v.add_child(_xp_bar)
-	_xp_text = UiStyle.label("", 14, UiStyle.TEXT_DIM)
-	v.add_child(_xp_text)
-	v.add_child(UiStyle.label("Zamanında teslim +%d XP, geç teslim +%d XP." % [
-		state.data.bal_int("xp_on_time"), state.data.bal_int("xp_late")], 13, UiStyle.TEXT_DIM))
-	v.add_child(HSeparator.new())
-	_next_title = UiStyle.label("", 17, UiStyle.ACCENT)
-	v.add_child(_next_title)
-	_next_body = UiStyle.label("", 14)
+	_xp_bar.custom_minimum_size = Vector2(0, 10)
+	lv.add_child(_xp_bar)
+	_xp_text = UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
+	lv.add_child(_xp_text)
+	lv.add_child(UiStyle.label("Zamanında teslim +%d XP · geç teslim +%d XP" % [
+		state.data.bal_int("xp_on_time"), state.data.bal_int("xp_late")], 12, UiStyle.TEXT_DIM, true))
+	v.add_child(lvl_card)
+	var next_card := PanelContainer.new()
+	next_card.add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG_SOFT, 12, 14))
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 6)
+	next_card.add_child(nv)
+	_next_title = UiStyle.title("", 15)
+	nv.add_child(_next_title)
+	_next_body = UiStyle.label("", 13, UiStyle.TEXT, true)
 	_next_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_next_body)
-	v.add_child(HSeparator.new())
-	v.add_child(UiStyle.label("Bölgeler", 17, UiStyle.ACCENT))
-	v.add_child(UiStyle.label("Yeni bölge raf ve masa için yer açar.", 13, UiStyle.TEXT_DIM))
+	nv.add_child(_next_body)
+	v.add_child(next_card)
+
+	var z := VBoxContainer.new()
+	z.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	z.add_theme_constant_override("separation", 8)
+	cols.add_child(z)
+	z.add_child(UiStyle.title("Bölgeler", 16))
+	z.add_child(UiStyle.label("Yeni bölge raf ve masa için yer açar.", 12, UiStyle.TEXT_DIM, true))
 	for id in state.data.zone_order:
-		v.add_child(_make_zone_row(id))
+		z.add_child(_make_zone_row(id))
 
 
 func _make_zone_row(id: String) -> PanelContainer:
-	var z: Dictionary = state.data.zones[id]
+	var zd: Dictionary = state.data.zones[id]
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG_ROW, 5, 8))
+	card.add_theme_stylebox_override("panel", UiStyle.card(11, 10))
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(UiStyle.label(str(z["name"]), 15))
-	var status := UiStyle.label("", 13, UiStyle.TEXT_DIM)
+	col.add_theme_constant_override("separation", 0)
+	col.add_child(UiStyle.label(str(zd["name"]), 15, UiStyle.TEXT, true))
+	var status := UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
 	col.add_child(status)
 	row.add_child(col)
-	var b := UiStyle.button("Satın al ₺%d" % int(z["price"]), 14)
+	var b := UiStyle.button("Satın al %d ₺" % int(zd["price"]), 13, "primary")
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(_on_buy.bind(id))
 	row.add_child(b)
 	_zone_rows[id] = {"status": status, "button": b}
