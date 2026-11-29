@@ -31,6 +31,11 @@ func minute_of_day() -> int:
 	return minute % MINUTES_PER_DAY
 
 
+## Görsel ara değerler için kesirli dakika (bant üstündeki paket gibi).
+func minute_f() -> float:
+	return minute + _acc / real_seconds_per_minute
+
+
 func time_text() -> String:
 	var m := minute_of_day()
 	return "%02d:%02d" % [m / 60, m % 60]

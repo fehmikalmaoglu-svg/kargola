@@ -42,6 +42,11 @@ static func from_dict(d: Dictionary) -> GameData:
 		g.boxes.append(b)
 	g.boxes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["volume"] < b["volume"])
 	for c: Dictionary in d.get("carriers", []):
+		# JSON sayıları float gelir; Array.has() int/float'ı eşit saymaz, alım saatleri int olmalı.
+		var pickups: Array[int] = []
+		for p: float in c["pickups"]:
+			pickups.append(int(p))
+		c["pickups"] = pickups
 		g.carriers[c["id"]] = c
 		g.carrier_order.append(c["id"])
 	for c: Dictionary in d.get("categories", []):

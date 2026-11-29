@@ -11,7 +11,12 @@ const KINDS := {
 	"rack": {"name": "Raf", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"table": {"name": "Paketleme masası", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"taper": {"name": "Otomatik bantlama", "size": Vector2i(1, 1), "access": Vector2i(0, 1)},
+	"ramp": {"name": "Kargo rampası", "size": Vector2i(1, 2), "access": Vector2i(-1, 0), "fixed": true},
 }
+
+
+static func is_fixed(kind: String) -> bool:
+	return KINDS[kind].get("fixed", false)
 
 var size: Vector2i
 var zones: Array[Dictionary] = []          # {"id": String, "rect": Rect2i, "unlocked": bool}
