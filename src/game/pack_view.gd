@@ -84,7 +84,11 @@ static func box_size(data_ref: GameData, box_id: String) -> Vector3:
 func _make_items(o: Order) -> void:
 	for pid: String in o.items:
 		for i in int(o.items[pid]):
-			var item := ProductModels.make(data, pid)
+			# Raftaki okunurluk boyutunun %60'ı: masada yan yana sığsınlar.
+			var item := Node3D.new()
+			var inner := ProductModels.make(data, pid)
+			inner.scale = Vector3.ONE * 0.6
+			item.add_child(inner)
 			var bb := ProductModels.aabb_of(item)
 			var dims := Vector3(maxf(bb.size.x, 0.04), maxf(bb.size.y, 0.02), maxf(bb.size.z, 0.04))
 			item.set_meta("dims", dims)

@@ -81,6 +81,66 @@ static func ball(parent: Node3D, radius: float, c: Color, pos := Vector3.ZERO, s
 	return mi
 
 
+## Kenney paketinden model (assets/kenney/<rel>), `k` ölçeğinde. Dosya yoksa boş düğüm.
+static func kenney(rel: String, k := 1.0) -> Node3D:
+	var holder := Node3D.new()
+	var ps := load("res://assets/kenney/" + rel) as PackedScene
+	if ps != null:
+		var n := ps.instantiate() as Node3D
+		n.scale = Vector3.ONE * k
+		holder.add_child(n)
+	return holder
+
+
+## Kenney Furniture Kit modeli (OBJ, assets/kenney/furniture/<ad>.obj). Önü -z'dir; taban ortası
+## y=0'a oturtulur, `k` ile ölçeklenir, `rot` derece döndürülür.
+static func furniture(name: String, k: float, rot := 0.0) -> Node3D:
+	var holder := Node3D.new()
+	var mesh := load("res://assets/kenney/furniture/%s.obj" % name) as Mesh
+	if mesh == null:
+		return holder
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var b := mesh.get_aabb()
+	var c := b.get_center()
+	mi.scale = Vector3.ONE * k
+	mi.position = -Vector3(c.x, b.position.y, c.z) * k
+	var turn := Node3D.new()
+	turn.rotation_degrees.y = rot
+	turn.add_child(mi)
+	holder.add_child(turn)
+	return holder
+
+
+## Firma logosu dokusu (assets/textures/logo_<firma>.png; beyaz, saydam zemin).
+static func logo_tex(cid: String) -> Texture2D:
+	var path := "res://assets/textures/logo_%s.png" % cid
+	if cid == "" or not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+
+## Doku basılı düz levha (yerel +z'ye bakar). col dokuyu boyar.
+static func decal(parent: Node3D, tex: Texture2D, size: Vector2, col: Color, pos := Vector3.ZERO, unshaded := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.albedo_color = col
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.9
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = m
+	mi.mesh = q
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if parent != null:
+		parent.add_child(mi)
+	return mi
+
+
 static func label(text: String, size: int = 40, billboard := true) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
@@ -323,39 +383,45 @@ static func pallet(parent: Node3D, pos: Vector3) -> void:
 ## Firma alanı (4x3, kökeni ayak izinin ortası): zeminde firma renginde yarı saydam alan, kalın
 ## çerçeve ve köşe işaretleri, yerde firma adı, batı kenarında kızağın indiği palet, tavandan
 ## sarkan tabela. "Stack" düğümü paletin üstünde.
-static func ramp(col: Color, title: String = "") -> Node3D:
+## Firma alanı tabelasının yüksekliği (alanın yerel koordinatında).
+const SIGN_Y := 2.7
+
+
+static func ramp(col: Color, title: String = "", cid: String = "") -> Node3D:
 	var root := Node3D.new()
-	box(root, Vector3(3.96, 0.006, 2.96), Color(col.r, col.g, col.b, 0.22), Vector3(0, 0.004, 0))
+	# Hafif renk tonu ve ince çerçeve; zeminde yazı yok, soluk büyük logo var.
+	box(root, Vector3(3.96, 0.004, 2.96), Color(col.r, col.g, col.b, 0.1), Vector3(0, 0.004, 0))
 	for sz in [-1.45, 1.45]:
-		box(root, Vector3(3.96, 0.012, 0.08), col, Vector3(0, 0.008, sz))
+		box(root, Vector3(3.96, 0.01, 0.06), col, Vector3(0, 0.008, sz))
 	for sx in [-1.95, 1.95]:
-		box(root, Vector3(0.08, 0.012, 2.96), col, Vector3(sx, 0.008, 0))
+		box(root, Vector3(0.06, 0.01, 2.96), col, Vector3(sx, 0.008, 0))
 	# Kızağın indiği palet (batı kenarı)
 	pallet(root, Vector3(-1.05, 0, 0))
-	# Kapı önü tampon ve sarı-siyah eşik (doğu kenarı)
+	# Kapı önü sarı-siyah eşik (doğu kenarı)
 	hazard_strip(root, 2.6, Vector2(0.1, 0.02), Vector3(1.8, 0.012, 0), true)
-	if title != "":
-		var t := title.replace("i", "İ").to_upper()
-		var l := label(t, 90, false)
-		l.no_depth_test = false
-		l.outline_size = 0
-		l.modulate = Color(col.r, col.g, col.b, 0.55)
-		l.rotation_degrees = Vector3(-90, 0, 0)
-		l.position = Vector3(0.7, 0.015, 0.6)
-		root.add_child(l)
 	var out := bake(root)
+	var logo := logo_tex(cid)
+	if logo != null:
+		var fl := decal(out, logo, Vector2(2.3, 2.3), Color(col.r, col.g, col.b, 0.3), Vector3(0.55, 0.012, 0.05))
+		fl.rotation_degrees.x = -90.0
 	if title != "":
-		# Tavandan sarkan tabela (kameraya döner)
+		# Tavandan sarkan tek tabela: firma renginde, solda logo, sağda ad; altındaki satırı
+		# (doluluk ve alım saati) oyun yazar.
 		var sign := Node3D.new()
 		sign.name = "Sign"
-		sign.position = Vector3(0.3, 2.75, 0)
-		for sx in [-0.5, 0.5]:
-			cyl(sign, 0.01, 0.6, METAL_DARK, Vector3(sx, 0.55, 0), 4)
-		box(sign, Vector3(1.5, 0.42, 0.05), col, Vector3.ZERO)
-		var sl := label(title.replace("i", "İ").to_upper(), 46, false)
+		sign.position = Vector3(0.3, SIGN_Y, 0)
+		for sx in [-0.8, 0.8]:
+			cyl(sign, 0.012, 0.9, METAL_DARK, Vector3(sx, 0.75, 0), 4)
+		box(sign, Vector3(2.3, 0.66, 0.06), col, Vector3.ZERO)
+		box(sign, Vector3(2.36, 0.72, 0.04), col.darkened(0.35), Vector3(0, 0, -0.012))
+		if logo != null:
+			decal(sign, logo, Vector2(0.52, 0.52), Color.WHITE, Vector3(-0.82, 0, 0.032), true)
+		var sl := label(title, 46, false)
 		sl.outline_size = 0
 		sl.modulate = Color.WHITE
-		sl.position = Vector3(0, 0, 0.03)
+		sl.font = UiStyle.font(700)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		sl.position = Vector3(-0.5, 0.12, 0.034)
 		sign.add_child(sl)
 		out.add_child(sign)
 	var stack := Node3D.new()
@@ -425,27 +491,38 @@ static func office() -> Node3D:
 		box(root, Vector3(0.06, 2.0, 0.06), frame, Vector3(w * 0.5, 1.0, -d * 0.5 + 1.1 + i * (d - 1.1) / 3.0))
 	box(root, Vector3(w, 0.06, 0.08), frame, Vector3(0, 2.0, -d * 0.5))
 	box(root, Vector3(0.08, 0.06, d - 1.1), frame, Vector3(w * 0.5, 2.0, 0.55))
-	# Masalar ve bilgisayarlar (ekranlar kameraya, güneye bakar)
-	for i in 2:
-		var dx := -0.9 + i * 1.6
-		var dz := -0.6
-		box(root, Vector3(1.3, 0.05, 0.7), Color("#E9E4DA"), Vector3(dx, 0.75, dz))
-		for sx in [-0.6, 0.6]:
-			box(root, Vector3(0.05, 0.72, 0.6), frame, Vector3(dx + sx, 0.37, dz))
-		box(root, Vector3(0.5, 0.32, 0.04), RUBBER, Vector3(dx, 1.0, dz - 0.15))
-		var scr := box(root, Vector3(0.44, 0.26, 0.01), Color("#8FD3FF"), Vector3(dx, 1.0, dz - 0.127))
-		scr.material_override = mat(Color("#8FD3FF"), false, 0.6)
-		box(root, Vector3(0.46, 0.06, 0.46), Color("#2F6FD6"), Vector3(dx, 0.48, dz + 0.6))
-		box(root, Vector3(0.46, 0.5, 0.06), Color("#2F6FD6"), Vector3(dx, 0.75, dz + 0.85))
-		cyl(root, 0.04, 0.42, frame, Vector3(dx, 0.24, dz + 0.6), 6)
-	# Dosya dolapları (batı), bitki (güneydoğu), su sebili
-	for i in 3:
-		box(root, Vector3(0.45, 1.3, 0.5), Color("#9AA3AD").darkened(i * 0.05), Vector3(-w * 0.5 + 0.3, 0.65, 0.3 + i * 0.52))
-	cyl(root, 0.2, 0.35, Color("#C9844F"), Vector3(w * 0.5 - 0.35, 0.18, d * 0.5 - 0.35), 10)
-	ball(root, 0.38, Color("#4F8F3F"), Vector3(w * 0.5 - 0.35, 0.65, d * 0.5 - 0.35), 7)
+	# Su sebili (kuzeydoğu köşe)
 	box(root, Vector3(0.32, 0.9, 0.32), Color("#ECECEC"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.35))
 	cyl(root, 0.14, 0.4, Color("#8FC6F0"), Vector3(w * 0.5 - 0.35, 1.1, -d * 0.5 + 0.35), 10)
 	var out := bake(root)
+	# Masalar, ekranlar (kameraya, güneye bakar), klavyeler, sandalyeler: Kenney Furniture Kit
+	for i in 2:
+		var dx := -0.9 + i * 1.6
+		var dz := -0.6
+		var desk := furniture("desk", 0.18, 180.0)
+		desk.position = Vector3(dx, 0.05, dz)
+		out.add_child(desk)
+		var scr := furniture("computerScreen", 0.13, 180.0)
+		scr.position = Vector3(dx, 0.74, dz - 0.12)
+		out.add_child(scr)
+		var kb := furniture("computerKeyboard", 0.13, 180.0)
+		kb.position = Vector3(dx, 0.74, dz + 0.12)
+		out.add_child(kb)
+		var chair := furniture("chairDesk", 0.17, 15.0 - i * 30.0)
+		chair.position = Vector3(dx, 0.05, dz + 0.7)
+		out.add_child(chair)
+	# Batı duvarında dolaplar (önleri ofise bakar), köşede saksı bitkisi, kahve makinesi
+	for i in 2:
+		var bc := furniture("bookcaseClosedDoors", 0.17, -90.0)
+		bc.position = Vector3(-w * 0.5 + 0.28, 0.05, 0.25 + i * 0.72)
+		out.add_child(bc)
+	var plant := furniture("pottedPlant", 0.17)
+	plant.position = Vector3(w * 0.5 - 0.4, 0.05, d * 0.5 - 0.4)
+	out.add_child(plant)
+	var coffee := furniture("kitchenCoffeeMachine", 0.17, 180.0)
+	coffee.position = Vector3(w * 0.5 - 0.35, 0.95, -d * 0.5 + 0.9)
+	out.add_child(coffee)
+	box(out, Vector3(0.4, 0.9, 0.4), Color("#E9E4DA"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.9))
 	var sign := label("OFİS", 54, false)
 	sign.outline_size = 0
 	sign.modulate = Color("#1F2328")
@@ -460,18 +537,21 @@ const BELT_TOP := 0.46
 
 static func conveyor(length: float) -> Node3D:
 	var root := Node3D.new()
-	box(root, Vector3(0.56, 0.04, length), Color("#2D3036"), Vector3(0, BELT_TOP - 0.02, 0))
+	box(root, Vector3(0.56, 0.03, length), Color("#2D3036"), Vector3(0, BELT_TOP - 0.07, 0))
 	for sx in [-0.31, 0.31]:
-		box(root, Vector3(0.06, 0.14, length), METAL, Vector3(sx, BELT_TOP - 0.04, 0))
+		box(root, Vector3(0.06, 0.14, length), Color("#3A4048"), Vector3(sx, BELT_TOP - 0.02, 0))
+		box(root, Vector3(0.065, 0.025, length), HAZARD, Vector3(sx, BELT_TOP + 0.06, 0))
 	var n := int(length)
 	for i in n + 1:
 		var z := -length * 0.5 + i * (length / n)
 		for sx in [-0.28, 0.28]:
 			box(root, Vector3(0.05, BELT_TOP - 0.1, 0.05), METAL_DARK, Vector3(sx, (BELT_TOP - 0.1) * 0.5, z))
 		box(root, Vector3(0.6, 0.04, 0.05), METAL_DARK, Vector3(0, 0.12, z))
-	# Bant üstünde hareket hissi veren çıtalar
-	for i in n * 3:
-		box(root, Vector3(0.54, 0.006, 0.05), Color("#3C4048"), Vector3(0, BELT_TOP + 0.002, -length * 0.5 + (i + 0.5) * length / (n * 3)))
+	# Rulolar: 12 cm arayla parlak metal silindirler (rulolu bant görünümü)
+	var rollers := int(length / 0.12)
+	for i in rollers:
+		var rz := -length * 0.5 + (i + 0.5) * length / rollers
+		cyl(root, 0.035, 0.54, Color("#B8BEC6"), Vector3(0, BELT_TOP - 0.01, rz), 8).rotation_degrees.z = 90
 	for s in [-1.0, 1.0]:
 		cyl(root, 0.07, 0.6, METAL, Vector3(0, BELT_TOP - 0.05, s * length * 0.5), 10).rotation_degrees.z = 90
 	box(root, Vector3(0.3, 0.3, 0.4), Color("#2E8B57"), Vector3(0.45, 0.25, length * 0.5 - 0.4))
@@ -535,37 +615,73 @@ static func cart() -> Node3D:
 
 
 ## Kargo kamyonu (önü +z). Kasada firma rengi şerit ve adı.
-static func truck(col: Color, title: String) -> Node3D:
+static func truck(col: Color, title: String, cid: String = "") -> Node3D:
 	var root := Node3D.new()
-	box(root, Vector3(1.7, 0.25, 4.6), METAL_DARK, Vector3(0, 0.45, 0.2))
-	box(root, Vector3(1.7, 1.75, 3.3), Color("#F4F2EC"), Vector3(0, 1.5, -0.3))
-	box(root, Vector3(1.72, 0.32, 3.3), col, Vector3(0, 1.0, -0.3))
-	box(root, Vector3(1.6, 1.35, 1.2), col, Vector3(0, 1.2, 2.0))
-	box(root, Vector3(1.5, 0.5, 0.05), Color("#9FC6DE"), Vector3(0, 1.55, 2.61))
-	for sz in [-1.3, 0.0, 1.95]:
+	var white := Color("#F1F2F0")
+	# Şasi ve tamponlar
+	box(root, Vector3(1.6, 0.22, 4.7), METAL_DARK, Vector3(0, 0.46, 0.2))
+	box(root, Vector3(1.74, 0.16, 0.12), Color("#2A2D33"), Vector3(0, 0.42, 2.62))
+	box(root, Vector3(1.74, 0.12, 0.1), Color("#2A2D33"), Vector3(0, 0.5, -2.0))
+	# Kasa: beyaz, dikey nervürlü, firma renginde alt şerit, arka kapı ve stop lambaları
+	box(root, Vector3(1.76, 1.85, 3.4), white, Vector3(0, 1.55, -0.3))
+	box(root, Vector3(1.8, 0.06, 3.44), Color("#D5D8DC"), Vector3(0, 2.5, -0.3))
+	for k in 9:
+		var z := -1.9 + k * 0.4
+		for sx in [-0.89, 0.89]:
+			box(root, Vector3(0.02, 1.8, 0.05), Color("#DADDE0"), Vector3(sx, 1.55, z))
+	box(root, Vector3(1.8, 0.2, 3.44), col, Vector3(0, 0.72, -0.3))
+	box(root, Vector3(1.78, 1.85, 0.06), Color("#D5D8DC"), Vector3(0, 1.55, -2.0))
+	box(root, Vector3(0.03, 1.7, 0.02), Color("#9AA0A6"), Vector3(0, 1.55, -2.04))
+	for sx in [-0.7, 0.7]:
+		box(root, Vector3(0.12, 0.08, 0.03), Color("#D84A3A"), Vector3(sx, 0.62, -2.05))
+	# Kabin: firma renginde, koyu camlar, farlar, aynalar
+	box(root, Vector3(1.66, 1.45, 1.25), col, Vector3(0, 1.22, 1.95))
+	box(root, Vector3(1.66, 0.25, 0.9), col.darkened(0.15), Vector3(0, 2.05, 1.8))
+	box(root, Vector3(1.5, 0.55, 0.04), Color("#23313D"), Vector3(0, 1.6, 2.58))
+	for sx in [-0.84, 0.84]:
+		box(root, Vector3(0.03, 0.45, 0.6), Color("#23313D"), Vector3(sx, 1.6, 2.05))
+		box(root, Vector3(0.05, 0.25, 0.12), METAL_DARK, Vector3(sx * 1.08, 1.55, 2.45))
+		box(root, Vector3(0.3, 0.12, 0.04), Color("#FFF4C8"), Vector3(sx * 0.7, 0.8, 2.58))
+	for sz in [-1.5, -0.6, 1.95]:
 		for sx in [-0.8, 0.8]:
-			cyl(root, 0.32, 0.26, RUBBER, Vector3(sx, 0.32, sz), 12).rotation_degrees.z = 90
-	if title != "":
-		for s in [-1.0, 1.0]:
-			var l := label(title, 64, false)
-			l.modulate = col.darkened(0.25)
-			l.outline_size = 0
-			l.position = Vector3(0.861 * s, 1.75, -0.3)
-			l.rotation_degrees.y = 90.0 * s
-			root.add_child(l)
-	return bake(root)
+			cyl(root, 0.34, 0.26, RUBBER, Vector3(sx, 0.34, sz), 14).rotation_degrees.z = 90
+			cyl(root, 0.17, 0.28, Color("#B9BEC4"), Vector3(sx, 0.34, sz), 10).rotation_degrees.z = 90
+	var out := bake(root)
+	if title == "":
+		return out
+	# Kasanın iki yanında firma kaplaması: renkli pano, logo, ad ve slogan
+	var logo := logo_tex(cid)
+	for s in [-1.0, 1.0]:
+		var side := Node3D.new()
+		side.position = Vector3(0.895 * s, 1.6, -0.3)
+		side.rotation_degrees.y = 90.0 * s
+		out.add_child(side)
+		box(side, Vector3(2.9, 1.15, 0.01), col, Vector3(0, 0, 0.004))
+		var tx := 0.0
+		if logo != null:
+			decal(side, logo, Vector2(0.8, 0.8), Color.WHITE, Vector3(-0.95 * s, 0.02, 0.012))
+			tx = 0.35 * s
+		var l := label(title, 70, false)
+		l.outline_size = 0
+		l.modulate = Color.WHITE
+		l.font = UiStyle.font(700)
+		l.position = Vector3(tx, 0.12, 0.012)
+		side.add_child(l)
+		var sub := label("Hızlı ve güvenli teslimat", 30, false)
+		sub.outline_size = 0
+		sub.modulate = Color(1, 1, 1, 0.85)
+		sub.font = UiStyle.font(500)
+		sub.position = Vector3(tx, -0.25, 0.012)
+		side.add_child(sub)
+	return out
 
 
-## Park etmiş küçük araba.
-static func car(col: Color) -> Node3D:
-	var root := Node3D.new()
-	box(root, Vector3(1.0, 0.45, 2.0), col, Vector3(0, 0.4, 0))
-	box(root, Vector3(0.9, 0.38, 1.1), col.lightened(0.1), Vector3(0, 0.8, -0.1))
-	box(root, Vector3(0.92, 0.3, 1.0), Color("#9FC6DE"), Vector3(0, 0.82, -0.1))
-	for sz in [-0.65, 0.65]:
-		for sx in [-0.5, 0.5]:
-			cyl(root, 0.2, 0.14, RUBBER, Vector3(sx, 0.2, sz), 10).rotation_degrees.z = 90
-	return bake(root)
+## Park etmiş araba (Kenney Car Kit; burnu +z). i: model çeşidi.
+const CAR_MODELS := ["sedan.glb", "suv.glb", "hatchback-sports.glb", "van.glb", "taxi.glb", "suv-luxury.glb", "sedan-sports.glb"]
+
+
+static func car(i: int) -> Node3D:
+	return kenney("car/" + CAR_MODELS[i % CAR_MODELS.size()], 0.9)
 
 
 ## Alçak poligonlu ağaç; v: 0..1 çeşit.

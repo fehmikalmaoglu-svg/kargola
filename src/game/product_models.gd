@@ -35,7 +35,7 @@ static func has_model(pid: String) -> bool:
 ## Bir ürün örneği (rafa konacak boyutta). data: ürünün kategorisi/hacmi için.
 static func make(data: GameData, pid: String) -> Node3D:
 	if not _cache.has(pid):
-		_cache[pid] = _build(data, pid)
+		_cache[pid] = _display(_build(data, pid))
 	var proto: Node3D = _cache[pid]
 	return proto.duplicate() as Node3D
 
@@ -60,7 +60,6 @@ static func _build(data: GameData, pid: String) -> Node3D:
 			return wrap
 	var coded := _coded(pid)
 	if coded != null:
-		_limit(coded)
 		return Props.bake(coded)
 	# Ne model ne çizim varsa: hacmine göre boyutlanan, kategori renginde ürün kutusu
 	var p: Dictionary = data.products.get(pid, {})
@@ -156,15 +155,38 @@ static func _c(r: Node3D, x: float, y: float, z: float, rad: float, h: float, c:
 	return Props.cyl(r, rad, h, Color(c), Vector3(x, y + h * 0.5, z), 14, top)
 
 
-## Rafa sığsın: genişlik 0.32 m, yükseklik 0.46 m'yi aşarsa orantılı küçültür.
-static func _limit(n: Node3D) -> void:
-	var box := aabb_of(n)
-	var k := minf(1.0, minf(0.32 / maxf(box.size.x, 0.001), 0.46 / maxf(box.size.y, 0.001)))
-	if k < 1.0:
-		for ch in n.get_children():
-			var c3 := ch as Node3D
-			c3.position *= k
-			c3.scale *= k
+## Okunurluk ölçeği: gerçek boyutlu ürünler izometrik kameradan nokta gibi kalır. Her ürün
+## rafın bir bölmesini dolduracak boyuta getirilir (taban en geniş kenarı DISPLAY_W, yükseklik en
+## çok DISPLAY_H); küçükler büyütülür, büyükler küçültülür. Taban ortası y=0'da kalır.
+const DISPLAY_W := 0.3
+const DISPLAY_H := 0.4
+
+
+static func _display(n: Node3D) -> Node3D:
+	var node := n
+	var box := aabb_of(node)
+	# Derinliğe uzanan ürünü (klavye gibi) rafın önüne paralel çevir.
+	if box.size.z > box.size.x * 1.4:
+		node = _wrap(node, Basis(Vector3.UP, PI * 0.5))
+		box = aabb_of(node)
+	# Yassı ürünler (kalem seti, boya seti, klavye) rafta görünmez: arkaya yaslanmış dik dursun.
+	if box.size.y < 0.3 * maxf(box.size.x, box.size.z):
+		node = _wrap(node, Basis(Vector3.RIGHT, deg_to_rad(-72.0)))
+		box = aabb_of(node)
+	var foot := maxf(box.size.x, box.size.z)
+	var k := clampf(minf(DISPLAY_W / maxf(foot, 0.001), DISPLAY_H / maxf(box.size.y, 0.001)), 0.4, 3.0)
+	var c := box.get_center()
+	var wrap := Node3D.new()
+	wrap.add_child(node)
+	node.transform = Transform3D(Basis.from_scale(Vector3.ONE * k), -Vector3(c.x, box.position.y, c.z) * k) * node.transform
+	return wrap
+
+
+static func _wrap(n: Node3D, b: Basis) -> Node3D:
+	var w := Node3D.new()
+	w.add_child(n)
+	n.transform = Transform3D(b, Vector3.ZERO) * n.transform
+	return w
 
 
 static func _coded(pid: String) -> Node3D:

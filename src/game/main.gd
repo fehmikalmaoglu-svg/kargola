@@ -25,6 +25,7 @@ var _visuals: Dictionary[int, Node3D] = {}
 var _floor_root: Node3D
 var _player_node: Node3D
 var _player_body: Node3D
+var _player_anim: AnimationPlayer
 var _cart_node: Node3D
 var _carton_node: Node3D
 var _building: Building
@@ -163,6 +164,11 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 1.5
+	env.ssr_depth_tolerance = 0.3
 	env.fog_enabled = true
 	env.fog_light_color = Color("#9DB8C9")
 	env.fog_density = 0.004
@@ -175,7 +181,8 @@ func _build_environment() -> void:
 	sun.light_color = Color("#FFE9CC")
 	sun.light_energy = 0.9
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.8
+	sun.shadow_opacity = 0.9
+	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 	_sun = sun
@@ -216,7 +223,14 @@ func _rebuild_floor() -> void:
 	var plane := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(grid.size)
-	pm.material = Props.mat(Building.FLOOR)
+	# Cilalı beton: dokulu (4 m'de bir tekrar), hafif parlak; ekran uzayı yansıması lambaları yansıtır.
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color("#FFF8EE")
+	fm.albedo_texture = load("res://assets/textures/concrete.png") as Texture2D
+	fm.uv1_scale = Vector3(grid.size.x / 4.0, grid.size.y / 4.0, 1.0)
+	fm.roughness = 0.42
+	fm.metallic_specular = 0.6
+	pm.material = fm
 	plane.mesh = pm
 	plane.position = Vector3(grid.size.x * 0.5, 0, grid.size.y * 0.5)
 	_floor_root.add_child(plane)
@@ -250,7 +264,17 @@ func _label3d(text: String, size: int = 40) -> Label3D:
 
 func _build_player() -> void:
 	_player_node = Node3D.new()
-	_player_body = Props.person(Color("#F28C28"))
+	# Kenney Mini Characters işçisi (önü +z; bizde kişinin önü -z), yürüme/durma animasyonlu.
+	_player_body = Props.kenney("characters/character-worker.glb", 1.9)
+	_player_body.rotation_degrees.y = 180.0
+	_player_anim = _player_body.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _player_anim != null:
+		for an: String in ["walk", "idle"]:
+			if _player_anim.has_animation(an):
+				_player_anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+	else:
+		_player_body.free()
+		_player_body = Props.person(Color("#F28C28"))
 	_player_node.add_child(_player_body)
 	_cart_node = Props.cart()
 	_cart_node.position = Vector3(0, 0, -0.62)
@@ -649,9 +673,10 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(ol)
 		"ramp":
 			var cid := state.carrier_of_ramp_object(id)
-			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW), str(data.carriers[cid]["name"])))
-			var label := _label3d("")
-			label.position = Vector3(-1.05, 1.6, 0)
+			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW), str(data.carriers[cid]["name"]), cid))
+			# Doluluk ve alım saati tabelanın alt satırında (havada yazı yok).
+			var label := _card_text("", 30, 500, Color.WHITE, 0.006)
+			label.position = Vector3(-0.2, Props.SIGN_Y - 0.15, 0.035)
 			label.name = "Label"
 			root.add_child(label)
 			_ramp_counts[cid] = -1
@@ -669,7 +694,7 @@ func _fill_rack(root: Node3D, shelf: Shelf) -> void:
 		var lvl := mini(i / per, Props.RACK_LEVELS.size() - 1)
 		var k := i % per
 		var unit := ProductModels.make(data, shelf.product_id)
-		unit.position = Vector3(-0.85 + spacing * (k + 0.5), Props.RACK_LEVELS[lvl], 0.06 if (k % 2) == 0 else -0.04)
+		unit.position = Vector3(-0.85 + spacing * (k + 0.5), Props.RACK_LEVELS[lvl], 0.12)
 		root.add_child(unit)
 
 
@@ -764,14 +789,13 @@ func _refresh_ramps() -> void:
 			continue
 		var node := _visuals[id]
 		var label: Label3D = node.get_node("Label")
-		var cname: String = data.carriers[cid]["name"]
 		if not cid in unlocked:
-			label.text = "%s\n(kilitli, Sv %d)" % [cname, int(data.carriers[cid]["level"])]
+			label.text = "Kilitli · Seviye %d" % int(data.carriers[cid]["level"])
 			label.modulate = Color(1, 1, 1, 0.45)
 			continue
 		var count: int = state.ramps[cid].size()
 		var nxt := state.next_pickup(cid)
-		label.text = "%s  %d/%d\nalım %s" % [cname, count, state.ramp_capacity(cid), UiStyle.clock_text(nxt) if nxt >= 0 else "yarın"]
+		label.text = "%d/%d koli · alım %s" % [count, state.ramp_capacity(cid), UiStyle.clock_text(nxt) if nxt >= 0 else "yarın"]
 		label.modulate = Color.WHITE
 		if _ramp_counts.get(cid, -1) != count:
 			_ramp_counts[cid] = count
@@ -905,18 +929,18 @@ func _update_paddles(now: float, dur: float) -> void:
 
 func _spawn_truck(cid: String) -> void:
 	var rc := _footprint_center(grid.object_cells(state.ramp_objects[cid]))
-	_drive_truck(rc.z, CARRIER_COLORS.get(cid, Color.WHITE), str(data.carriers[cid]["name"]))
+	_drive_truck(rc.z, CARRIER_COLORS.get(cid, Color.WHITE), str(data.carriers[cid]["name"]), cid)
 
 
 func _spawn_supply_truck() -> void:
 	var rc := _footprint_center(grid.object_cells(state.receiving_object))
-	_drive_truck(rc.z, Color("#7F8C8D"), "Tedarik")
+	_drive_truck(rc.z, Color("#7F8C8D"), "Tedarik", "")
 
 
 ## Kamyon güneydeki yoldan sahaya girer, kapının hizasında döner, geri geri kapıya yanaşır,
 ## bekler ve aynı yoldan çıkar.
-func _drive_truck(door_z: float, col: Color, title: String) -> void:
-	var truck := Props.truck(col, title)
+func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void:
+	var truck := Props.truck(col, title, cid)
 	var lane_x := Building.TRUCK_LOT.position.x + 5.2
 	var dock_x := float(grid.size.x) + 0.35 + 2.1
 	truck.position = Vector3(lane_x, 0, Building.ROAD.get_center().y)
@@ -1029,7 +1053,12 @@ func _sync_player(delta: float) -> void:
 	if dir.length() > 0.001 and delta > 0.0:
 		_player_node.rotation.y = lerp_angle(_player_node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
 	_player_node.position = target
-	Props.animate_person(_player_body, _anim_time, state.player.is_moving())
+	if _player_anim != null:
+		var want := "walk" if state.player.is_moving() else "idle"
+		if _player_anim.current_animation != want and _player_anim.has_animation(want):
+			_player_anim.play(want, 0.15)
+	else:
+		Props.animate_person(_player_body, _anim_time, state.player.is_moving())
 	_cart_node.scale = Vector3.ONE * (1.0 + 0.08 * state.player.cart_units())
 	_carton_node.visible = not state.player.carton.is_empty()
 

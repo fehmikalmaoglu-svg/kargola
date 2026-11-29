@@ -48,6 +48,7 @@ func setup(game_state: GameState) -> void:
 	add_child(_walls)
 	_build_outside()
 	_build_interior()
+	_build_details()
 	Props.bake(_outside)
 	_night = Node3D.new()
 	_night.name = "Lamps"
@@ -190,12 +191,11 @@ func _build_parking() -> void:
 	for k in 3:
 		Props.box(_outside, Vector3(0.12, 0.01, 0.9), white, Vector3(CAR_LOT.get_center().x, -0.008, CAR_LOT.position.y + 2.0 + k * 3.0))
 	# Park etmiş arabalar (bazı yerler boş)
-	var car_cols: Array[Color] = [Color("#C0392B"), Color("#ECECEC"), Color("#5B6068"), Color("#2F6FD6"), Color("#F2C230"), Color("#2E8B57")]
 	var taken := [[0, 0], [0, 2], [0, 3], [1, 1], [1, 2], [1, 4]]
 	for i in taken.size():
 		var row: int = taken[i][0]
 		var spot: int = taken[i][1]
-		var car := Props.car(car_cols[i])
+		var car := Props.car(i)
 		car.position = Vector3(rows[row], 0, CAR_LOT.position.y + 0.6 + (spot + 0.5) * step)
 		car.rotation_degrees.y = 90.0 if row == 0 else -90.0   # burnu sürüş şeridine bakar
 		_outside.add_child(car)
@@ -288,6 +288,26 @@ func _build_interior() -> void:
 
 
 # --- Lambalar --------------------------------------------------------------------------
+
+## Kenney modelleri ve kodla direkler: bant üstünde barkod tarayıcı kapı, rampa kapılarının iki
+## yanında sarı-siyah çarpma direkleri, kamyon sahasında trafik konileri.
+func _build_details() -> void:
+	var scan := Props.kenney("factory/scanner-high.glb", 1.0)
+	scan.position = Vector3(11.5, 0, 11.5)
+	_outside.add_child(scan)
+	for z: float in [3.2, 5.8, 6.2, 8.8, 9.2, 11.8, 0.2, 2.8]:
+		var post := Node3D.new()
+		post.position = Vector3(21.65, 0, z)
+		Props.cyl(post, 0.09, 0.9, Props.HAZARD, Vector3(0, 0.45, 0), 12)
+		for k in 2:
+			Props.cyl(post, 0.092, 0.08, Props.HAZARD_DARK, Vector3(0, 0.5 + k * 0.22, 0), 12)
+		Props.cyl(post, 0.12, 0.03, Props.HAZARD_DARK, Vector3(0, 0.015, 0), 12)
+		_outside.add_child(Props.bake(post))
+	for spot: Vector3 in [Vector3(23.4, 0, 13.6), Vector3(24.2, 0, 13.6), Vector3(31.0, 0, -2.2), Vector3(31.0, 0, 14.2)]:
+		var cone := Props.kenney("car/cone.glb", 0.9)
+		cone.position = spot
+		_outside.add_child(cone)
+
 
 func _build_lamps() -> void:
 	var bulb := Props.mat(Color("#FFE7B8")).duplicate() as StandardMaterial3D
