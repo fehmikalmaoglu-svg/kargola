@@ -3,12 +3,6 @@ class_name InputSetup
 extends RefCounted
 
 const KEYS := {
-	&"cam_left": [KEY_A, KEY_LEFT],
-	&"cam_right": [KEY_D, KEY_RIGHT],
-	&"cam_up": [KEY_W, KEY_UP],
-	&"cam_down": [KEY_S, KEY_DOWN],
-	&"cam_rotate_left": [KEY_Q],
-	&"cam_rotate_right": [KEY_E],
 	&"toggle_build": [KEY_B],
 	&"rotate_piece": [KEY_R],
 	&"cycle_piece": [KEY_T],

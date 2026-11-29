@@ -220,7 +220,7 @@ func _build_hud() -> void:
 	box.add_child(_info)
 	var help := _hud_label(14)
 	help.modulate = Color(1, 1, 1, 0.7)
-	help.text = "Sol tık: yürü / raftan al · Sağ tık sürükle, WASD: kaydır · Tekerlek: yakınlaştır · Q/E: döndür\nB: inşa modu (T: parça, R: döndür, nesneye tık: taşı, Esc: iptal) · Boşluk: duraklat · 1/2/3: 1x/2x/4x"
+	help.text = "Sol tık: yürü / raftan al · Sol sürükle: kaydır · Sağ sürükle: döndür · Tekerlek: yakınlaştır\nB: inşa modu (T: parça, R: döndür, nesneye tık: taşı, Esc: iptal) · Boşluk: duraklat · 1/2/3: 1x/2x/4x"
 	box.add_child(help)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL

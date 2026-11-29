@@ -24,8 +24,8 @@ navmesh'e ihtiyaç yok.
 
 ## Çalıştırma ve kontroller
 
-Godot'ta projeyi aç ve F5. Sol tık: yürü / raftan al · sağ tık sürükle veya WASD: kaydır ·
-tekerlek: yakınlaştır · Q/E: döndür · B: inşa modu (T parça, R döndür, nesneye tık: taşı, Esc iptal) ·
+Godot'ta projeyi aç ve F5. Kamera yalnızca fareyle: sol sürükle kaydır · sağ sürükle döndür ·
+tekerlek yakınlaştır. Sol tık: yürü / raftan al · B: inşa modu (T parça, R döndür, nesneye tık: taşı, Esc iptal) ·
 Boşluk: duraklat · 1/2/3: 1x/2x/4x.
 
 Görsel kontrol: `godot --path . --script res://tools/screenshot.gd -- <klasör>` sahneyi açıp
