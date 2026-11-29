@@ -51,6 +51,18 @@ func test_round_trip_equal() -> bool:
 	return true
 
 
+func test_old_table_turned_to_camera_side() -> bool:
+	var s := GameState.new_game(data, 3)
+	var tid: int = s.grid.objects_of_kind("table")[0]
+	s.grid.objects[tid]["origin"] = Vector2i(6, 11)
+	s.grid.objects[tid]["rot"] = 2
+	var l := _round_trip(s)
+	var lt: int = l.grid.objects_of_kind("table")[0]
+	assert_eq(l.grid.access_cell(lt), Vector2i(5, 12), "eski kayıtta masa güneyden kullanılır")
+	assert_eq(l.grid.object_cells(lt).size(), 2, "masa aynı iki karede")
+	return true
+
+
 func test_round_trip_continues_identically() -> bool:
 	var s := _busy_state()
 	var l := _round_trip(s)

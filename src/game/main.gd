@@ -25,7 +25,6 @@ var _visuals: Dictionary[int, Node3D] = {}
 var _floor_root: Node3D
 var _player_node: Node3D
 var _player_body: Node3D
-var _player_anim: AnimationPlayer
 var _cart_node: Node3D
 var _carton_node: Node3D
 var _building: Building
@@ -264,17 +263,7 @@ func _label3d(text: String, size: int = 40) -> Label3D:
 
 func _build_player() -> void:
 	_player_node = Node3D.new()
-	# Kenney Mini Characters işçisi (önü +z; bizde kişinin önü -z), yürüme/durma animasyonlu.
-	_player_body = Props.kenney("characters/character-worker.glb", 1.9)
-	_player_body.rotation_degrees.y = 180.0
-	_player_anim = _player_body.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if _player_anim != null:
-		for an: String in ["walk", "idle"]:
-			if _player_anim.has_animation(an):
-				_player_anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
-	else:
-		_player_body.free()
-		_player_body = Props.person(Color("#F28C28"))
+	_player_body = Props.person(Color("#F28C28"))
 	_player_node.add_child(_player_body)
 	_cart_node = Props.cart()
 	_cart_node.position = Vector3(0, 0, -0.62)
@@ -611,8 +600,8 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(l)
 			# Canlı masa ekranı: masanın oyuncu tarafında, kameraya (güneye) bakar.
 			var stand := Node3D.new()
-			stand.position = Vector3(0.66, 0.86, 0.3)
-			stand.rotation_degrees.y = 90.0 * int(grid.objects[id]["rot"])   # dünyada güneye bak
+			stand.position = Vector3(0.7, 0.86, -0.28)
+			stand.rotation_degrees.y = 90.0 * int(grid.objects[id]["rot"]) + 25.0   # güneydoğudaki kameraya bak
 			Props.box(stand, Vector3(0.2, 0.02, 0.14), Props.METAL_DARK, Vector3(0, 0.01, 0))
 			Props.box(stand, Vector3(0.04, 0.36, 0.04), Props.METAL_DARK, Vector3(0, 0.18, -0.03))
 			_table_screen = TableScreen.new(state)
@@ -646,9 +635,9 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 		"conveyor":
 			# Yatay bant (x boyunca); doğu ucu ayırıcı omurgasına girer.
 			var sz: Vector2i = WarehouseGrid.KINDS["conveyor"]["size"]
-			var belt := Props.conveyor(float(sz.x) + 0.5)
+			var belt := Props.conveyor(float(sz.x) + 0.81, {1: 0.62})
 			belt.rotation_degrees.y = 90.0
-			belt.position.x = 0.25
+			belt.position.x = 0.405
 			root.add_child(belt)
 		"sorter":
 			var sz: Vector2i = WarehouseGrid.KINDS["sorter"]["size"]
@@ -676,7 +665,7 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW), str(data.carriers[cid]["name"]), cid))
 			# Doluluk ve alım saati tabelanın alt satırında (havada yazı yok).
 			var label := _card_text("", 30, 500, Color.WHITE, 0.006)
-			label.position = Vector3(-0.2, Props.SIGN_Y - 0.15, 0.035)
+			label.position = Vector3(Props.SIGN_X - 0.5, Props.SIGN_Y - 0.15, 0.035)
 			label.name = "Label"
 			root.add_child(label)
 			_ramp_counts[cid] = -1
@@ -698,49 +687,65 @@ func _fill_rack(root: Node3D, shelf: Shelf) -> void:
 		root.add_child(unit)
 
 
-## Raf kartı: koyu çerçeveli beyaz levha, sol üstte ürün adı, altında büyük stok sayısı ve
-## "/20 adet", en altta doluluk çubuğu (yeşil; azaldıkça turuncu, boşken kırmızı). Üst kirişten
-## iki kancayla öne eğik sarkar.
+## Raf kartı (modern): yumuşak gölgeli beyaz levha, solda ürün kategorisi renginde dikey şerit,
+## üstte ürün adı (karta sığacak kadar küçülür), altında iri stok sayısı ve "/20 adet",
+## en altta ince doluluk çubuğu (yeşil; azaldıkça turuncu, boşken kırmızı) ve yüzde.
+## Üst kirişten iki ince askıyla öne eğik sarkar.
 func _rack_card(shelf: Shelf) -> Node3D:
-	const W := 0.92
-	const H := 0.46
+	const W := 0.96
+	const H := 0.5
 	const PX := 0.004
 	var card := Node3D.new()
 	card.name = "Card"
 	card.position = Vector3(-0.42, Props.RACK_TOP, 0.42)
 	card.rotation_degrees.x = -14.0
 	var body := Node3D.new()
-	body.position.y = H * 0.5 + 0.08
+	body.position.y = H * 0.5 + 0.09
 	card.add_child(body)
-	for sx in [-0.3, 0.3]:
-		Props.box(body, Vector3(0.025, 0.1, 0.025), Props.METAL_DARK, Vector3(sx, -H * 0.5 - 0.05, -0.012))
-	Props.box(body, Vector3(W + 0.04, H + 0.04, 0.02), Color("#1F2328"), Vector3(0, 0, -0.012))
-	Props.box(body, Vector3(W, H, 0.02), Color("#FBF9F4"), Vector3.ZERO)
-	var left := -W * 0.5 + 0.05
+	for sx in [-0.32, 0.32]:
+		Props.box(body, Vector3(0.012, 0.12, 0.012), Props.METAL_DARK, Vector3(sx, -H * 0.5 - 0.05, -0.012))
+	# Gölge (arkada, hafif aşağıda) + levha
+	Props.box(body, Vector3(W + 0.02, H + 0.02, 0.01), Color(0, 0, 0, 0.22), Vector3(0.012, -0.018, -0.02))
+	Props.box(body, Vector3(W, H, 0.024), Color("#FFFFFF"), Vector3.ZERO)
 	var assigned := shelf != null and shelf.is_assigned()
+	var accent := Color("#B8BDC4")
+	if assigned:
+		var cat := str(data.products[shelf.product_id].get("category", ""))
+		accent = ProductModels.CATEGORY_COLORS.get(cat, Props.RACK_BEAM)
+	Props.box(body, Vector3(0.05, H, 0.026), accent, Vector3(-W * 0.5 + 0.025, 0, 0.001))
+	var left := -W * 0.5 + 0.1
+	var inner_w := W - 0.16
 	var name := "Boş raf" if not assigned else str(data.products[shelf.product_id]["name"])
-	var name_l := _card_text(name, mini(34, int(34.0 * 14.0 / maxf(14.0, name.length()))), 600, Color("#1F2328"), PX)
-	name_l.position = Vector3(left, H * 0.5 - 0.1, 0.012)
+	var name_l := _card_text(name, 34, 600, Color("#1F2328"), PX)
+	name_l.position = Vector3(left, H * 0.5 - 0.1, 0.014)
 	name_l.name = "CardText"
+	Props.fit_text(name_l, inner_w)
 	body.add_child(name_l)
 	if not assigned:
-		var hint := _card_text("Stok sekmesinden ürün seç", 20, 400, Color("#9A5A0C"), PX)
-		hint.position = Vector3(left, -0.06, 0.012)
+		var hint := _card_text("Stok sekmesinden ürün seç", 22, 500, Color("#9A5A0C"), PX)
+		hint.position = Vector3(left, -0.05, 0.014)
+		Props.fit_text(hint, inner_w)
 		body.add_child(hint)
 		return card
-	var count := str(shelf.count)
-	var big := _card_text(count, 58, 700, Color("#1F2328"), PX)
-	big.position = Vector3(left, -0.04, 0.012)
+	var big := _card_text(str(shelf.count), 62, 700, Color("#1F2328"), PX)
+	big.position = Vector3(left, -0.035, 0.014)
 	body.add_child(big)
-	var unit := _card_text("/%d adet" % shelf.capacity, 22, 500, Color("#7A7F86"), PX)
-	unit.position = Vector3(left + count.length() * 58 * PX * 0.6 + 0.03, -0.075, 0.012)
+	var unit := _card_text("/ %d adet" % shelf.capacity, 24, 500, Color("#7A7F86"), PX)
+	unit.position = Vector3(left + Props.text_width(big) + 0.03, -0.06, 0.014)
 	body.add_child(unit)
 	var fill := float(shelf.count) / maxf(1.0, float(shelf.capacity))
-	var bar_w := W - 0.1
-	Props.box(body, Vector3(bar_w, 0.035, 0.004), Color("#E3DED3"), Vector3(0, -H * 0.5 + 0.06, 0.012))
+	var pct := _card_text("%%%d" % roundi(fill * 100.0), 22, 600, Color("#7A7F86"), PX)
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct.position = Vector3(W * 0.5 - 0.05, -0.06, 0.014)
+	body.add_child(pct)
+	var bar_w := inner_w
+	var bar_x := left + bar_w * 0.5
+	Props.box(body, Vector3(bar_w, 0.026, 0.004), Color("#ECEAE5"), Vector3(bar_x, -H * 0.5 + 0.06, 0.014))
 	if fill > 0.0:
-		var col := Color("#3BAA5C") if fill >= 0.3 else (Color("#E08A2E") if fill > 0.0 else Color("#C0392B"))
-		Props.box(body, Vector3(bar_w * fill, 0.037, 0.006), col, Vector3(-bar_w * 0.5 + bar_w * fill * 0.5, -H * 0.5 + 0.06, 0.014))
+		var col := Color("#3BAA5C") if fill >= 0.3 else Color("#E08A2E")
+		Props.box(body, Vector3(bar_w * fill, 0.028, 0.006), col, Vector3(left + bar_w * fill * 0.5, -H * 0.5 + 0.06, 0.016))
+	else:
+		Props.box(body, Vector3(0.05, 0.028, 0.006), Color("#C0392B"), Vector3(left + 0.025, -H * 0.5 + 0.06, 0.016))
 	return card
 
 
@@ -791,19 +796,21 @@ func _refresh_ramps() -> void:
 		var label: Label3D = node.get_node("Label")
 		if not cid in unlocked:
 			label.text = "Kilitli · Seviye %d" % int(data.carriers[cid]["level"])
-			label.modulate = Color(1, 1, 1, 0.45)
+			label.modulate = Color(1, 1, 1, 0.7)
+			Props.fit_text(label, 1.6)
 			continue
 		var count: int = state.ramps[cid].size()
 		var nxt := state.next_pickup(cid)
 		label.text = "%d/%d koli · alım %s" % [count, state.ramp_capacity(cid), UiStyle.clock_text(nxt) if nxt >= 0 else "yarın"]
 		label.modulate = Color.WHITE
+		Props.fit_text(label, 1.6)
 		if _ramp_counts.get(cid, -1) != count:
 			_ramp_counts[cid] = count
 			var stack: Node3D = node.find_child("Stack", true, false)
 			for c in stack.get_children():
 				c.queue_free()
 			for i in count:
-				Props.carton(stack, Vector3(0.36, 0.26, 0.4), Vector3(-0.2 + (i % 2) * 0.4, (i / 6) * 0.27, -0.55 + ((i / 2) % 3) * 0.55))
+				Props.parcel(stack, Vector3(0.36, 0.26, 0.4), Vector3(-0.2 + (i % 2) * 0.4, (i / 6) * 0.27, -0.55 + ((i / 2) % 3) * 0.55), CARRIER_COLORS.get(cid, Color.GRAY))
 
 
 func _refresh_table_labels() -> void:
@@ -891,7 +898,7 @@ func _update_packages() -> void:
 		var oid: int = pkg["order_id"]
 		alive[oid] = true
 		if not _packages.has(oid):
-			var b := Props.carton(self, Vector3(0.4, 0.3, 0.4))
+			var b := Props.parcel(self, Vector3(0.4, 0.3, 0.4), Vector3.ZERO, CARRIER_COLORS.get(str(pkg["carrier_id"]), Color.GRAY))
 			_packages[oid] = b
 		var t := 1.0 - (float(pkg["arrive_at"]) - now) / dur
 		_packages[oid].position = _along(_belt_path(pkg["carrier_id"]), t)
@@ -1053,12 +1060,10 @@ func _sync_player(delta: float) -> void:
 	if dir.length() > 0.001 and delta > 0.0:
 		_player_node.rotation.y = lerp_angle(_player_node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
 	_player_node.position = target
-	if _player_anim != null:
-		var want := "walk" if state.player.is_moving() else "idle"
-		if _player_anim.current_animation != want and _player_anim.has_animation(want):
-			_player_anim.play(want, 0.15)
-	else:
-		Props.animate_person(_player_body, _anim_time, state.player.is_moving())
+	Props.animate_person(_player_body, _anim_time, state.player.is_moving())
+	# El arabası yalnızca ürün toplarken (ya da içinde ürün varken) elinde.
+	var active := state.active_order()
+	_cart_node.visible = state.player.cart_units() > 0 or (active != null and active.status == Order.Status.PICKING)
 	_cart_node.scale = Vector3.ONE * (1.0 + 0.08 * state.player.cart_units())
 	_carton_node.visible = not state.player.carton.is_empty()
 
@@ -1099,7 +1104,7 @@ func _sync_robots(delta: float) -> void:
 		_robot_nodes["tape"].position = table_pos + basis * Vector3(-0.62, 0.86, 0.05)
 		_robot_nodes["tape"].rotation_degrees.y = trot
 	if _robot_nodes.has("label"):
-		_robot_nodes["label"].position = table_pos + basis * Vector3(0.66, 0.86, 0.05)
+		_robot_nodes["label"].position = table_pos + basis * Vector3(-0.3, 0.86, -0.27)
 		_robot_nodes["label"].rotation_degrees.y = trot
 	if _robot_nodes.has("packer"):
 		var arm_root := _robot_nodes["packer"]
@@ -1351,8 +1356,10 @@ func _open_pack_view(p: Packing) -> void:
 	_visuals[tables[0]].add_child(_pack_view)
 	_pack_view.rotation_degrees.y = 90.0 * int(grid.objects[tables[0]]["rot"])   # dünya yönünde: önü kameraya
 	_pack_view.sync(p)
-	# Masaya önden, biraz yukarıdan bak; yazılar ve tabelalar gizlenir.
-	_cam.focus(_pack_view.focus_point(), 2.6, 0.6, 352.0, -50.0)
+	# İşçi masanın kamera tarafında (güney), masaya dönük; kamera güneydoğudan, işçinin sağ
+	# omzunun üstünden bakar (işçi kutuyu kapatmaz). Yazılar ve tabelalar gizlenir.
+	_player_node.rotation.y = float(grid.objects[tables[0]]["rot"]) * -PI * 0.5
+	_cam.focus(_pack_view.focus_point(), 2.6, 0.6, 25.0, -48.0)
 	_set_world_labels(false)
 
 

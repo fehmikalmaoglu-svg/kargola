@@ -81,6 +81,25 @@ static func ball(parent: Node3D, radius: float, c: Color, pos := Vector3.ZERO, s
 	return mi
 
 
+## Label3D yazısını `max_w` metreye sığdırır: gerekirse yazı boyutunu küçültür (ilk boyut
+## "base_size" olarak saklanır, yazı kısalınca geri büyür). Tek satırlık yazılar için.
+static func fit_text(l: Label3D, max_w: float) -> void:
+	if not l.has_meta("base_size"):
+		l.set_meta("base_size", l.font_size)
+	var base: int = l.get_meta("base_size")
+	l.font_size = base
+	var f: Font = l.font if l.font != null else ThemeDB.fallback_font
+	var w := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, base).x * l.pixel_size
+	if w > max_w and w > 0.0:
+		l.font_size = maxi(8, int(floor(base * max_w / w)))
+
+
+## Yazının metre cinsinden genişliği (o anki boyutuyla).
+static func text_width(l: Label3D) -> float:
+	var f: Font = l.font if l.font != null else ThemeDB.fallback_font
+	return f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x * l.pixel_size
+
+
 ## Kenney paketinden model (assets/kenney/<rel>), `k` ölçeğinde. Dosya yoksa boş düğüm.
 static func kenney(rel: String, k := 1.0) -> Node3D:
 	var holder := Node3D.new()
@@ -211,6 +230,22 @@ static func carton(parent: Node3D, size: Vector3, pos := Vector3.ZERO, c: Color 
 	return n
 
 
+## Kargo etiketli koli: ön yüzde (+z) beyaz etiket, üstünde firma renginde şerit ve barkod çizgileri.
+static func parcel(parent: Node3D, size: Vector3, pos: Vector3, band: Color) -> Node3D:
+	var n := carton(null, size, pos)
+	var lw := size.x * 0.62
+	var lh := size.y * 0.62
+	var front := size.z * 0.5 + 0.003
+	box(n, Vector3(lw, lh, 0.004), Color.WHITE, Vector3(-size.x * 0.08, size.y * 0.5, front))
+	box(n, Vector3(lw, lh * 0.24, 0.005), band, Vector3(-size.x * 0.08, size.y * 0.5 + lh * 0.38, front + 0.001))
+	for k in 9:
+		var bw := lw * (0.03 if k % 3 == 0 else 0.018)
+		box(n, Vector3(bw, lh * 0.32, 0.005), Color("#15171A"), Vector3(-size.x * 0.08 - lw * 0.36 + k * lw * 0.09, size.y * 0.5 - lh * 0.18, front + 0.001))
+	if parent != null:
+		parent.add_child(n)
+	return n
+
+
 ## Sarı-siyah ikaz şeridi: uzunluk boyunca dönüşümlü parçalar (x ekseninde).
 static func hazard_strip(parent: Node3D, length: float, thick: Vector2, pos: Vector3, along_z := false) -> void:
 	var n := maxi(2, int(round(length / 0.25)))
@@ -266,13 +301,11 @@ static func table() -> Node3D:
 	for i in 4:
 		box(root, Vector3(0.7, 0.025, 0.55), CARTON.darkened(0.05 * i), Vector3(-0.45, 0.25 + i * 0.027, 0))
 	carton(root, Vector3(0.4, 0.3, 0.35), Vector3(0.45, 0.235, 0))
-	# Klavye (ekran ayrı: TableScreen)
-	box(root, Vector3(0.42, 0.02, 0.14), Color("#30343A"), Vector3(-0.55, top_y + 0.04, 0.12))
-	# Bant makinesi, etiket yazıcı
-	box(root, Vector3(0.22, 0.1, 0.12), Color("#C0392B"), Vector3(0.1, top_y + 0.08, -0.2))
-	cyl(root, 0.06, 0.05, TAPE, Vector3(0.1, top_y + 0.16, -0.2)).rotation_degrees.x = 90
-	box(root, Vector3(0.22, 0.16, 0.2), Color("#F4F4F2"), Vector3(0.6, top_y + 0.11, -0.22))
-	box(root, Vector3(0.14, 0.005, 0.1), Color.WHITE, Vector3(0.6, top_y + 0.035, -0.05))
+	# Bant tabancası (işçinin önünde) ve etiket yazıcı (sol arka köşe); sağ taraf ürünlere ve ekrana
+	box(root, Vector3(0.2, 0.1, 0.12), Color("#C0392B"), Vector3(-0.72, top_y + 0.08, 0.2))
+	cyl(root, 0.06, 0.05, TAPE, Vector3(-0.72, top_y + 0.16, 0.2)).rotation_degrees.x = 90
+	box(root, Vector3(0.22, 0.16, 0.2), Color("#F4F4F2"), Vector3(-0.72, top_y + 0.11, -0.25))
+	box(root, Vector3(0.14, 0.005, 0.1), Color.WHITE, Vector3(-0.72, top_y + 0.035, -0.08))
 	return bake(root)
 
 
@@ -384,7 +417,8 @@ static func pallet(parent: Node3D, pos: Vector3) -> void:
 ## çerçeve ve köşe işaretleri, yerde firma adı, batı kenarında kızağın indiği palet, tavandan
 ## sarkan tabela. "Stack" düğümü paletin üstünde.
 ## Firma alanı tabelasının yüksekliği (alanın yerel koordinatında).
-const SIGN_Y := 2.7
+const SIGN_Y := 2.45
+const SIGN_X := -0.2
 
 
 static func ramp(col: Color, title: String = "", cid: String = "") -> Node3D:
@@ -409,9 +443,9 @@ static func ramp(col: Color, title: String = "", cid: String = "") -> Node3D:
 		# (doluluk ve alım saati) oyun yazar.
 		var sign := Node3D.new()
 		sign.name = "Sign"
-		sign.position = Vector3(0.3, SIGN_Y, 0)
+		sign.position = Vector3(SIGN_X, SIGN_Y, 0)
 		for sx in [-0.8, 0.8]:
-			cyl(sign, 0.012, 0.9, METAL_DARK, Vector3(sx, 0.75, 0), 4)
+			cyl(sign, 0.012, 1.4, METAL_DARK, Vector3(sx, 1.0, 0), 4)
 		box(sign, Vector3(2.3, 0.66, 0.06), col, Vector3.ZERO)
 		box(sign, Vector3(2.36, 0.72, 0.04), col.darkened(0.35), Vector3(0, 0, -0.012))
 		if logo != null:
@@ -422,6 +456,7 @@ static func ramp(col: Color, title: String = "", cid: String = "") -> Node3D:
 		sl.font = UiStyle.font(700)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		sl.position = Vector3(-0.5, 0.12, 0.034)
+		fit_text(sl, 1.6)
 		sign.add_child(sl)
 		out.add_child(sign)
 	var stack := Node3D.new()
@@ -436,8 +471,10 @@ static func ramp(col: Color, title: String = "", cid: String = "") -> Node3D:
 ## ("Paddle_<firma>"). drops: firma -> omurga boyunca yerel z.
 static func sorter(length: float, drops: Dictionary) -> Node3D:
 	var root := Node3D.new()
-	var spine := conveyor(length + 0.6)
-	spine.position = Vector3(-0.5, 0, 0.3)
+	# Omurga kuzey uçtan yatay bandın güney korkuluğuna kadar; batı korkuluğu bandın girdiği
+	# ağızda kesilir (iki bant üst üste binmez).
+	var spine := conveyor(length - 0.19, {-1: 0.62})
+	spine.position = Vector3(-0.5, 0, -0.095)
 	root.add_child(spine)
 	for cid: String in drops:
 		var z: float = drops[cid]
@@ -535,12 +572,16 @@ static func office() -> Node3D:
 ## Yerde duran bant (uzunluk z ekseninde). Üst yüzü BELT_TOP yüksekliğinde.
 const BELT_TOP := 0.46
 
-static func conveyor(length: float) -> Node3D:
+## trim: yan (-1 sol / 1 sağ, yerel x) -> o yanın korkuluğu +z ucunda bu kadar kısa kalır
+## (başka bandın girdiği kavşak ağzı).
+static func conveyor(length: float, trim: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
 	box(root, Vector3(0.56, 0.03, length), Color("#2D3036"), Vector3(0, BELT_TOP - 0.07, 0))
 	for sx in [-0.31, 0.31]:
-		box(root, Vector3(0.06, 0.14, length), Color("#3A4048"), Vector3(sx, BELT_TOP - 0.02, 0))
-		box(root, Vector3(0.065, 0.025, length), HAZARD, Vector3(sx, BELT_TOP + 0.06, 0))
+		var cut: float = trim.get(int(signf(sx)), 0.0)
+		var rl := length - cut
+		box(root, Vector3(0.06, 0.14, rl), Color("#3A4048"), Vector3(sx, BELT_TOP - 0.02, -cut * 0.5))
+		box(root, Vector3(0.065, 0.025, rl), HAZARD, Vector3(sx, BELT_TOP + 0.06, -cut * 0.5))
 	var n := int(length)
 	for i in n + 1:
 		var z := -length * 0.5 + i * (length / n)
@@ -666,6 +707,7 @@ static func truck(col: Color, title: String, cid: String = "") -> Node3D:
 		l.modulate = Color.WHITE
 		l.font = UiStyle.font(700)
 		l.position = Vector3(tx, 0.12, 0.012)
+		fit_text(l, 1.75)
 		side.add_child(l)
 		var sub := label("Hızlı ve güvenli teslimat", 30, false)
 		sub.outline_size = 0

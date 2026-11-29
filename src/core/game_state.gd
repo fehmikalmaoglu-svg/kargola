@@ -13,8 +13,8 @@ const RACK_SLOTS: Array[Vector2i] = [
 	Vector2i(5, 4), Vector2i(7, 4), Vector2i(9, 4), Vector2i(11, 4),
 	Vector2i(5, 7), Vector2i(7, 7), Vector2i(9, 7), Vector2i(11, 7)]
 const START_RACK_COUNT := 5
-const START_TABLE := Vector2i(6, 11)   # rot 2: (5..6, 11), erişim kuzeyde (6, 10)
-const TABLE_ROT := 2
+const START_TABLE := Vector2i(5, 11)   # rot 0: (5..6, 11), erişim güneyde (5, 12): işçi kamera tarafında
+const TABLE_ROT := 0
 const START_PLAYER := Vector2i(7, 10)
 const OFFICE_CELL := Vector2i(0, 9)
 ## Masadan doğuya yatay bant (x=7..14, y=11), sonunda ayırıcı ve kızaklar (x=15..16, y=3..11).

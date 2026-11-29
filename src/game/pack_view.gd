@@ -6,8 +6,11 @@ class_name PackView
 extends Node3D
 
 const TOP_Y := 0.89
-const BOX_POS := Vector3(0.12, TOP_Y, 0.1)
-const SCALE := 1.4
+const BOX_POS := Vector3(0.0, TOP_Y, 0.08)
+const SCALE := 1.6
+## Masada ürünlerin beklediği yer: kutunun sağı (işçi solda, önde durur).
+const ITEMS_X := Vector2(0.42, 0.93)
+const ITEMS_Z0 := 0.38
 const FLAP_OPEN := 125.0
 const CATEGORY_COLORS := {
 	"electronics": Color("#4f7cac"),
@@ -64,7 +67,7 @@ func sync(p: Packing) -> void:
 
 ## Kameranın odaklanacağı nokta (dünya koordinatı).
 func focus_point() -> Vector3:
-	return to_global(BOX_POS + Vector3(-0.1, 0, 0))
+	return to_global(BOX_POS + Vector3(0.18, 0, 0.12))
 
 
 func _tween() -> Tween:
@@ -94,14 +97,14 @@ func _make_items(o: Order) -> void:
 			item.set_meta("dims", dims)
 			add_child(item)
 			_items.append(item)
-	# Masada, kutunun solunda sıra sıra.
-	var x := -0.86
-	var z := 0.3
+	# Masada, kutunun sağında önden arkaya sıra sıra.
+	var x := ITEMS_X.x
+	var z := ITEMS_Z0
 	var row_d := 0.0
 	for it in _items:
 		var d: Vector3 = it.get_meta("dims")
-		if x + d.x > -0.2:
-			x = -0.86
+		if x + d.x > ITEMS_X.y and x > ITEMS_X.x:
+			x = ITEMS_X.x
 			z -= row_d + 0.03
 			row_d = 0.0
 		it.position = Vector3(x + d.x * 0.5, TOP_Y, z - d.z * 0.5)
@@ -155,8 +158,8 @@ func _make_box(box_id: String) -> void:
 	_tape.visible = false
 	_box.add_child(_tape)
 	# Kargo etiketi: kutunun ön yüzünde (kameraya bakar)
-	_label = _shipping_label(minf(0.17, s.x * 0.62), minf(0.12, s.y * 0.7))
-	_label.position = Vector3(-s.x * 0.08, s.y * 0.48, s.z * 0.5 + 0.004)
+	_label = _shipping_label(s.x * 0.84, s.y * 0.84)
+	_label.position = Vector3(0, s.y * 0.5, s.z * 0.5 + 0.004)
 	_label.visible = false
 	_box.add_child(_label)
 	_box.scale = Vector3.ONE * 0.01
@@ -175,36 +178,25 @@ func _set_flaps(closed: bool, animate: bool) -> void:
 			h.rotation = target
 
 
-## Kutu varsa ürünler kutunun içine katman katman dizilir, yoksa masaya döner.
+## Kutu varsa ürünler kutunun içine ızgara halinde dizilir (her biri hücresine ve kutunun
+## yüksekliğine sığacak kadar küçülür, hiçbiri dışarıda kalmaz); kutu yoksa masaya döner.
 func _place_items(animate: bool) -> void:
-	var i := 0
-	var x := 0.0
-	var z := 0.0
-	var y := 0.0
-	var row_d := 0.0
-	var layer_h := 0.0
-	for it in _items:
+	var n := _items.size()
+	var room := _box_size - Vector3(0.05, 0.03, 0.05)
+	var cols := maxi(1, ceili(sqrt(n * room.x / maxf(room.z, 0.01))))
+	var rows := maxi(1, ceili(n / float(cols)))
+	var cell := Vector2(room.x / cols, room.z / rows)
+	for i in n:
+		var it := _items[i]
 		var target: Vector3 = it.get_meta("table_pos")
 		it.scale = Vector3.ONE
 		if _box != null:
 			var d: Vector3 = it.get_meta("dims")
-			var room := _box_size - Vector3(0.04, 0.02, 0.04)
-			if x + d.x > room.x:
-				x = 0.0
-				z += row_d + 0.01
-				row_d = 0.0
-			if z + d.z > room.z:
-				z = 0.0
-				x = 0.0
-				y += layer_h + 0.005
-				layer_h = 0.0
-			var k := minf(1.0, minf(room.x / d.x, minf(room.y * 0.95 / d.y, room.z / d.z)))
+			var k := minf(1.0, minf(cell.x * 0.92 / d.x, minf(cell.y * 0.92 / d.z, room.y * 0.9 / d.y)))
 			it.scale = Vector3.ONE * k
-			d *= k
-			target = BOX_POS + Vector3(-room.x * 0.5 + x + d.x * 0.5, 0.013 + y, -room.z * 0.5 + z + d.z * 0.5)
-			x += d.x + 0.01
-			row_d = maxf(row_d, d.z)
-			layer_h = maxf(layer_h, d.y)
+			var cx := -room.x * 0.5 + cell.x * (i % cols + 0.5)
+			var cz := -room.z * 0.5 + cell.y * (i / cols + 0.5)
+			target = BOX_POS + Vector3(cx, 0.014, cz)
 		if animate:
 			var tw := _tween()
 			var mid := (it.position + target) * 0.5 + Vector3(0, 0.25, 0)
@@ -212,22 +204,26 @@ func _place_items(animate: bool) -> void:
 			tw.tween_property(it, "position", target, 0.18)
 		else:
 			it.position = target
-		i += 1
 
 
-## Barkodlu kargo etiketi (yerel +z yönüne bakar): üstte firma renginde şerit ve adı, sipariş no,
-## alıcı ve şehir, barkod ve altında barkod numarası.
+## Barkodlu kargo etiketi (yerel +z yönüne bakar). Üstte firma renginde şerit ve firma adı;
+## altında ALICI adı (iri), şehir, sipariş kodu; altta barkod ve barkod numarası.
 func _shipping_label(w: float, h: float) -> Node3D:
 	var n := Node3D.new()
 	n.set_meta("size", Vector2(w, h))
+	Props.box(n, Vector3(w + 0.008, h + 0.008, 0.002), Color("#D9D4CA"), Vector3(0, 0, -0.0005))
 	Props.box(n, Vector3(w, h, 0.002), Color("#FFFFFF"), Vector3.ZERO)
 	var band := Props.box(n, Vector3(w, h * 0.2, 0.0025), Color.WHITE, Vector3(0, h * 0.4, 0.0004))
 	band.name = "Band"
-	var px := h / 300.0
-	var specs := [["Carrier", 26, Vector3(-w * 0.45, h * 0.4, 0.002), Color.WHITE, 700],
-		["Code", 30, Vector3(-w * 0.45, h * 0.2, 0.002), Color("#1A1D21"), 700],
-		["To", 20, Vector3(-w * 0.45, h * 0.03, 0.002), Color("#1A1D21"), 500],
-		["Num", 15, Vector3(0, -h * 0.43, 0.002), Color("#1A1D21"), 400]]
+	# Satır yükseklikleri etiket boyuna göre (px: 1 yazı pikselinin metre karşılığı)
+	var px := h / 220.0
+	var left := -w * 0.46
+	var specs := [["Carrier", 30, Vector3(left, h * 0.4, 0.002), Color.WHITE, 800],
+		["ToHead", 13, Vector3(left, h * 0.235, 0.002), Color("#6B7078"), 600],
+		["To", 30, Vector3(left, h * 0.13, 0.002), Color("#111316"), 800],
+		["City", 22, Vector3(left, h * 0.0, 0.002), Color("#111316"), 600],
+		["Code", 16, Vector3(w * 0.46, h * 0.235, 0.002), Color("#111316"), 700],
+		["Num", 13, Vector3(0, -h * 0.43, 0.002), Color("#111316"), 500]]
 	for sp: Array in specs:
 		var l := Label3D.new()
 		l.name = sp[0]
@@ -236,11 +232,18 @@ func _shipping_label(w: float, h: float) -> Node3D:
 		l.pixel_size = px
 		l.outline_size = 0
 		l.modulate = sp[3]
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if sp[0] == "Num" else HORIZONTAL_ALIGNMENT_LEFT
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if sp[0] == "Num":
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		elif sp[0] == "Code":
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		l.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 		l.double_sided = false
+		l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		l.position = sp[2]
 		n.add_child(l)
+	# Ayırıcı çizgi
+	Props.box(n, Vector3(w * 0.92, h * 0.008, 0.0025), Color("#111316"), Vector3(0, -h * 0.08, 0.0005))
 	var bars := Node3D.new()
 	bars.name = "Bars"
 	bars.position = Vector3(0, -h * 0.25, 0.0015)
@@ -254,10 +257,15 @@ func _fill_label(o: Order) -> void:
 	var sz: Vector2 = _label.get_meta("size")
 	var col: Color = Building.CARRIER_COLORS.get(o.carrier_id, Color("#5F646B"))
 	(_label.get_node("Band") as MeshInstance3D).material_override = Props.mat(col)
-	(_label.get_node("Carrier") as Label3D).text = str(data.carriers[o.carrier_id]["name"]).to_upper()
-	(_label.get_node("Code") as Label3D).text = o.display_code()
-	(_label.get_node("To") as Label3D).text = "%s · %s" % [o.recipient, o.city.to_upper()]
-	(_label.get_node("Num") as Label3D).text = "%03d %04d %05d" % [o.id % 1000, (o.id * 7919) % 10000, (o.id * 104729) % 100000]
+	var tw := sz.x * 0.92
+	var texts := {"Carrier": str(data.carriers[o.carrier_id]["name"]).replace("i", "İ").to_upper(),
+		"ToHead": "ALICI", "To": o.recipient, "City": o.city.replace("i", "İ").to_upper(),
+		"Code": o.display_code(),
+		"Num": "%03d %04d %05d" % [o.id % 1000, (o.id * 7919) % 10000, (o.id * 104729) % 100000]}
+	for key: String in texts:
+		var l := _label.get_node(key) as Label3D
+		l.text = texts[key]
+		Props.fit_text(l, tw * (0.55 if key == "Code" or key == "ToHead" else 1.0))
 	var bars: Node3D = _label.get_node("Bars")
 	if bars.get_child_count() > 0:
 		return
@@ -269,5 +277,5 @@ func _fill_label(o: Order) -> void:
 	while x < bw * 0.5:
 		var thick := sz.x * 0.006 * rng.randi_range(1, 3)
 		if rng.randf() < 0.62:
-			Props.box(bars, Vector3(thick, sz.y * 0.26, 0.001), Color("#111316"), Vector3(x + thick * 0.5, 0, 0))
+			Props.box(bars, Vector3(thick, sz.y * 0.24, 0.001), Color("#111316"), Vector3(x + thick * 0.5, 0, 0))
 		x += thick + sz.x * 0.004 * rng.randi_range(1, 2)

@@ -95,6 +95,16 @@ func _initialize() -> void:
 	print("  close-up: cam focused=", main._cam.focused, " view=", snappedf(main._cam.view_size, 0.1), " items=", pv._items.size(), " box=", pv._box != null, " modal a=", main._modal.color.a, " dock bottom=", ps.anchor_top)
 	ps._choose_box(ps.packing.recommended())
 	await _frames(1)
+	await create_timer(1.2).timeout
+	var inside := 0
+	for it: Node3D in pv._items:
+		var bb := ProductModels.aabb_of(it)
+		var lo := it.position + bb.position * it.scale.x - PackView.BOX_POS
+		var hi := lo + bb.size * it.scale.x
+		var half := pv._box_size * 0.5
+		if lo.x >= -half.x and hi.x <= half.x and lo.z >= -half.z and hi.z <= half.z and hi.y <= pv._box_size.y + 0.002:
+			inside += 1
+	print("  items inside box: ", inside, "/", pv._items.size())
 	print("  box: ", pv._box != null, " size=", pv._box_size.snappedf(0.01), " flaps=", pv._flaps.size(), " tape=", pv._tape.visible)
 	ps._on_tape()
 	await _frames(1)

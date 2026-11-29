@@ -179,7 +179,7 @@ func test_floor_conveyor_layout() -> bool:
 	assert_eq(s.grid.objects_of_kind("office").size(), 1, "ofis var")
 	assert_eq(s.grid.objects_of_kind("sorter").size(), 1, "ayırıcı var")
 	assert_eq(s.shelves.size(), GameState.START_RACK_COUNT, "başlangıç rafları")
-	assert_eq(s.grid.access_cell(s.grid.objects_of_kind("table")[0]), Vector2i(6, 10), "masaya kuzeyden erişilir")
+	assert_eq(s.grid.access_cell(s.grid.objects_of_kind("table")[0]), Vector2i(5, 12), "masaya güneyden (kamera tarafından) erişilir")
 	assert_true(s.grid.is_walkable(s.player.cell), "oyuncu boş karede başlar")
 	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "her şeye yol var")
 	return true

@@ -23,7 +23,7 @@ const ROAD := Rect2(-14.0, 15.0, 52.0, 3.0)
 const CAR_LOT := Rect2(-10.6, 3.6, 8.2, 9.6)
 const CAR_DRIVE := Rect2(-7.9, 13.2, 2.8, 1.8)
 ## Tavan lambalarının yerleri (salon içinde).
-const LAMP_X: Array[float] = [2.5, 7.0, 11.5, 16.0, 19.5]
+const LAMP_X: Array[float] = [2.5, 7.0, 11.5, 16.0, 21.0]   # son sütun firma tabelalarının önünde kalmasın
 const LAMP_Z: Array[float] = [2.6, 6.5, 10.4]
 
 var grid: WarehouseGrid
@@ -467,6 +467,7 @@ func _build_side(d: String, off: Vector2i, cells: Array, doors: Dictionary) -> v
 		l.modulate = Color.WHITE
 		l.position = spos + Vector3(-nrm.x * 0.04, 0, -nrm.y * 0.04)
 		l.rotation.y = atan2(-nrm.x, -nrm.y)
+		Props.fit_text(l, plate_len - 0.2)
 		side.add_child(l)
 		labels.append(l)
 	# KARGOLA DEPO tabelası: kuzey duvarının ortası, içe bakar

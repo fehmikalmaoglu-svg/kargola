@@ -39,14 +39,17 @@ ekran görüntüleri kaydeder.
   solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · Raflar · Depo ve seviye sekmeleri,
   dişli altında kayıt ayarları.
 - **Yazı tipi:** Rubik (değişken ağırlık, `assets/fonts/Rubik.ttf`, SIL OFL 1.1 — `assets/fonts/OFL.txt`); arayüzde ve 3B yazılarda.
-- **Kenney modelleri** (CC0, `assets/kenney/*/License.txt`): oyuncu karakteri (Mini Characters,
-  yürüme/durma animasyonu), otoparktaki arabalar ve koniler (Car Kit), bant üstündeki tarayıcı kapı
+- **Kenney modelleri** (CC0, `assets/kenney/*/License.txt`): otoparktaki arabalar ve koniler (Car Kit), bant üstündeki tarayıcı kapı
   (Factory Kit; renk haritası nötr griye çekildi), ofis mobilyası (Furniture Kit). Boyutlar:
   `tools/inspect_kenney.gd`.
 - **Dokular** (`assets/textures/`, kodla üretildi): firma logoları (martı, çınar yaprağı, kutu) —
   firma tabelasında, zeminde soluk büyük logo olarak ve kamyon kasası kaplamasında; cilalı beton zemin.
 - **Raf ürünleri okunurluk ölçeğinde:** her ürün rafın bir bölmesini dolduracak boyuta getirilir
   (`ProductModels._display`); yassı ürünler arkaya yaslanmış dik durur.
+- **Paketleme masası** güneyden (kamera tarafından) kullanılır; yakın planda kamera güneydoğudan bakar.
+  Ürünler kutuya ızgara halinde, sığacak boyutta dizilir. Kargo etiketi kutunun ön yüzünü kaplar
+  (firma, alıcı, şehir, sipariş kodu, barkod); banttaki ve paletteki koliler etiketli görünür.
+- **Tabela yazıları** (`Props.fit_text`) levhaya sığacak kadar küçülür.
 - **3B:** çoğu nesne kodla; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
   `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
   Kameraya bakan duvarlar alçalır.

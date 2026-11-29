@@ -312,6 +312,12 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.grid = WarehouseGrid.from_dict(d["grid"])
 	if gs.grid.size != WarehouseGrid.HALL_SIZE:
 		return null   # eski serbest inşa düzeni: yeni salona taşınamaz
+	# Eski kayıtlarda masa kuzeyden kullanılıyordu (köken (6, 11), rot 2): aynı karelerde güneye çevir.
+	for tid in gs.grid.objects_of_kind("table"):
+		var o: Dictionary = gs.grid.objects[tid]
+		if o["origin"] == Vector2i(6, 11) and int(o["rot"]) == 2:
+			o["origin"] = GameState.START_TABLE
+			o["rot"] = GameState.TABLE_ROT
 	for s: Dictionary in d["shelves"]:
 		gs.shelves[int(s["id"])] = Shelf.from_dict(s)
 	gs.player = Agent.from_dict(d["player"])
