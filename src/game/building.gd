@@ -89,7 +89,7 @@ func set_night(f: float) -> void:
 			l.visible = f > 0.05
 			l.light_energy = f * 2.2
 		else:
-			l.light_energy = lerpf(0.8, 1.5, f)
+			l.light_energy = lerpf(1.0, 2.0, f)
 	for m in _glow_mats:
 		m.emission_energy_multiplier = lerpf(1.2, 3.0, f)
 

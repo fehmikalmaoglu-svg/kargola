@@ -25,7 +25,7 @@
 		"xp_late": 4,
 		"carton_units": 5,
 		"supply_delay_minutes": 120,
-		"auto_supply_below": 3,
+		"auto_supply_at": 5,
 		"auto_supply_units": 10,
 		"recent_shipments": 8,
 		"picker_minutes": 30,

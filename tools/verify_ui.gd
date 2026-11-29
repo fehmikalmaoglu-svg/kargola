@@ -209,7 +209,16 @@ func _initialize() -> void:
 	for suf in [".json", ".bak.json"]:
 		if FileAccess.file_exists(PFX + suf):
 			DirAccess.remove_absolute(PFX + suf)
+	main._set_speed(2)
+	main._open_pause()
+	await _frames(2)
+	print("pause: visible=", main._pause.visible, " speed=", main.state.clock.speed)
+	await _shot("pause")
+	main._close_pause()
+	print("resume: visible=", main._pause.visible, " speed=", main.state.clock.speed)
 	print("verify_ui bitti")
+	main.queue_free()
+	await _frames(2)
 	quit()
 
 

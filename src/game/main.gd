@@ -34,6 +34,7 @@ var _anim_time := 0.0
 var _receiving_count := -1
 var _hover: MeshInstance3D
 var _sun: DirectionalLight3D
+var _fill: DirectionalLight3D
 var _env: Environment
 var _aisles: Node3D
 var _aisles_dirty := true
@@ -60,6 +61,9 @@ var _tooltip: Label
 var _message_timer := 0.0
 var _depot: DepotPanel
 var _settings: SettingsPanel
+var _pause: PauseMenu
+var _speed_before_menu := 1
+var _last_pack_step := -1
 var _management: ManagementWindow
 var _rack_tab: RackTab
 var _info: InfoDialog
@@ -71,6 +75,7 @@ var _startup_message := ""
 
 
 func _ready() -> void:
+	add_child(Sfx.new())   # önce: sonra eklenen her düğme tık sesi alır
 	InputSetup.ensure()
 	data = GameData.load_default()
 	var away := _create_state()
@@ -153,7 +158,7 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color("#FFE4C4")
 	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.12
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 1.6
@@ -185,6 +190,13 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 	_sun = sun
+	# Karşı yönden gölgesiz, hafif serin dolgu ışığı: gölgede kalan yerler okunur kalsın.
+	_fill = DirectionalLight3D.new()
+	_fill.rotation_degrees = Vector3(-55, 150, 0)
+	_fill.light_color = Color("#DCE6FF")
+	_fill.light_energy = 0.32
+	_fill.shadow_enabled = false
+	add_child(_fill)
 	GraphicsSettings.load_cfg()
 	GraphicsSettings.apply_window()
 	GraphicsSettings.apply_quality(get_viewport(), _env, _sun)
@@ -402,6 +414,29 @@ func _build_ui() -> void:
 	_info = InfoDialog.new()
 	_info.closed.connect(_on_info_closed)
 	root.add_child(_info)
+	_pause = PauseMenu.new()
+	_pause.resume_requested.connect(_close_pause)
+	_pause.save_requested.connect(func() -> void:
+		_pause.open("Kaydedildi · %s" % Time.get_time_string_from_system() if _save_now() else "⚠ Kayıt yazılamadı"))
+	_pause.new_game_requested.connect(_on_new_game_requested)
+	_pause.quit_requested.connect(func() -> void:
+		_save_now()
+		get_tree().quit())
+	_pause.graphics_changed.connect(func() -> void: GraphicsSettings.apply_quality(get_viewport(), _env, _sun))
+	root.add_child(_pause)
+
+
+func _open_pause() -> void:
+	if _settings.visible:
+		_toggle_settings()
+	_speed_before_menu = state.clock.speed
+	_set_speed(0)
+	_pause.open("Oyun saati %s · Gün %d" % [UiStyle.clock_text(state.clock.minute_of_day()), state.clock.day() + 1])
+
+
+func _close_pause() -> void:
+	_pause.visible = false
+	_set_speed(_speed_before_menu)
 
 
 func _refresh_ui() -> void:
@@ -439,16 +474,18 @@ func _open_modal(on: bool) -> void:
 
 # --- Gün ışığı, koridorlar, dış çizgi ----------------------------------------------
 
-## Güneş gün boyunca doğudan batıya döner; sabah ılık, öğlen beyaz, akşam turuncu, mesai
-## sonunda alacakaranlık. Akşamüstü lambalar yanar.
+## Güneş gün boyunca doğudan batıya döner ve alçalır; sabah ılık, öğlen beyaz, 15:30'dan sonra
+## altın saat, 17:00'de turuncu gün batımı, mesai sonunda (18:00) mavi alacakaranlık. Lambalar
+## 16:00'dan itibaren güçlenir, dış lambalar akşam yanar.
 const DAYLIGHT := [
 	# dakika, güneş rengi, güneş gücü, ortam gücü, gök rengi
-	[480, Color("#FFCF9E"), 0.6, 0.34, Color("#AFC3CF")],
-	[600, Color("#FFE9CC"), 0.85, 0.4, Color("#9DB8C9")],
-	[930, Color("#FFE9CC"), 0.85, 0.4, Color("#9DB8C9")],
-	[1080, Color("#FFB878"), 0.65, 0.36, Color("#C79E86")],
-	[1170, Color("#D77A5A"), 0.3, 0.3, Color("#5D506E")],
-	[1200, Color("#7A80C0"), 0.12, 0.26, Color("#1E2438")],
+	[480, Color("#FFD2A6"), 0.8, 0.5, Color("#B9C9D3")],
+	[600, Color("#FFF1DC"), 1.05, 0.56, Color("#A4C1D3")],
+	[870, Color("#FFF1DC"), 1.05, 0.56, Color("#A4C1D3")],
+	[940, Color("#FFD7A8"), 0.95, 0.52, Color("#B7B9BE")],
+	[1005, Color("#FFA866"), 0.7, 0.44, Color("#D49A7A")],
+	[1050, Color("#DA7250"), 0.32, 0.34, Color("#6A5677")],
+	[1080, Color("#7078B8"), 0.1, 0.27, Color("#252B45")],
 ]
 
 
@@ -468,9 +505,13 @@ func _update_daylight() -> void:
 	var sky := (a[4] as Color).lerp(b[4], t)
 	_env.background_color = sky
 	_env.fog_light_color = sky
-	var dayf := clampf((m - 480.0) / 720.0, 0.0, 1.0)
-	_sun.rotation_degrees = Vector3(-30.0 - 26.0 * sin(dayf * PI), -80.0 + 110.0 * dayf, 0)
-	_building.set_night(clampf((m - 1050.0) / 120.0, 0.0, 1.0))
+	var dayf := clampf((m - 480.0) / 600.0, 0.0, 1.0)
+	_sun.rotation_degrees = Vector3(-16.0 - 40.0 * sin(dayf * PI), -80.0 + 110.0 * dayf, 0)
+	var night := clampf((m - 960.0) / 110.0, 0.0, 1.0)
+	_building.set_night(night)
+	# Dolgu ışığı gölgeleri yumuşatır; akşam azalır, yerini lambalar alır.
+	if _fill != null:
+		_fill.light_energy = lerpf(0.32, 0.1, night)
 
 
 ## Rafların önü koridor: açık mavi zemin, raf kenarında sarı şerit, koridor başında zemine boyalı harf.
@@ -974,9 +1015,11 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void
 	truck.position = Vector3(lane_x, 0, Building.ROAD.get_center().y)
 	truck.rotation_degrees.y = 180.0
 	add_child(truck)
+	Sfx.play("truck_engine", -6.0, 0.05)
 	var tw := create_tween()
 	tw.tween_property(truck, "position:z", door_z, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(truck, "rotation_degrees:y", 90.0, 0.5)
+	tw.tween_callback(func() -> void: Sfx.play("truck_beep", -8.0, 0.0))
 	tw.tween_property(truck, "position:x", dock_x, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# Şoför kabinden iner, kasanın arkasına (kapıya) yürür, yükleme bitince döner ve biner.
 	var driver := Props.person(col.lightened(0.15), Color("#F4F4F2"))
@@ -984,7 +1027,9 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void
 	driver.position = Vector3(1.05, 0, 1.6)
 	truck.add_child(driver)
 	var walk := func(v: float) -> void: Props.animate_person(driver, v, true)
-	tw.tween_callback(func() -> void: driver.visible = true)
+	tw.tween_callback(func() -> void:
+		driver.visible = true
+		Sfx.play("door", -6.0))
 	tw.tween_property(driver, "position:z", -2.35, 1.5)
 	tw.parallel().tween_method(walk, 0.0, 1.5, 1.5)
 	tw.tween_callback(func() -> void: Props.animate_person(driver, 0.0, false))
@@ -993,7 +1038,10 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void
 	tw.tween_property(driver, "rotation:y", PI, 0.25)
 	tw.tween_property(driver, "position:z", 1.6, 1.5)
 	tw.parallel().tween_method(walk, 0.0, 1.5, 1.5)
-	tw.tween_callback(func() -> void: driver.visible = false)
+	tw.tween_callback(func() -> void:
+		driver.visible = false
+		Sfx.play("door", -6.0)
+		Sfx.play("truck_engine", -7.0, 0.05))
 	tw.tween_property(truck, "position:x", lane_x, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
 	tw.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1047,6 +1095,7 @@ func _handle_events() -> void:
 	for e: Dictionary in state.events:
 		match e["type"]:
 			"level_up":
+				Sfx.play("levelup", 0.0, 0.0)
 				top_level = maxi(top_level, int(e["level"]))
 				level_lines.append_array(Progression.unlocks_text(data, e["unlocks"]))
 			"rack_bought":
@@ -1054,11 +1103,13 @@ func _handle_events() -> void:
 			"order_new":
 				var o: Order = state.orders.get(e["order_id"])
 				if o != null:
+					Sfx.play("order", -3.0, 0.0)
 					_show_message("Yeni sipariş %s — %s, %s" % [o.display_code(), o.recipient, o.city], 2.5)
 			"truck":
 				_spawn_truck(e["carrier_id"])
 				var cname: String = data.carriers[e["carrier_id"]]["name"]
 				if int(e["count"]) > 0:
+					Sfx.play("cash", -2.0, 0.0)
 					_show_message("%s kamyonu %d paket yükledi: +₺%d" % [cname, e["count"], e["paid"]], 4.0)
 				else:
 					_show_message("%s kamyonu geldi, rampada paket yoktu" % cname, 3.0)
@@ -1075,6 +1126,7 @@ func _handle_events() -> void:
 				_show_message("Tedarik tırı geldi: %d koli %s mal kabule indi" % [
 					e["cartons"], data.products[e["product_id"]]["name"]], 4.0)
 			"courier":
+				Sfx.play("cash", -2.0, 0.0)
 				var co: Order = state.orders.get(e["order_id"])
 				_show_message("Acil kurye %s siparişini götürdü: +%d ₺, ücret %d ₺" % [co.display_code() if co != null else "", e["paid"], e["fee"]], 4.0)
 			"auto_supply":
@@ -1113,8 +1165,13 @@ func _sync_cart_items() -> void:
 	var key := str(state.player.cart)
 	if key == _cart_key:
 		return
-	_cart_key = key
+	var before := 0
 	var holder := _cart_node.get_node_or_null("Items") as Node3D
+	if holder != null:
+		before = holder.get_child_count()
+	if state.player.cart_units() > before and _cart_key != "":
+		Sfx.play("pick")
+	_cart_key = key
 	if holder == null:
 		holder = Node3D.new()
 		holder.name = "Items"
@@ -1250,14 +1307,23 @@ func _refresh_staging(id: int) -> void:
 # --- Girdi ---------------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _modal.visible:
-		return
+	# Esc: açık menü/pencere varsa onu kapatır, yoksa duraklatma menüsünü açar.
 	if event.is_action_pressed(&"cancel"):
-		if _management.visible:
+		if _pause.visible:
+			_close_pause()
+		elif _modal.visible:
+			return
+		elif _management.visible:
 			_management.close_window()
 		elif _settings.visible:
 			_toggle_settings()
-	elif event.is_action_pressed(&"pause"):
+		else:
+			_open_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if _modal.visible or _pause.visible:
+		return
+	if event.is_action_pressed(&"pause"):
 		_set_speed(_speed_before_pause if state.clock.speed == 0 else 0)
 	elif event.is_action_pressed(&"speed_1"):
 		_set_speed(1)
@@ -1444,6 +1510,16 @@ func _free_pack_view() -> void:
 func _on_packing_changed() -> void:
 	if _pack_view != null and is_instance_valid(_pack_view):
 		_pack_view.sync(_packing.packing)
+	var p := _packing.packing
+	if p != null and int(p.step) != _last_pack_step:
+		match p.step:
+			Packing.Step.BOX_SELECTED:
+				Sfx.play("box")
+			Packing.Step.TAPED:
+				Sfx.play("tape")
+			Packing.Step.LABELED:
+				Sfx.play("print")
+		_last_pack_step = int(p.step)
 
 
 func _on_packing_finished(sent: bool) -> void:
@@ -1453,6 +1529,9 @@ func _on_packing_finished(sent: bool) -> void:
 	_set_world_labels(true)
 	# Gönderilen kutuyu banttaki paket görseli aynı yerden devralır (iki kutu görünmez).
 	_free_pack_view()
+	_last_pack_step = -1
+	if sent:
+		Sfx.play("send")
 	if sent:
 		_show_message("Paket banda kondu — rampaya gidiyor", 2.5)
 	_refresh_ui()

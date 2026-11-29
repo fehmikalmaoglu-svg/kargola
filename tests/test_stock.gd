@@ -140,6 +140,24 @@ func test_supply_by_units_splits_into_cartons() -> bool:
 	return true
 
 
+func test_auto_supply_triggers_at_five() -> bool:
+	var at := data.bal_int("auto_supply_at")
+	assert_eq(at, 5, "eşik 5 adet")
+	var s := GameState.new_game(data, 1)
+	var pid := s.shelves[s.shelves.keys()[0]].product_id
+	var ids := s.shelves_for(pid)
+	for id in ids:
+		s.shelves[id].count = 0
+	s.shelves[ids[0]].count = at + 1
+	s.auto_supply = true
+	s.tick(s.clock.minute)
+	assert_eq(s.incoming_units(pid), 0, "6 adette sipariş yok")
+	s.shelves[ids[0]].count = at
+	s.tick(s.clock.minute)
+	assert_eq(s.incoming_units(pid), data.bal_int("auto_supply_units"), "5 adete inince sipariş verildi")
+	return true
+
+
 func test_auto_supply_orders_when_low() -> bool:
 	var s := GameState.new_game(data, 1)
 	var sid: int = s.shelves.keys()[0]

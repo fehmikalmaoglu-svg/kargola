@@ -50,6 +50,14 @@ ekran görüntüleri kaydeder.
   Ürünler kutuya ızgara halinde, sığacak boyutta dizilir. Kargo etiketi kutunun ön yüzünü kaplar
   (firma, alıcı, şehir, sipariş kodu, barkod); banttaki ve paletteki koliler etiketli görünür.
 - **Tabela yazıları** (`Props.fit_text`) levhaya sığacak kadar küçülür.
+- **Esc menüsü** (`src/ui/pause_menu.gd`): oyun durur; Devam et, Kaydet, görüntü ve ses ayarları,
+  Yeni oyun, Oyundan çık (önce kaydeder).
+- **Sesler** (`src/game/sfx.gd`, `assets/sounds/`, kodla sentezlendi): düğme tıkı, sepete ürün,
+  kutu, bant, etiket yazıcı, banda gönderme, para, yeni sipariş, seviye atlama, kamyon motoru,
+  geri vites bipi, kabin kapısı ve döngülü depo ortam sesi. Ana ses / efekt / ortam düzeyleri ayarlanır.
+- **Gün ışığı:** 15:30'dan sonra altın saat, 17:00 gün batımı, 18:00 mavi alacakaranlık; lambalar
+  16:00'dan itibaren güçlenir. Gölgeleri yumuşatan dolgu ışığı var.
+- **Otomatik tedarik:** stok + yoldaki 5 adede inince (`auto_supply_at`) 10 adet sipariş verilir.
 - **Ayarlar → Görüntü:** tam ekran ve grafik kalitesi (Dengeli / HD: 4x MSAA, 8K yumuşak gölge, yansıma,
   yüksek SSAO); `user://settings.cfg` dosyasında saklanır (`src/game/graphics_settings.gd`).
 - Toplanacak ürünün rafında kartın çevresinde sarı çerçeve ve ok yanar (havada yazı yok); toplanan

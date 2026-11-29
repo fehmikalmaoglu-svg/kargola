@@ -615,12 +615,12 @@ func stock_units(pid: String) -> int:
 
 ## Otomatik tedarik: rafı olan açık ürünlerde stok + yoldaki eşiğin altına inince, para yetiyorsa sipariş verir.
 func _auto_supply() -> void:
-	var below := data.bal_int("auto_supply_below")
+	var at := data.bal_int("auto_supply_at")   # stok + yoldaki bu sayıya inince (ya da altına) sipariş
 	var units := data.bal_int("auto_supply_units")
 	for pid: String in data.products_unlocked_at(level):
 		if shelves_for(pid).is_empty():
 			continue
-		if stock_units(pid) + incoming_units(pid) >= below:
+		if stock_units(pid) + incoming_units(pid) > at:
 			continue
 		if order_supply_units(pid, units):
 			events.append({"type": "auto_supply", "product_id": pid, "units": units})

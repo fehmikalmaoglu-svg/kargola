@@ -21,6 +21,7 @@ static func load_cfg() -> void:
 
 static func save_cfg() -> void:
 	var cf := ConfigFile.new()
+	cf.load(PATH)   # ses ayarları da aynı dosyada: korunur
 	cf.set_value("display", "fullscreen", fullscreen)
 	cf.set_value("display", "quality", int(quality))
 	cf.save(PATH)

@@ -37,8 +37,8 @@ func _init(game_state: GameState) -> void:
 		_auto.add_theme_color_override(k, UiStyle.TEXT)
 	_auto.toggled.connect(_on_auto)
 	ah.add_child(_auto)
-	var hint := UiStyle.label("Stok + yoldaki %d'ün altına inince, paran yetiyorsa %d adet tedarik verilir. Tedarik %s sonra mal kabule gelir." % [
-		state.data.bal_int("auto_supply_below"), state.data.bal_int("auto_supply_units"),
+	var hint := UiStyle.label("Stok + yoldaki %d adede inince, paran yetiyorsa %d adet tedarik verilir. Tedarik %s sonra mal kabule gelir." % [
+		state.data.bal_int("auto_supply_at"), state.data.bal_int("auto_supply_units"),
 		UiStyle.duration_text(state.data.bal_int("supply_delay_minutes"))], 12, UiStyle.TEXT_DIM, true)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

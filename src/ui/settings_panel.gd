@@ -9,8 +9,6 @@ signal import_requested
 signal new_game_requested
 signal graphics_changed
 
-var _quality_buttons: Array[Button] = []
-
 var _last: Label
 var _new_game: Button
 var _confirm_left := 0.0
@@ -23,32 +21,9 @@ func _init() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	add_child(v)
-	# Görüntü
-	v.add_child(UiStyle.title("Görüntü", 17))
-	var fs := CheckButton.new()
-	fs.text = "Tam ekran"
-	fs.button_pressed = GraphicsSettings.fullscreen
-	fs.toggled.connect(func(on: bool) -> void:
-		GraphicsSettings.fullscreen = on
-		GraphicsSettings.apply_window()
-		GraphicsSettings.save_cfg())
-	v.add_child(fs)
-	var qrow := HBoxContainer.new()
-	qrow.add_theme_constant_override("separation", 6)
-	qrow.add_child(UiStyle.label("Grafik", 14, UiStyle.TEXT))
-	for spec: Array in [["Dengeli", GraphicsSettings.Quality.BALANCED], ["HD", GraphicsSettings.Quality.HD]]:
-		var qb := UiStyle.button(str(spec[0]), 13, "secondary")
-		qb.custom_minimum_size = Vector2(96, 32)
-		qb.set_meta("q", spec[1])
-		qb.pressed.connect(func() -> void:
-			GraphicsSettings.quality = qb.get_meta("q")
-			GraphicsSettings.save_cfg()
-			_update_quality()
-			graphics_changed.emit())
-		_quality_buttons.append(qb)
-		qrow.add_child(qb)
-	v.add_child(qrow)
-	_update_quality()
+	var opts := OptionsBox.new(false)
+	opts.graphics_changed.connect(graphics_changed.emit)
+	v.add_child(opts)
 	v.add_child(UiStyle.hsep())
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
@@ -79,11 +54,6 @@ func _init() -> void:
 	v.add_child(_new_game)
 	_update_new_game_text()
 	v.add_child(UiStyle.label("Kayıt %d · oyun %s" % [SaveGame.VERSION, SaveGame.game_version()], 11, UiStyle.TEXT_DIM))
-
-
-func _update_quality() -> void:
-	for qb in _quality_buttons:
-		UiStyle.style_button(qb, "primary" if qb.get_meta("q") == GraphicsSettings.quality else "secondary")
 
 
 func set_last_saved(text: String) -> void:
