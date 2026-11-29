@@ -1,0 +1,89 @@
+## Statik oyun verisi: ürünler, kutular, kargo firmaları ve denge sabitleri.
+## Sahneden bağımsızdır; testler ve oyun aynı nesneyi kullanır.
+class_name GameData
+extends RefCounted
+
+const DEFAULT_PATH := "res://data/game_data.json"
+
+var balance: Dictionary = {}
+var products: Dictionary = {}   # id -> Dictionary
+var product_order: Array[String] = []
+var boxes: Array[Dictionary] = []  # hacme göre küçükten büyüğe
+var carriers: Dictionary = {}   # id -> Dictionary
+var carrier_order: Array[String] = []
+var categories: Dictionary = {}
+var recipients: Array[String] = []
+var cities: Array[String] = []
+
+
+static func load_default() -> GameData:
+	return load_from_file(DEFAULT_PATH)
+
+
+static func load_from_file(path: String) -> GameData:
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		push_error("GameData: %s okunamadı" % path)
+		return null
+	var parsed: Variant = JSON.parse_string(text)
+	if not parsed is Dictionary:
+		push_error("GameData: %s geçerli JSON değil" % path)
+		return null
+	return from_dict(parsed)
+
+
+static func from_dict(d: Dictionary) -> GameData:
+	var g := GameData.new()
+	g.balance = d.get("balance", {})
+	for p: Dictionary in d.get("products", []):
+		g.products[p["id"]] = p
+		g.product_order.append(p["id"])
+	for b: Dictionary in d.get("boxes", []):
+		g.boxes.append(b)
+	g.boxes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["volume"] < b["volume"])
+	for c: Dictionary in d.get("carriers", []):
+		g.carriers[c["id"]] = c
+		g.carrier_order.append(c["id"])
+	for c: Dictionary in d.get("categories", []):
+		g.categories[c["id"]] = c
+	for r: String in d.get("recipients", []):
+		g.recipients.append(r)
+	for c: String in d.get("cities", []):
+		g.cities.append(c)
+	return g
+
+
+func bal_int(key: String) -> int:
+	return int(balance[key])
+
+
+func bal_float(key: String) -> float:
+	return float(balance[key])
+
+
+func product_volume(id: String) -> float:
+	return float(products[id]["volume"])
+
+
+func product_price(id: String) -> int:
+	return int(products[id]["price"])
+
+
+func max_box_volume() -> float:
+	return float(boxes[-1]["volume"]) if not boxes.is_empty() else 0.0
+
+
+func products_unlocked_at(level: int) -> Array[String]:
+	var out: Array[String] = []
+	for id in product_order:
+		if int(products[id]["level"]) <= level:
+			out.append(id)
+	return out
+
+
+func carriers_unlocked_at(level: int) -> Array[String]:
+	var out: Array[String] = []
+	for id in carrier_order:
+		if int(carriers[id]["level"]) <= level:
+			out.append(id)
+	return out

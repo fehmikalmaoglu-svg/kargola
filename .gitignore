@@ -1,0 +1,8 @@
+# Godot
+.godot/
+*.tmp
+/android/
+
+# Çıktılar
+/build/
+*.log
