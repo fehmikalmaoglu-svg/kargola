@@ -242,6 +242,7 @@ func _label3d(text: String, size: int = 40) -> Label3D:
 	l.font_size = size
 	l.pixel_size = 0.006
 	l.outline_size = 10
+	l.font = UiStyle.font(600)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	return l
@@ -575,7 +576,7 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			var shelf: Shelf = state.shelves.get(id)
 			_fill_rack(root, shelf)
 			var label := _label3d("")
-			label.position.y = 2.75
+			label.position.y = 3.1
 			label.name = "Label"
 			root.add_child(label)
 		"table":
@@ -657,26 +658,11 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 	return root
 
 
-## Rafa stok kadar ürün dizer (alttan üste, her katta 5) ve tepeye ürün adlı beyaz kart asar.
+## Rafa stok kadar ürün dizer (alttan üste, her katta 5) ve önüne asılı ürün kartı koyar.
 func _fill_rack(root: Node3D, shelf: Shelf) -> void:
-	var card := Node3D.new()
-	card.position = Vector3(0, Props.RACK_TOP + 0.16, 0.42)
-	Props.box(card, Vector3(0.82, 0.28, 0.03), Color("#F7F5F0"), Vector3.ZERO)
-	Props.box(card, Vector3(0.82, 0.05, 0.035), Color("#1F2328"), Vector3(0, -0.14, 0))
-	var name_l := Props.label("", 30, false)
-	name_l.outline_size = 0
-	name_l.modulate = Color("#1F2328")
-	name_l.position = Vector3(0, 0.03, 0.02)
-	name_l.name = "CardText"
-	card.add_child(name_l)
-	root.add_child(card)
+	root.add_child(_rack_card(shelf))
 	if shelf == null or not shelf.is_assigned():
-		name_l.text = "BOŞ RAF"
-		name_l.modulate = Color("#9A5A0C")
 		return
-	var p: Dictionary = data.products[shelf.product_id]
-	name_l.text = "%s
-%d / %d" % [str(p["name"]).replace("i", "İ").to_upper(), shelf.count, shelf.capacity]
 	var per := maxi(1, ceili(shelf.capacity / float(Props.RACK_LEVELS.size())))
 	var spacing := 1.7 / per
 	for i in shelf.count:
@@ -685,6 +671,68 @@ func _fill_rack(root: Node3D, shelf: Shelf) -> void:
 		var unit := ProductModels.make(data, shelf.product_id)
 		unit.position = Vector3(-0.85 + spacing * (k + 0.5), Props.RACK_LEVELS[lvl], 0.06 if (k % 2) == 0 else -0.04)
 		root.add_child(unit)
+
+
+## Raf kartı: koyu çerçeveli beyaz levha, sol üstte ürün adı, altında büyük stok sayısı ve
+## "/20 adet", en altta doluluk çubuğu (yeşil; azaldıkça turuncu, boşken kırmızı). Üst kirişten
+## iki kancayla öne eğik sarkar.
+func _rack_card(shelf: Shelf) -> Node3D:
+	const W := 0.92
+	const H := 0.46
+	const PX := 0.004
+	var card := Node3D.new()
+	card.name = "Card"
+	card.position = Vector3(-0.42, Props.RACK_TOP, 0.42)
+	card.rotation_degrees.x = -14.0
+	var body := Node3D.new()
+	body.position.y = H * 0.5 + 0.08
+	card.add_child(body)
+	for sx in [-0.3, 0.3]:
+		Props.box(body, Vector3(0.025, 0.1, 0.025), Props.METAL_DARK, Vector3(sx, -H * 0.5 - 0.05, -0.012))
+	Props.box(body, Vector3(W + 0.04, H + 0.04, 0.02), Color("#1F2328"), Vector3(0, 0, -0.012))
+	Props.box(body, Vector3(W, H, 0.02), Color("#FBF9F4"), Vector3.ZERO)
+	var left := -W * 0.5 + 0.05
+	var assigned := shelf != null and shelf.is_assigned()
+	var name := "Boş raf" if not assigned else str(data.products[shelf.product_id]["name"])
+	var name_l := _card_text(name, mini(34, int(34.0 * 14.0 / maxf(14.0, name.length()))), 600, Color("#1F2328"), PX)
+	name_l.position = Vector3(left, H * 0.5 - 0.1, 0.012)
+	name_l.name = "CardText"
+	body.add_child(name_l)
+	if not assigned:
+		var hint := _card_text("Stok sekmesinden ürün seç", 20, 400, Color("#9A5A0C"), PX)
+		hint.position = Vector3(left, -0.06, 0.012)
+		body.add_child(hint)
+		return card
+	var count := str(shelf.count)
+	var big := _card_text(count, 58, 700, Color("#1F2328"), PX)
+	big.position = Vector3(left, -0.04, 0.012)
+	body.add_child(big)
+	var unit := _card_text("/%d adet" % shelf.capacity, 22, 500, Color("#7A7F86"), PX)
+	unit.position = Vector3(left + count.length() * 58 * PX * 0.6 + 0.03, -0.075, 0.012)
+	body.add_child(unit)
+	var fill := float(shelf.count) / maxf(1.0, float(shelf.capacity))
+	var bar_w := W - 0.1
+	Props.box(body, Vector3(bar_w, 0.035, 0.004), Color("#E3DED3"), Vector3(0, -H * 0.5 + 0.06, 0.012))
+	if fill > 0.0:
+		var col := Color("#3BAA5C") if fill >= 0.3 else (Color("#E08A2E") if fill > 0.0 else Color("#C0392B"))
+		Props.box(body, Vector3(bar_w * fill, 0.037, 0.006), col, Vector3(-bar_w * 0.5 + bar_w * fill * 0.5, -H * 0.5 + 0.06, 0.014))
+	return card
+
+
+func _card_text(text: String, size: int, weight: int, col: Color, px: float) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = UiStyle.font(weight)
+	l.font_size = size
+	l.pixel_size = px
+	l.outline_size = 0
+	l.modulate = col
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	l.no_depth_test = false
+	l.double_sided = false
+	return l
 
 
 func _refresh_rack_labels() -> void:

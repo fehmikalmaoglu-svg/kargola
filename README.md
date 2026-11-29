@@ -38,7 +38,8 @@ ekran görüntüleri kaydeder.
   `src/ui/icon.gd`. Üstte kartlı bar (kasa, memnuniyet, saat, hız, açık sipariş, firma alım saatleri),
   solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · Raflar · Depo ve seviye sekmeleri,
   dişli altında kayıt ayarları.
-- **3B:** model dosyası yok; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
+- **Yazı tipi:** Rubik (değişken ağırlık, `assets/fonts/Rubik.ttf`, SIL OFL 1.1 — `assets/fonts/OFL.txt`); arayüzde ve 3B yazılarda.
+- **3B:** çoğu nesne kodla; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
   `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
   Kameraya bakan duvarlar alçalır.
 - **Sabit salon** (22x13, genişletme yok): arkada üç sıra 12 raf yeri (5 raf hazır, gerisi Raflar

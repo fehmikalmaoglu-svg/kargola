@@ -87,6 +87,7 @@ static func label(text: String, size: int = 40, billboard := true) -> Label3D:
 	l.font_size = size
 	l.pixel_size = 0.006
 	l.outline_size = 10
+	l.font = UiStyle.font(600)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED if billboard else BaseMaterial3D.BILLBOARD_DISABLED
 	l.no_depth_test = billboard
 	return l

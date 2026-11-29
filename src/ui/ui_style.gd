@@ -48,11 +48,28 @@ static var _bold: FontVariation
 static var _theme: Theme
 
 
+static var _fonts: Dictionary = {}
+const FONT_PATH := "res://assets/fonts/Rubik.ttf"
+
+
+## Rubik (değişken ağırlıklı) yazı tipi: weight 300..900. Dosya yoksa motorun varsayılanı.
+static func font(weight: int = 400) -> Font:
+	if _fonts.has(weight):
+		return _fonts[weight]
+	var base := load(FONT_PATH) as Font
+	var f := FontVariation.new()
+	f.base_font = base if base != null else ThemeDB.fallback_font
+	if base != null:
+		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+	else:
+		f.variation_embolden = 0.75 if weight >= 600 else 0.0
+	_fonts[weight] = f
+	return f
+
+
 static func bold_font() -> Font:
 	if _bold == null:
-		_bold = FontVariation.new()
-		_bold.base_font = ThemeDB.fallback_font
-		_bold.variation_embolden = 0.75
+		_bold = font(600) as FontVariation
 	return _bold
 
 
@@ -215,6 +232,7 @@ static func theme() -> Theme:
 	if _theme != null:
 		return _theme
 	var t := Theme.new()
+	t.default_font = font(400)
 	t.set_color("font_color", "Label", TEXT)
 	for cls in ["Button", "OptionButton"]:
 		var n := panel(BG_ROW, 8, 0, LINE)
