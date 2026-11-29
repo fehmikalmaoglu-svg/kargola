@@ -12,7 +12,7 @@ const COLOR_GRID := Color(0, 0, 0, 0.12)
 const COLOR_OK := Color(0.3, 0.85, 0.4, 0.45)
 const COLOR_BAD := Color(0.95, 0.3, 0.25, 0.45)
 const COLOR_CARTON := Color("#c8a06a")
-const PIECES: Array[String] = ["rack", "table", "taper"]
+const PIECES: Array[String] = ["rack", "table"]
 const FEED_Y := 1.9            # masadan banda giden askı hattının yüksekliği
 const BELT_X := 10.5           # yer bandının ekseni (x=10 sütunu)
 const AUTOSAVE_SECONDS := 120.0
@@ -49,8 +49,8 @@ var _ui_timer := 0.0
 var _top_bar: TopBar
 var _orders: OrderPanel
 var _stock: StockPanel
-var _workers_panel: WorkerPanel
-var _worker_nodes: Dictionary[int, Dictionary] = {}   # çalışan id -> {"node","cart","carton"}
+var _automation_panel: AutomationPanel
+var _robot_nodes: Dictionary[String, Node3D] = {}    # "picker"/"packer"/"tape"/"label" -> düğüm
 var _packing: PackingScreen
 var _report: DayReport
 var _modal: ColorRect
@@ -326,15 +326,15 @@ func _build_ui() -> void:
 
 	_stock = StockPanel.new(state)
 	_stock.message.connect(_show_message)
-	_workers_panel = WorkerPanel.new(state)
-	_workers_panel.message.connect(_show_message)
+	_automation_panel = AutomationPanel.new(state)
+	_automation_panel.message.connect(_show_message)
 	_build_tab = BuildTab.new(state, PIECES)
 	_build_tab.place_requested.connect(_on_place_requested)
 	_build_tab.edit_requested.connect(_on_place_requested.bind(-1))
 	_depot = DepotPanel.new(state)
 	_depot.message.connect(_show_message)
 	_depot.zone_bought.connect(_on_zone_bought)
-	var tabs: Array[Control] = [_stock, _workers_panel, _build_tab, _depot]
+	var tabs: Array[Control] = [_stock, _automation_panel, _build_tab, _depot]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -508,6 +508,16 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(l)
 		"taper":
 			root.add_child(Props.taper())
+		"staging":
+			root.add_child(Props.staging())
+			var stack := Node3D.new()
+			stack.name = "Stack"
+			stack.position.y = 0.03
+			root.add_child(stack)
+			var sl := _label3d("Bekleme alanı")
+			sl.position.y = 0.9
+			sl.name = "Label"
+			root.add_child(sl)
 		"receiving":
 			root.add_child(Props.receiving())
 			var stack := Node3D.new()
@@ -730,7 +740,7 @@ func _process(delta: float) -> void:
 	_handle_events()
 	_anim_time += delta
 	_sync_player(delta)
-	_sync_workers(delta)
+	_sync_robots(delta)
 	_building.update_walls(_cam.yaw_deg, delta)
 	_update_packages()
 	_update_hover()
@@ -776,16 +786,12 @@ func _handle_events() -> void:
 					_show_message("%s kamyonu %d paket yükledi: +₺%d" % [cname, e["count"], e["paid"]], 4.0)
 				else:
 					_show_message("%s kamyonu geldi, rampada paket yoktu" % cname, 3.0)
-			"hired":
+			"automation_bought":
 				_refresh_ui()
-			"worker_blocked":
-				var w := state.worker_by_id(e["worker"])
-				if w != null:
-					_show_message("%s: yol kapalı, görev bekliyor" % w.name, 4.0)
-			"worker_level":
-				var w := state.worker_by_id(e["worker"])
-				if w != null:
-					_show_message("%s %s'da ustalaştı: Sv %d" % [w.name, Worker.TASK_NAMES[e["task"]], e["level"]], 4.0)
+			"robot_staged":
+				var so: Order = state.orders.get(e["order_id"])
+				if so != null and not Automation.PACKER in state.automation:
+					_show_message("Toplayıcı robot %s sepetini bekleme alanına bıraktı" % so.display_code(), 3.0)
 			"shelf_changed":
 				_refresh_visual(e["shelf"])
 			"supply_arrived":
@@ -820,48 +826,118 @@ func _sync_player(delta: float) -> void:
 
 
 
-func _sync_workers(delta: float) -> void:
-	var alive: Dictionary[int, bool] = {}
-	for w in state.workers:
-		alive[w.id] = true
-		if not _worker_nodes.has(w.id):
-			_worker_nodes[w.id] = _make_worker_node(w)
-		var r := _worker_nodes[w.id]
-		var node: Node3D = r["node"]
-		var target := Vector3(w.agent.pos.x, 0, w.agent.pos.y)
-		var dir := target - node.position
-		if dir.length() > 0.001 and delta > 0.0:
-			node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
-		node.position = target
-		Props.animate_person(r["body"], _anim_time, w.agent.is_moving())
-		(r["cart"] as Node3D).scale = Vector3.ONE * (1.0 + 0.08 * w.agent.cart_units())
-		(r["carton"] as Node3D).visible = not w.agent.carton.is_empty()
-		var label: Label3D = r["label"]
-		label.text = w.name + (" ⚠" if w.blocked else "")
-		label.modulate = UiStyle.BAD if w.blocked else Color(1, 1, 1, 0.85)
-	for id: int in _worker_nodes.keys():
-		if not alive.has(id):
-			(_worker_nodes[id]["node"] as Node).queue_free()
-			_worker_nodes.erase(id)
+## Robotlar ve makineler: alınanlar sahnede görünür. Toplayıcı robot işinin ilerlemesine göre
+## bekleme alanı → raflar → bekleme alanı arasında gider gelir; paketleme kolu masada döner.
+func _sync_robots(delta: float) -> void:
+	var tables := grid.objects_of_kind("table")
+	var stagings := grid.objects_of_kind("staging")
+	if tables.is_empty() or stagings.is_empty():
+		return
+	var table_pos := _object_center(tables[0])
+	var stage_pos := _object_center(stagings[0])
+	var want := {
+		"tape": Automation.TAPE in state.automation, "label": Automation.LABEL in state.automation,
+		"picker": Automation.PICKER in state.automation, "packer": Automation.PACKER in state.automation,
+	}
+	for k: String in want:
+		if want[k] and not _robot_nodes.has(k):
+			var n: Node3D
+			match k:
+				"tape": n = Props.tape_machine()
+				"label": n = Props.label_machine()
+				"picker": n = Props.picker_robot()
+				_: n = Props.packer_robot()
+			add_child(n)
+			_robot_nodes[k] = n
+			if k == "picker":
+				n.position = stage_pos
+		elif not want[k] and _robot_nodes.has(k):
+			_robot_nodes[k].queue_free()
+			_robot_nodes.erase(k)
+	# Masa üstündeki makineler masaya göre konumlanır (masa taşınırsa onlar da gelir).
+	var trot := float(grid.objects[tables[0]]["rot"]) * -90.0
+	var basis := Basis(Vector3.UP, deg_to_rad(trot))
+	if _robot_nodes.has("tape"):
+		_robot_nodes["tape"].position = table_pos + basis * Vector3(-0.62, 0.86, 0.05)
+		_robot_nodes["tape"].rotation_degrees.y = trot
+	if _robot_nodes.has("label"):
+		_robot_nodes["label"].position = table_pos + basis * Vector3(0.66, 0.86, 0.05)
+		_robot_nodes["label"].rotation_degrees.y = trot
+	if _robot_nodes.has("packer"):
+		var arm_root := _robot_nodes["packer"]
+		arm_root.position = table_pos + basis * Vector3(0, 0, -0.9)
+		arm_root.rotation_degrees.y = trot
+		var arm: Node3D = arm_root.get_node("Arm")
+		var working := not (state.robots["packer"] as Dictionary).is_empty()
+		var target_y := sin(_anim_time * 2.4) * 70.0 if working else 0.0
+		arm.rotation_degrees.y = lerpf(arm.rotation_degrees.y, target_y, minf(1.0, delta * 6.0))
+	if _robot_nodes.has("picker"):
+		_move_picker(_robot_nodes["picker"], stage_pos, delta)
+	_refresh_staging(stagings[0])
 
 
-func _make_worker_node(w: Worker) -> Dictionary:
-	var node := Node3D.new()
-	var body := Props.person(WorkerColors.of(w.id))
-	body.scale = Vector3.ONE * 0.95
-	node.add_child(body)
-	var cart := Props.cart()
-	cart.position = Vector3(0, 0, -0.6)
-	node.add_child(cart)
-	var carton := Props.carton(null, Vector3(0.45, 0.34, 0.44), Vector3(0, 0.17, -0.6))
-	carton.visible = false
-	node.add_child(carton)
-	var label := _label3d(w.name, 34)
-	label.position.y = 1.85
-	node.add_child(label)
-	node.position = Vector3(w.agent.pos.x, 0, w.agent.pos.y)
-	add_child(node)
-	return {"node": node, "body": body, "cart": cart, "carton": carton, "label": label}
+func _object_center(id: int) -> Vector3:
+	return _footprint_center(grid.object_cells(id))
+
+
+## Toplayıcı robotun yolu: iş yoksa bekleme alanında; toplarken siparişin raflarını sırayla dolaşıp
+## döner; koli dizerken mal kabulden rafa gider.
+func _move_picker(robot: Node3D, home: Vector3, delta: float) -> void:
+	var j: Dictionary = state.robots["picker"]
+	var target := home
+	var carrying := 0
+	if not j.is_empty():
+		var stops: Array[Vector3] = [home]
+		if str(j["type"]) == "pick":
+			var cart: Dictionary = j["cart"]
+			for pid: String in cart:
+				var shelves := state.shelves_for(pid)
+				if shelves.is_empty():
+					shelves = state.shelves.keys().filter(func(sid: int) -> bool: return state.shelves[sid].product_id == pid)
+				if not shelves.is_empty():
+					stops.append(Vector3(Agent.center(grid.access_cell(shelves[0])).x, 0, Agent.center(grid.access_cell(shelves[0])).y))
+		else:
+			var rec := grid.objects_of_kind("receiving")
+			if not rec.is_empty():
+				stops.append(_object_center(rec[0]))
+			var tgt := state.putaway_target(str(j["carton"]["product_id"]))
+			if tgt >= 0:
+				var ac := Agent.center(grid.access_cell(tgt))
+				stops.append(Vector3(ac.x, 0, ac.y))
+		stops.append(home)
+		var t := clampf(Automation.progress(state, "picker"), 0.0, 1.0) * float(stops.size() - 1)
+		var seg := mini(int(t), stops.size() - 2)
+		target = stops[seg].lerp(stops[seg + 1], t - seg)
+		carrying = clampi(int(t), 0, 3) if str(j["type"]) == "pick" else 1
+	var dir := target - robot.position
+	if dir.length() > 0.02:
+		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 8.0))
+	robot.position = robot.position.lerp(target, minf(1.0, delta * 5.0))
+	var stack: Node3D = robot.get_node("Body/Stack")
+	if stack.get_child_count() != carrying:
+		for c in stack.get_children():
+			c.queue_free()
+		for i in carrying:
+			Props.carton(stack, Vector3(0.24, 0.16, 0.22), Vector3(-0.13 + (i % 2) * 0.26, 0.08 + (i / 2) * 0.17, 0))
+
+
+## Bekleme alanında robotun bıraktığı (paketlenmeyi bekleyen) sepet sayısı kadar kutu.
+func _refresh_staging(id: int) -> void:
+	var n := 0
+	for o: Order in state.orders.values():
+		if o.status == Order.Status.NEW and o.is_staged() and o.total_units() > 0:
+			n += 1
+	var node: Node3D = _visuals.get(id)
+	if node == null:
+		return
+	var stack: Node3D = node.get_node_or_null("Stack")
+	if stack == null or stack.get_child_count() == mini(n, 6):
+		return
+	for c in stack.get_children():
+		c.queue_free()
+	for i in mini(n, 6):
+		Props.carton(stack, Vector3(0.3, 0.22, 0.3), Vector3(-0.7 + (i % 3) * 0.7, 0.11 + (i / 3) * 0.23, 0))
+	(node.get_node("Label") as Label3D).text = "Bekleme alanı · %d" % n if n > 0 else "Bekleme alanı"
 
 
 # --- Girdi ---------------------------------------------------------------------------------

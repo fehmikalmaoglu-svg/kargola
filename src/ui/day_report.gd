@@ -75,7 +75,7 @@ func _row(parent: VBoxContainer, key: String, value: String, color: Color = UiSt
 func show_report() -> void:
 	var d := state.day_stats
 	var invest: int = d.get("investments", 0)
-	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["salaries"] + d["rent"] + invest
+	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["rent"] + invest
 	var open_late := 0
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
@@ -88,7 +88,7 @@ func show_report() -> void:
 	_row(_income, "Geç teslim", str(d["late"]), UiStyle.WARN if d["late"] > 0 else UiStyle.TEXT)
 	_row(_income, "Bekleyen geciken", str(open_late), UiStyle.BAD if open_late > 0 else UiStyle.TEXT)
 	for spec: Array in [["Kutu", d["box_costs"]], ["Kurye", d["courier_costs"]], ["Tedarik", d["supply_costs"]],
-			["Maaşlar", d["salaries"]], ["Kira", d["rent"]], ["Bölge", invest]]:
+			["Kira", d["rent"]], ["Yatırım", invest]]:
 		_row(_costs, spec[0], "%s ₺" % TopBar._thousands(spec[1]))
 	var net: int = d["income"] - expenses
 	_net.text = "%s%s ₺" % ["+" if net >= 0 else "−", TopBar._thousands(absi(net))]

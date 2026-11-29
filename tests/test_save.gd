@@ -12,11 +12,12 @@ func _sim(s: GameState, minutes: float) -> void:
 
 func _busy_state() -> GameState:
 	var s := GameState.new_game(data, 42)
-	for i in 3:
-		s.hire(0)
+	s.money = 20000
+	for id in Automation.order_list(data):
+		Automation.buy(s, id)
 	s.order_supply("mug", 2)
 	_sim(s, 60.3)
-	# Bir çalışan iki hücre arasında yürürken dur: iş yarıda kaydedilsin.
+	# Robot bir siparişin ortasındayken dur: iş yarıda kaydedilsin.
 	var guard := 0
 	while guard < 2000 and not _mid_work(s):
 		s.step(0.25)
@@ -30,10 +31,8 @@ func _busy_state() -> GameState:
 
 
 func _mid_work(s: GameState) -> bool:
-	for w in s.workers:
-		if not w.job.is_empty() and w.agent.is_moving() and w.agent.pos != Agent.center(w.agent.cell):
-			return true
-	return false
+	var j: Dictionary = s.robots["picker"]
+	return j.get("type", "") == "pick" and int(j["left"]) > 2
 
 
 func _round_trip(s: GameState) -> GameState:
@@ -45,14 +44,9 @@ func _round_trip(s: GameState) -> GameState:
 
 func test_round_trip_equal() -> bool:
 	var s := _busy_state()
-	var busy := false
-	for w in s.workers:
-		if not w.job.is_empty():
-			busy = true
-	assert_true(busy, "kayıt anında çalışan işte")
+	assert_false((s.robots["picker"] as Dictionary).is_empty(), "kayıt anında robot işte")
 	var l := _round_trip(s)
 	assert_eq(l.snapshot(), s.snapshot(), "yüklenen durum aynı")
-	assert_eq(l.candidates, s.candidates, "adaylar aynı")
 	assert_eq(l.clock.minute_f(), s.clock.minute_f(), "kesirli dakika aynı")
 	return true
 
@@ -63,18 +57,15 @@ func test_round_trip_continues_identically() -> bool:
 	_sim(s, 300)
 	_sim(l, 300)
 	assert_eq(l.snapshot(), s.snapshot(), "yüklenen oyun aynı şekilde devam eder")
-	s.roll_candidates()
-	l.roll_candidates()
-	assert_eq(l.candidates, s.candidates, "aday RNG'si de korunur")
 	return true
 
 
 func test_job_ids_are_ints_after_load() -> bool:
 	var l := _round_trip(_busy_state())
-	for w in l.workers:
-		for k: String in ["order", "target"]:
-			if w.job.has(k):
-				assert_eq(typeof(w.job[k]), TYPE_INT, "%s int" % k)
+	for k: String in ["picker", "packer"]:
+		var j: Dictionary = l.robots[k]
+		if j.has("order"):
+			assert_eq(typeof(j["order"]), TYPE_INT, "%s sipariş id int" % k)
 	for cid: String in l.ramps:
 		for x: Variant in l.ramps[cid]:
 			assert_eq(typeof(x), TYPE_INT, "rampa id int")
@@ -83,10 +74,11 @@ func test_job_ids_are_ints_after_load() -> bool:
 
 func test_saved_while_packing_returns_to_picking() -> bool:
 	var s := GameState.new_game(data, 3)
-	var w := s.hire(0)
-	for t in Worker.TASKS:
-		w.priorities[t] = 3 if t == "pick" else 0
 	_sim(s, 70)
+	var o0: Order = s.sorted_orders()[0]
+	s.select_order(o0.id)
+	for pid: String in o0.items:
+		s.player.cart[pid] = o0.items[pid]
 	var p := s.begin_packing()
 	assert_true(p != null, "paketleme açıldı")
 	var l := _round_trip(s)
@@ -116,7 +108,6 @@ func test_migrate_v0() -> bool:
 	assert_true(r["ok"], "eski kayıt yüklendi: %s" % r["error"])
 	assert_eq(r["migrated_from"], 0, "biçim 0'dan taşındı")
 	var s: GameState = r["state"]
-	assert_eq(s.workers.size(), 0, "çalışan yok")
 	assert_eq(s.level, 1, "seviye 1")
 	assert_eq(s.day_stats["supply_costs"], 0, "eksik istatistik eklendi")
 	_sim(s, 60)
@@ -140,7 +131,8 @@ func test_corrupt_files_rejected() -> bool:
 		func(d: Dictionary) -> void: d["shelves"][0]["product_id"] = "uzay_gemisi",
 		func(d: Dictionary) -> void: d["shelves"].pop_back(),
 		func(d: Dictionary) -> void: d["grid"]["objects"].append({"id": 99, "kind": "roket", "origin": [0, 0], "rot": 0}),
-		func(d: Dictionary) -> void: d["workers"][0]["job"] = {"order": "x"},
+		func(d: Dictionary) -> void: d["robots"]["picker"] = {"left": "x", "total": 1},
+		func(d: Dictionary) -> void: d["automation"] = ["uçan_halı"],
 		func(d: Dictionary) -> void: d["player"]["cart"] = {"mug": "iki"},
 		func(d: Dictionary) -> void: d["ramps"]["marti"] = [123456],
 	]

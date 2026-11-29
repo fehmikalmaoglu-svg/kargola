@@ -1,0 +1,142 @@
+## Otomasyon sekmesi (Depo yönetimi penceresinde). Dört makine/robot sırayla satın alınır;
+## her kartta ne yaptığı, fiyatı ve durumu (alındı / sıradaki / kilitli) görünür.
+class_name AutomationPanel
+extends PanelContainer
+
+signal message(text: String)
+signal bought(id: String)
+
+var state: GameState
+var _rows: Dictionary[String, Dictionary] = {}
+var _status: Label
+
+
+func _init(game_state: GameState) -> void:
+	state = game_state
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	visible = false
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	add_child(v)
+	var head := HBoxContainer.new()
+	var t := UiStyle.title("Makineler ve robotlar", 16)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	_status = UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
+	head.add_child(_status)
+	v.add_child(head)
+	var hint := UiStyle.label("Sırayla satın alınır. Her biri bir işi senin yerine yapar; dördü birlikte depoyu kendi başına çalıştırır.", 13, UiStyle.TEXT_DIM, true)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(hint)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(grid)
+	var i := 0
+	for a: Dictionary in state.data.automation:
+		i += 1
+		_rows[a["id"]] = _make_card(grid, a, i)
+
+
+func _make_card(parent: Container, a: Dictionary, index: int) -> Dictionary:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UiStyle.card(12, 14))
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 8)
+	card.add_child(c)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var icon_box := PanelContainer.new()
+	icon_box.add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG_SOFT, 10, 8))
+	icon_box.add_child(Icon.make(str(a.get("icon", "gear")), 26))
+	h.add_child(icon_box)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", -2)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_child(UiStyle.caption("%d. ADIM" % index))
+	tv.add_child(UiStyle.title(str(a["name"]), 16))
+	h.add_child(tv)
+	var pill := UiStyle.pill("", "muted", 12)
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(pill)
+	c.add_child(h)
+	var desc := UiStyle.label(str(a["desc"]), 13, UiStyle.TEXT_DIM)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.add_child(desc)
+	var work := UiStyle.label("", 12, UiStyle.TEXT, true)
+	c.add_child(work)
+	var btn := UiStyle.button("", 14, "primary")
+	btn.custom_minimum_size = Vector2(0, 38)
+	var id: String = a["id"]
+	btn.pressed.connect(func() -> void: _buy(id))
+	c.add_child(btn)
+	parent.add_child(card)
+	return {"pill": pill, "button": btn, "work": work, "price": int(a["price"])}
+
+
+func _buy(id: String) -> void:
+	var r := Automation.buy(state, id)
+	if r == "ok":
+		message.emit("%s alındı" % Automation.info(state.data, id)["name"])
+		bought.emit(id)
+	refresh()
+
+
+func refresh() -> void:
+	if not visible:
+		return
+	_status.text = "%d / %d alındı" % [state.automation.size(), _rows.size()]
+	for id: String in _rows:
+		var r := _rows[id]
+		var why := Automation.can_buy(state, id)
+		var btn: Button = r["button"]
+		var price := TopBar._thousands(int(r["price"]))
+		match why:
+			"owned":
+				UiStyle.set_pill(r["pill"], "✓ ÇALIŞIYOR", "ok")
+				btn.visible = false
+			"order":
+				UiStyle.set_pill(r["pill"], "KİLİTLİ", "muted")
+				btn.visible = true
+				btn.disabled = true
+				btn.text = "Önce önceki adımı al · %s ₺" % price
+			"money":
+				UiStyle.set_pill(r["pill"], "SIRADAKİ", "warn")
+				btn.visible = true
+				btn.disabled = true
+				btn.text = "Para yetmiyor · %s ₺" % price
+			_:
+				UiStyle.set_pill(r["pill"], "SIRADAKİ", "warn")
+				btn.visible = true
+				btn.disabled = false
+				btn.text = "Satın al · %s ₺" % price
+		(r["work"] as Label).text = _work_text(id) if why == "owned" else ""
+
+
+func _work_text(id: String) -> String:
+	var key := ""
+	if id == Automation.PICKER:
+		key = "picker"
+	elif id == Automation.PACKER:
+		key = "packer"
+	else:
+		return "Paketleme masasında hazır"
+	var j: Dictionary = state.robots[key]
+	if j.is_empty():
+		return "Boşta — iş bekliyor"
+	var pct := int(Automation.progress(state, key) * 100.0)
+	match str(j["type"]):
+		"pick":
+			var o: Order = state.orders.get(int(j["order"]))
+			return "Topluyor: %s · %%%d" % [o.display_code() if o != null else "?", pct]
+		"pack":
+			var o: Order = state.orders.get(int(j["order"]))
+			return "Paketliyor: %s · %%%d" % [o.display_code() if o != null else "?", pct]
+		"putaway":
+			return "Koli rafa diziliyor · %%%d" % pct
+	return ""

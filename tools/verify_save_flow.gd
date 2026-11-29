@@ -34,8 +34,9 @@ func _initialize() -> void:
 	var main: Node = await _open()
 	var st: GameState = main.state
 	print("1 msg='", main._message.text, "' saved=", FileAccess.file_exists(SaveIO.LOCAL_PATH))
-	st.hire(0)
-	st.hire(0)
+	st.money = 20000
+	for aid in Automation.order_list(st.data):
+		Automation.buy(st, aid)
 	st.clock.set_speed(4)
 	var frames := 0
 	while st.day_stats["delivered"] < 3 and frames < 100000:
@@ -76,7 +77,7 @@ func _initialize() -> void:
 	main._info._on_close()
 	await process_frame
 	main._refresh_ui()
-	print("  top level='", main._top_bar._level.text, "' taper btn='", main._piece_buttons[2].text, "' disabled=", main._piece_buttons[2].disabled)
+	print("  top level='", main._top_bar._level.text, "' table btn='", main._piece_buttons[1].text, "' auto=", main.state.automation.size())
 
 	# 4) Depo paneli ve bölge satın alma
 	main._open_management(3)
@@ -134,7 +135,6 @@ func _initialize() -> void:
 	main = await _open()
 	st = main.state
 	st.clock.set_speed(4)
-	st.hire(0)
 	while not st.clock.day_over:
 		st.step(0.25)
 	await process_frame

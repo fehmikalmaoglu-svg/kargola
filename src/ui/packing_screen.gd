@@ -165,6 +165,10 @@ func refresh() -> void:
 		btn.disabled = not fits or locked
 		btn.tooltip_text = "" if fits else "İçerik bu kutuya sığmıyor"
 		btn.set_pressed_no_signal(packing.box_id == id)
+	var auto_tape := Automation.TAPE in state.automation
+	var auto_label := Automation.LABEL in state.automation
+	_tape.text = "Bantla (makine)" if auto_tape else "Bantla"
+	_label_btn.text = "Etiket yazdır (otomat)" if auto_label else "Etiket yazdır"
 	_tape.disabled = packing.step != Packing.Step.BOX_SELECTED
 	_label_btn.disabled = packing.step != Packing.Step.TAPED
 	_send.disabled = packing.step != Packing.Step.LABELED
@@ -178,6 +182,11 @@ func refresh() -> void:
 
 func _choose_box(id: String) -> void:
 	packing.select_box(id)
+	if Automation.assist_packing(state, packing):
+		packing = null
+		visible = false
+		finished.emit(true)
+		return
 	refresh()
 
 

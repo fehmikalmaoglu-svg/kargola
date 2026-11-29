@@ -12,6 +12,7 @@ const KINDS := {
 	"table": {"name": "Paketleme masası", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"taper": {"name": "Otomatik bantlama", "size": Vector2i(1, 1), "access": Vector2i(0, 1)},
 	"ramp": {"name": "Kargo rampası", "size": Vector2i(1, 2), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
+	"staging": {"name": "Bekleme alanı", "size": Vector2i(2, 1), "access": Vector2i(0, 1), "fixed": true, "no_access": true},
 	"conveyor": {"name": "Konveyör bant", "size": Vector2i(1, 8), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"receiving": {"name": "Mal kabul alanı", "size": Vector2i(2, 2), "access": Vector2i(2, 0), "fixed": true},
 }

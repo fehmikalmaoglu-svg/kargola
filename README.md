@@ -35,7 +35,7 @@ ekran görüntüleri kaydeder.
 
 - **Arayüz** (Claude Design taslağından): açık krem tema `src/ui/ui_style.gd`, kodla çizilen simgeler
   `src/ui/icon.gd`. Üstte kartlı bar (kasa, memnuniyet, saat, hız, açık sipariş, firma alım saatleri),
-  solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Çalışanlar · İnşa · Depo ve seviye sekmeleri,
+  solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · İnşa · Depo ve seviye sekmeleri,
   dişli altında kayıt ayarları.
 - **3B:** model dosyası yok; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
   `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
@@ -45,6 +45,11 @@ ekran görüntüleri kaydeder.
 - **Tedarik:** adetle sipariş (adetler kolilere bölünür), otomatik tedarik anahtarı (stok + yoldaki
   eşiğin altına inince sipariş). **Siparişler:** K-gün-sıra numarası, teslimde 1-5 yıldız, son gönderilenler.
   Bant firma alanlarına ayırma kollarıyla dağıtır.
+- **Otomasyon** (`src/core/automation.gd`, çalışan sistemi yerine): sırayla alınan dört adım.
+  Bant makinesi (kutu seçilince bantlar) → etiket otomatı (etiketleyip banda koyar) → toplayıcı robot
+  (alım saati en yakın siparişi 30 dk'da toplayıp bekleme alanına bırakır, boşken koli dizer) →
+  paketleme robotu (bekleme alanındaki sepeti 15 dk'da en küçük kutuya koyup banda verir).
+  Süreler `balance` içinde; eski kayıtlardaki çalışanlar yüklenirken kaldırılır.
 - Arayüz akışı doğrulaması: `godot --headless --path . --script res://tools/verify_ui.gd`
 
 ## Seviye ve kayıt
@@ -59,7 +64,8 @@ ekran görüntüleri kaydeder.
   günde, 2 dakikada bir, pencere odaktan çıkınca. Önceki kayıt `.bak.json` olarak saklanır.
   Dişli (ayarlar) menüsünden dosyaya indirilir ve dosyadan yüklenir.
 - **Çevrimdışı:** `src/core/offline.gd`. En fazla 12 saat sayılır; 12 saat bir mesai kadar
-  iş eder. Yalnızca çalışanlar varsa ilerler, stok yettiği kadar sipariş tamamlanır, saat ilerlemez.
+  iş eder. Toplayıcı robot varsa koliler dizilir; paketleme robotu da varsa stok yettiği kadar sipariş
+  tamamlanır. Saat ilerlemez.
 - Sahne üzerinden doğrulama (oyuncunun kaydına dokunmaz):
   `godot --headless --path . --script res://tools/verify_save_flow.gd`
 

@@ -7,11 +7,11 @@ extends RefCounted
 const VERSION := 1
 
 ## Her alanın beklenen türü: "n" sayı, "s" metin, "b" mantıksal, "a" dizi, "d" sözlük.
-const ROOT_SCHEMA := {"version": "n", "saved_at": "n", "clock": "d", "rng": "d", "hire_rng": "d",
+const ROOT_SCHEMA := {"version": "n", "saved_at": "n", "clock": "d", "rng": "d",
 	"next_order_id": "n", "grid": "d", "shelves": "a", "player": "d", "level": "n", "xp": "n",
 	"money": "n", "stars": "n", "orders": "a", "active_order_id": "n", "ramps": "d",
 	"ramp_objects": "d", "conveyor": "a", "supply": "a", "receiving": "a", "receiving_object": "n",
-	"next_order_at": "n", "day_stats": "d", "workers": "a", "candidates": "a", "next_worker_id": "n"}
+	"next_order_at": "n", "day_stats": "d"}
 const CLOCK_SCHEMA := {"minute": "n", "speed": "n", "day_over": "b"}
 const RNG_SCHEMA := {"seed": "s", "state": "s"}
 const GRID_SCHEMA := {"size": "a", "zones": "a", "objects": "a", "next_id": "n"}
@@ -21,12 +21,9 @@ const SHELF_SCHEMA := {"id": "n", "product_id": "s", "capacity": "n", "count": "
 const AGENT_SCHEMA := {"cell": "a", "pos": "a", "cart": "d", "carton": "d", "path": "a"}
 const ORDER_SCHEMA := {"id": "n", "recipient": "s", "city": "s", "items": "d", "carrier_id": "s",
 	"created_at": "n", "deadline": "n", "status": "n", "delivered_at": "n"}
-const WORKER_SCHEMA := {"id": "n", "name": "s", "walk_speed": "n", "capacity": "n", "pack_skill": "n",
-	"base_salary": "n", "priorities": "d", "area": "s", "done": "d", "cell": "a"}
 const CONVEYOR_SCHEMA := {"order_id": "n", "carrier_id": "s", "arrive_at": "n"}
 const SUPPLY_SCHEMA := {"product_id": "s", "cartons": "n", "arrive_at": "n"}
 const CARTON_SCHEMA := {"product_id": "s", "units": "n"}
-const CANDIDATE_SCHEMA := {"name": "s", "walk_speed": "n", "capacity": "n", "pack_skill": "n", "salary": "n"}
 
 
 static func game_version() -> String:
@@ -44,15 +41,11 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 	var orders: Array = []
 	for o: Order in gs.orders.values():
 		orders.append(o.to_dict())
-	var workers: Array = []
-	for w in gs.workers:
-		workers.append(w.to_dict())
 	return {
 		"version": VERSION, "game_version": game_version(), "saved_at": saved_at,
 		"clock": gs.clock.to_dict(),
 		# RNG durumu 64 bit; JSON sayısı (double) bunu bozar, metin olarak saklanır.
 		"rng": {"seed": str(gs.rng.seed), "state": str(gs.rng.state)},
-		"hire_rng": {"seed": str(gs.hire_rng.seed), "state": str(gs.hire_rng.state)},
 		"next_order_id": gs.generator.next_id,
 		"grid": gs.grid.to_dict(), "shelves": shelves, "player": gs.player.to_dict(),
 		"level": gs.level, "xp": gs.xp, "money": gs.money, "stars": gs.stars,
@@ -61,7 +54,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"conveyor": gs.conveyor.duplicate(true), "supply": gs.supply.duplicate(true),
 		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
-		"workers": workers, "candidates": gs.candidates.duplicate(true), "next_worker_id": gs.next_worker_id,
+		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
 	}
 
@@ -185,7 +178,7 @@ static func validate(data: GameData, d: Dictionary) -> String:
 	if e != "": return e
 	e = _check(d["clock"], CLOCK_SCHEMA, "saat")
 	if e != "": return e
-	for k: String in ["rng", "hire_rng"]:
+	for k: String in ["rng"]:
 		e = _check(d[k], RNG_SCHEMA, k)
 		if e != "": return e
 		if not (str(d[k]["state"]).is_valid_int() and str(d[k]["seed"]).is_valid_int()):
@@ -225,25 +218,26 @@ static func validate(data: GameData, d: Dictionary) -> String:
 	for cid: String in d["ramp_objects"]:
 		if not data.carriers.has(cid) or not _is_num(d["ramp_objects"][cid]): return "rampa nesnesi %s" % cid
 	for list_schema: Array in [["conveyor", CONVEYOR_SCHEMA], ["supply", SUPPLY_SCHEMA],
-			["receiving", CARTON_SCHEMA], ["candidates", CANDIDATE_SCHEMA]]:
+			["receiving", CARTON_SCHEMA]]:
 		for x: Variant in d[list_schema[0]]:
 			e = _check(x, list_schema[1], list_schema[0])
 			if e != "": return e
 	for x: Dictionary in d["supply"] + d["receiving"]:
 		if not data.products.has(x["product_id"]): return "bilinmeyen ürün %s" % x["product_id"]
-	for w: Variant in d["workers"]:
-		e = _check(w, WORKER_SCHEMA, "çalışan")
-		if e != "": return e
-		if not _is_vec(w["cell"], 2): return "çalışan konumu"
-		for t in Worker.TASKS:
-			if not _is_num(w["priorities"].get(t)) or not _is_num(w["done"].get(t)): return "çalışan görevleri"
-		if w.has("agent"):
-			e = _check_agent(w["agent"], data, "çalışan")
-			if e != "": return e
-		var job: Variant = w.get("job", {})
-		if not job is Dictionary: return "çalışan işi"
-		for k: String in ["order", "target"]:
-			if (job as Dictionary).has(k) and not _is_num(job[k]): return "çalışan işi"
+	var auto: Variant = d.get("automation", [])
+	if not auto is Array: return "otomasyon"
+	for a: Variant in auto:
+		if not a is String or not Automation.info(data, a).size() > 0: return "bilinmeyen otomasyon"
+	var rb: Variant = d.get("robots", {})
+	if not rb is Dictionary: return "robotlar"
+	for k: String in ["picker", "packer"]:
+		var j: Variant = (rb as Dictionary).get(k, {})
+		if not j is Dictionary: return "robot işi"
+		var jd: Dictionary = j
+		if not jd.is_empty():
+			for f: String in ["left", "total"]:
+				if not _is_num(jd.get(f)): return "robot işi"
+			if jd.has("order") and not _is_num(jd["order"]): return "robot işi"
 	for k: String in d["day_stats"]:
 		if not _is_num(d["day_stats"][k]): return "gün istatistiği"
 	return ""
@@ -311,8 +305,6 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.clock.load_dict(d["clock"])
 	gs.rng.seed = str(d["rng"]["seed"]).to_int()
 	gs.rng.state = str(d["rng"]["state"]).to_int()
-	gs.hire_rng.seed = str(d["hire_rng"]["seed"]).to_int()
-	gs.hire_rng.state = str(d["hire_rng"]["state"]).to_int()
 	gs.generator = OrderGenerator.new(data)
 	gs.generator.next_id = int(d["next_order_id"])
 	gs.grid = WarehouseGrid.from_dict(d["grid"])
@@ -362,13 +354,28 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.day_stats = {}
 	for k: String in d["day_stats"]:
 		gs.day_stats[k] = int(d["day_stats"][k])
-	for wd: Dictionary in d["workers"]:
-		gs.workers.append(Worker.from_dict(wd))
-	for c: Dictionary in d["candidates"]:
-		gs.candidates.append({"name": str(c["name"]), "walk_speed": float(c["walk_speed"]),
-			"capacity": int(c["capacity"]), "pack_skill": float(c["pack_skill"]), "salary": int(c["salary"])})
-	gs.next_worker_id = int(d["next_worker_id"])
+	for a: Variant in d.get("automation", []):
+		gs.automation.append(str(a))
+	var rb: Dictionary = d.get("robots", {})
+	for k: String in ["picker", "packer"]:
+		gs.robots[k] = _load_robot_job(rb.get(k, {}))
+	# Çalışan sistemi kaldırıldı: eski kayıtta çalışanların tuttuğu siparişler serbest kalır.
+	for o: Order in gs.orders.values():
+		if o.picker > 0:
+			o.picker = 0
+			if o.status == Order.Status.PICKING:
+				o.status = Order.Status.NEW
+		if o.packer > 0:
+			o.packer = 0
+			if o.status == Order.Status.PACKING:
+				o.status = Order.Status.NEW
+	if gs.active_order_id >= 0 and gs.orders.has(gs.active_order_id) and gs.orders[gs.active_order_id].picker != -1:
+		gs.active_order_id = -1
+	# Otomatik bantlama artık bir otomasyon; eski kayıttaki bantlama parçaları kalkar.
+	for id in gs.grid.objects_of_kind("taper"):
+		gs.grid.remove(id)
 	gs.ensure_conveyor()
+	gs.ensure_staging()
 	gs.relocate_stuck_agents()
 	# Kayıt anında oyuncunun paketleme ekranı açıksa o oturum geri gelmez: sipariş toplamaya döner.
 	for o: Order in gs.orders.values():
@@ -377,6 +384,23 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 			if o.status == Order.Status.PACKING:
 				o.status = Order.Status.PICKING
 	return gs
+
+
+static func _load_robot_job(v: Variant) -> Dictionary:
+	if not v is Dictionary or (v as Dictionary).is_empty():
+		return {}
+	var j: Dictionary = v
+	var out := {"type": str(j.get("type", "")), "left": int(j["left"]), "total": int(j["total"])}
+	if j.has("order"):
+		out["order"] = int(j["order"])
+	if j.has("cart"):
+		var cart := {}
+		for pid: String in j["cart"]:
+			cart[pid] = int(j["cart"][pid])
+		out["cart"] = cart
+	if j.has("carton"):
+		out["carton"] = {"product_id": str(j["carton"]["product_id"]), "units": int(j["carton"]["units"])}
+	return out
 
 
 ## Kayıttaki id'ler birbirini gösteriyor mu? (Sahne bunlara doğrudan erişir.)
@@ -400,7 +424,8 @@ static func _check_consistency(gs: GameState) -> String:
 			return "banttaki sipariş %d yok" % c["order_id"]
 	if gs.active_order_id >= 0 and not gs.orders.has(gs.active_order_id):
 		gs.active_order_id = -1
-	for w in gs.workers:
-		if w.job.has("order") and not gs.orders.has(w.job["order"]):
-			w.job = {}
+	for k: String in ["picker", "packer"]:
+		var j: Dictionary = gs.robots[k]
+		if j.has("order") and not gs.orders.has(int(j["order"])):
+			gs.robots[k] = {}
 	return ""

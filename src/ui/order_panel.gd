@@ -12,6 +12,7 @@ signal table_requested
 const STRIPES := {
 	"Yeni": Color("#8C929B"), "Toplanıyor": Color("#2459B0"), "Arabada": Color("#2459B0"),
 	"Paketleniyor": Color("#6B3FA0"), "Masada hazır": Color("#9A5A0C"), "Bantta": Color("#1F8A8A"),
+	"Bekleme alanında": Color("#9A5A0C"), "Robot topluyor": Color("#2459B0"), "Robot paketliyor": Color("#6B3FA0"),
 	"Rampada": Color("#3B4CC0"), "Gecikti": Color("#C0392B"), "Stok bekliyor": Color("#C0392B"),
 	"Kargoda": Color("#23704A"),
 }
@@ -164,13 +165,17 @@ func _status(o: Order) -> String:
 		return "Stok bekliyor"
 	match o.status:
 		Order.Status.NEW:
-			return "Masada hazır" if o.is_staged() else "Yeni"
+			return "Bekleme alanında" if o.is_staged() else "Yeni"
 		Order.Status.PICKING:
+			if o.picker == Automation.ROBOT:
+				return "Robot topluyor"
 			if o.picker == -1 and _cart_complete(o):
 				return "Arabada"
 			return "Toplanıyor"
 		Order.Status.PACKING:
-			return "Bantta" if state.on_conveyor(o.id) else "Paketleniyor"
+			if state.on_conveyor(o.id):
+				return "Bantta"
+			return "Robot paketliyor" if o.packer == Automation.ROBOT else "Paketleniyor"
 		Order.Status.AT_RAMP:
 			return "Rampada"
 	return "Kargoda"
@@ -185,7 +190,8 @@ func _cart_complete(o: Order) -> bool:
 
 const TONES := {
 	"Yeni": "Yeni", "Toplanıyor": "Toplanıyor", "Arabada": "info", "Paketleniyor": "Rampada",
-	"Masada hazır": "warn", "Bantta": "info", "Rampada": "Toplanıyor", "Stok bekliyor": "bad", "Kargoda": "ok",
+	"Masada hazır": "warn", "Bekleme alanında": "warn", "Robot topluyor": "Toplanıyor",
+	"Robot paketliyor": "Rampada", "Bantta": "info", "Rampada": "Toplanıyor", "Stok bekliyor": "bad", "Kargoda": "ok",
 }
 
 
@@ -245,7 +251,7 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	b2.disabled = false
 	b2.tooltip_text = ""
 	var kind := "primary"
-	var worker_busy := o.picker > 0 or o.packer > 0
+	var robot_busy := o.picker == Automation.ROBOT or o.packer == Automation.ROBOT
 	match o.status:
 		Order.Status.NEW, Order.Status.PICKING:
 			if active:
@@ -256,11 +262,14 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 				b2.disabled = not _cart_complete(o)
 				b2.tooltip_text = "" if _cart_complete(o) else "Önce sarı işaretli raflardan ürünleri topla"
 			elif o.is_staged():
-				b2.text = "Masada"
+				b2.text = "Masada paketle"
+				b2.disabled = o.packer != 0
+				b2.tooltip_text = "Sepet bekleme alanında; masaya git ve paketle"
+			elif robot_busy:
+				b2.text = "Robot topluyor"
 				b2.disabled = true
 			else:
 				b2.text = "Hazırla"
-				b2.disabled = worker_busy
 		Order.Status.AT_RAMP:
 			b2.text = "Acil kurye %d ₺" % state.data.bal_int("courier_fee")
 			b2.disabled = state.money < state.data.bal_int("courier_fee")
@@ -333,7 +342,7 @@ func _on_action(id: int) -> void:
 	var o: Order = state.orders[id]
 	if o.status == Order.Status.AT_RAMP:
 		courier_requested.emit(id)
-	elif id == state.active_order_id:
+	elif id == state.active_order_id or (o.is_staged() and o.status == Order.Status.NEW):
 		table_requested.emit()
 	else:
 		select_requested.emit(id)

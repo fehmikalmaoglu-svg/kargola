@@ -8,8 +8,7 @@ signal edit_requested
 
 const INFO := {
 	"rack": "Bir ürün için %d adet stok. Sırtı duvara, erişim önünden.",
-	"table": "Siparişler burada paketlenir; çalışanlar toplananları buraya bırakır.",
-	"taper": "Otomatik bantlama makinesi. Paketleme masasının yanına konur.",
+	"table": "Siparişler burada paketlenir. Bant makinesi ve etiket otomatı masaya takılır.",
 }
 
 var state: GameState

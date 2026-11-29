@@ -28,6 +28,9 @@
 		"auto_supply_below": 3,
 		"auto_supply_units": 10,
 		"recent_shipments": 8,
+		"picker_minutes": 30,
+		"packer_minutes": 15,
+		"putaway_minutes": 8,
 		"rent_per_day": 80,
 		"max_workers": 8,
 		"candidate_count": 3,
@@ -43,7 +46,17 @@
 		{ "id": "south", "name": "Güney kanadı", "level": 5, "price": 3000 },
 		{ "id": "southeast", "name": "Güneydoğu kanadı", "level": 7, "price": 5000 }
 	],
-	"piece_levels": { "rack": 1, "table": 1, "taper": 4 },
+	"piece_levels": { "rack": 1, "table": 1 },
+	"automation": [
+		{ "id": "tape_machine", "name": "Otomatik bant makinesi", "price": 800, "icon": "tape",
+		  "desc": "İçeriğe uyan kutuyu seçince kutu kendiliğinden kapanır ve bantlanır." },
+		{ "id": "label_machine", "name": "Etiket otomatı", "price": 1200, "icon": "label",
+		  "desc": "Bantlanan kutu kendiliğinden etiketlenir ve banda konur." },
+		{ "id": "picker_robot", "name": "Toplayıcı robot", "price": 2500, "icon": "robot",
+		  "desc": "Bekleyen siparişleri alım saati en yakın olandan başlayarak toplar (sipariş başına 30 dk) ve sepeti bekleme alanına bırakır. Boşken gelen kolileri rafa dizer." },
+		{ "id": "packer_robot", "name": "Paketleme robotu", "price": 3000, "icon": "arm",
+		  "desc": "Bekleme alanındaki sepeti en küçük yeterli kutuya koyup banda verir (sipariş başına 15 dk)." }
+	],
 	"boxes": [
 		{ "id": "small", "name": "Küçük", "volume": 5.0, "cost": 8 },
 		{ "id": "medium", "name": "Orta", "volume": 15.0, "cost": 15 },

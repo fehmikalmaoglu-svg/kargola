@@ -89,6 +89,43 @@ func _initialize() -> void:
 	print("stock auto toggle=", main._stock._auto.button_pressed, " rows=", main._stock._product_rows.size())
 	main._management.close_window()
 
+	# Otomasyon sekmesi: sırayla satın alma, makineli paketleme, robotlar sahnede
+	st.money = 20000
+	main._open_management(1)
+	await _frames(1)
+	var ap: AutomationPanel = main._automation_panel
+	var tape_btn: Button = ap._rows[Automation.TAPE]["button"]
+	var pick_btn: Button = ap._rows[Automation.PICKER]["button"]
+	print("auto tab: tape='", tape_btn.text, "' disabled=", tape_btn.disabled, " picker='", pick_btn.text, "' disabled=", pick_btn.disabled)
+	tape_btn.pressed.emit()
+	(ap._rows[Automation.LABEL]["button"] as Button).pressed.emit()
+	await _frames(1)
+	print("  after buy: owned=", st.automation, " tape visible=", tape_btn.visible, " picker='", pick_btn.text, "' disabled=", pick_btn.disabled)
+	await _shot("automation")
+	main._management.close_window()
+	while st.orders.values().filter(func(x: Order) -> bool: return x.status == Order.Status.NEW and not st.waiting_for_stock(x)).is_empty():
+		st.tick(st.clock.minute + 1)
+		st.clock.minute += 1
+	var o3: Order = st.orders.values().filter(func(x: Order) -> bool: return x.status == Order.Status.NEW and not st.waiting_for_stock(x))[0]
+	st.select_order(o3.id)
+	for pid: String in o3.items:
+		st.player.cart[pid] = o3.items[pid]
+	main._try_open_packing()
+	await _frames(1)
+	print("  machine packing: tape btn='", ps._tape.text, "'")
+	ps._choose_box(ps.packing.recommended())
+	await _frames(1)
+	print("  after box: visible=", ps.visible, " on_conveyor=", st.on_conveyor(o3.id))
+	Automation.buy(st, Automation.PICKER)
+	Automation.buy(st, Automation.PACKER)
+	for i in 40:
+		st.clock.minute += 1
+		st.tick(st.clock.minute)
+		main._process(0.05)
+	await _frames(2)
+	print("  robots: nodes=", main._robot_nodes.keys(), " picker job=", st.robots["picker"].get("type", "-"), " packer job=", st.robots["packer"].get("type", "-"))
+	await _shot("robots")
+
 	main._show_message("Deneme mesajı", 2.0)
 	await _frames(1)
 	print("message visible=", main._message.visible)

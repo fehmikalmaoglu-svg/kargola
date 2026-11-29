@@ -13,7 +13,7 @@ var carriers: Dictionary = {}   # id -> Dictionary
 var carrier_order: Array[String] = []
 var categories: Dictionary = {}
 var recipients: Array[String] = []
-var worker_names: Array[String] = []
+var automation: Array[Dictionary] = []   # satın alma sırasıyla
 var cities: Array[String] = []
 var levels: Array[int] = [0]       # seviye n için gereken toplam XP: levels[n-1]
 var zones: Dictionary = {}         # bölge id -> {"id","name","level","price"}
@@ -56,8 +56,8 @@ static func from_dict(d: Dictionary) -> GameData:
 		g.carrier_order.append(c["id"])
 	for c: Dictionary in d.get("categories", []):
 		g.categories[c["id"]] = c
-	for n: String in d.get("worker_names", []):
-		g.worker_names.append(n)
+	for a: Dictionary in d.get("automation", []):
+		g.automation.append(a)
 	for r: String in d.get("recipients", []):
 		g.recipients.append(r)
 	for c: String in d.get("cities", []):

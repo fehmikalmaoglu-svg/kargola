@@ -10,6 +10,8 @@ const START_TABLE := Vector2i(8, 6)
 const START_PLAYER := Vector2i(8, 8)
 ## Masadan rampalara giden yer bandı (x=10, y=1..8). Uçlarındaki y=0 ve y=9 geçit kalır.
 const CONVEYOR_CELL := Vector2i(10, 1)
+## Toplayıcı robotun sepeti bıraktığı bekleme alanı (masanın solunda).
+const STAGING_CELL := Vector2i(6, 6)
 const RECEIVING_CELL := Vector2i(1, 7)
 
 var data: GameData
@@ -34,10 +36,8 @@ var receiving: Array[Dictionary] = []           # mal kabuldeki koliler: {"produ
 var receiving_object := -1
 var next_order_at := 0
 var day_stats: Dictionary = {}
-var workers: Array[Worker] = []
-var candidates: Array[Dictionary] = []          # işe alım ekranındaki adaylar
-var hire_rng := RandomNumberGenerator.new()     # adaylar sipariş akışını etkilemesin diye ayrı
-var next_worker_id := 1
+var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
+var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işleri
 var auto_supply := false                         # stok azalınca kendiliğinden tedarik
 var recent: Array[Dictionary] = []               # son teslim edilenler (yeniden eskiye)
 var day_seq := 0                                 # günün sipariş sırası (K-gün-sıra)
@@ -50,7 +50,6 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	s.data = game_data
 	s.clock = GameClock.new(game_data)
 	s.rng.seed = seed_value
-	s.hire_rng.seed = seed_value * 7919 + 1
 	s.generator = OrderGenerator.new(game_data)
 	s.money = game_data.bal_int("start_money")
 	s.stars = game_data.bal_float("star_start")
@@ -68,11 +67,11 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 		s.ramps[cid] = []
 	s.receiving_object = s.grid.place("receiving", RECEIVING_CELL, 0)
 	s.grid.place("conveyor", CONVEYOR_CELL, 0)
+	s.grid.place("staging", STAGING_CELL, 0)
 	s.player = Agent.new(START_PLAYER)
 	s.player.speed = game_data.bal_float("walk_cells_per_minute")
 	s.player.capacity = game_data.bal_int("cart_capacity")
 	s._reset_day()
-	s.roll_candidates()
 	return s
 
 
@@ -89,11 +88,39 @@ func ensure_conveyor() -> bool:
 	return grid.place("conveyor", CONVEYOR_CELL, 0) >= 0
 
 
+## Eski kayıtlarda bekleme alanı yok: önce varsayılan yere, olmazsa masaya yakın boş bir yere koyar.
+func ensure_staging() -> bool:
+	if not grid.objects_of_kind("staging").is_empty():
+		return true
+	var cands: Array[Vector2i] = [STAGING_CELL]
+	var tables := grid.objects_of_kind("table")
+	var base := grid.object_cells(tables[0])[0] if not tables.is_empty() else STAGING_CELL
+	for r in range(1, 6):
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				cands.append(base + Vector2i(dx, dy))
+	var taken: Array[Vector2i] = []
+	for id: int in grid.objects:
+		if not WarehouseGrid.KINDS[grid.objects[id]["kind"]].get("no_access", false):
+			taken.append(grid.access_cell(id))
+	for c in cands:
+		var fp := WarehouseGrid.footprint("staging", c, 0)
+		var blocks := false
+		for f in fp:
+			if f in taken or f == player.cell:
+				blocks = true
+		if blocks or grid.can_place("staging", c, 0) != WarehouseGrid.PlaceResult.OK:
+			continue
+		grid.place("staging", c, 0)
+		if grid.unreachable_objects(player.cell).is_empty():
+			return true
+		grid.remove(grid.objects_of_kind("staging")[0])
+	return false
+
+
 ## Yürünemeyen karede kalan karakterleri (ör. yeni bandın üstü) gittikleri yere ya da en yakın boş kareye alır.
 func relocate_stuck_agents() -> void:
 	var agents: Array[Agent] = [player]
-	for w in workers:
-		agents.append(w.agent)
 	for a in agents:
 		if grid.is_walkable(a.cell):
 			continue
@@ -144,8 +171,6 @@ func step(dt: float) -> bool:
 	if clock.day_over:
 		return false
 	var arrived := player.advance(dt)
-	for w in workers:
-		WorkerAI.update(self, w, dt)
 	var start := clock.minute
 	var steps := clock.advance_game(dt)
 	for m in range(start + 1, start + steps + 1):
@@ -155,12 +180,10 @@ func step(dt: float) -> bool:
 	return arrived
 
 
-## Gün sonu: maaş ve kira ödenir, rapor için olay yayınlanır.
+## Gün sonu: kira ödenir, rapor için olay yayınlanır.
 func _close_day() -> void:
-	var salaries := total_salaries()
 	var rent := data.bal_int("rent_per_day")
-	money -= salaries + rent
-	day_stats["salaries"] = salaries
+	money -= rent
 	day_stats["rent"] = rent
 	events.append({"type": "day_over", "day": clock.day()})
 
@@ -179,6 +202,7 @@ func tick(minute: int) -> void:
 	_advance_supply(minute)
 	if auto_supply:
 		_auto_supply()
+	Automation.tick(self)
 	for cid in unlocked_carriers():
 		var pickups: Array = data.carriers[cid]["pickups"]
 		if mod in pickups:
@@ -192,7 +216,6 @@ func start_next_day() -> void:
 		if orders[id].status == Order.Status.DELIVERED:
 			orders.erase(id)
 	_reset_day()
-	roll_candidates()
 
 
 func _reset_day() -> void:
@@ -243,9 +266,9 @@ func waiting_for_stock(o: Order) -> bool:
 		return false
 	for pid: String in o.items:
 		var have: int = o.staged.get(pid, 0) + (player.cart.get(pid, 0) if o.id == active_order_id else 0)
-		for w in workers:
-			if w.job.get("order", -1) == o.id:
-				have += w.agent.cart.get(pid, 0)
+		var pj: Dictionary = robots.get("picker", {})
+		if pj.get("type", "") == "pick" and int(pj["order"]) == o.id:
+			have += int((pj["cart"] as Dictionary).get(pid, 0))
 		if have + stock_of(pid) < o.items[pid]:
 			return true
 	return false
@@ -288,8 +311,8 @@ func select_order(id: int) -> bool:
 	var o := orders[id]
 	if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 		return false
-	if o.picker > 0 or o.packer != 0:
-		return false   # bir çalışan üzerinde çalışıyor
+	if o.picker == Automation.ROBOT or o.packer != 0:
+		return false   # robot üzerinde çalışıyor
 	if active_order_id >= 0 and orders.has(active_order_id) and active_order_id != id:
 		var prev := orders[active_order_id]
 		if prev.status == Order.Status.PICKING:
@@ -332,6 +355,19 @@ func on_conveyor(order_id: int) -> bool:
 		if pkg["order_id"] == order_id:
 			return true
 	return false
+
+
+## Raflardan n adet düşer (robot ve çevrimdışı toplama). Alınan adedi döner.
+func take_stock(pid: String, n: int) -> int:
+	var need := n
+	for id in shelves_for(pid):
+		var sh := shelves[id]
+		var t := mini(need, sh.count)
+		sh.take(t)
+		need -= t
+		if need <= 0:
+			break
+	return n - need
 
 
 ## Raftan bir ürün al. Sonuç: "ok", "unassigned", "cart_full", "empty".
@@ -461,65 +497,6 @@ func buy_zone(id: String) -> String:
 	grid.unlock_zone(id)
 	events.append({"type": "zone_bought", "zone": id})
 	return "ok"
-
-
-# --- Çalışanlar ---------------------------------------------------------------------
-
-## İşe alım ekranı için yeni adaylar: farklı hız, taşıma, paketleme ve maaş.
-func roll_candidates() -> void:
-	candidates.clear()
-	var used: Array[String] = []
-	for w in workers:
-		used.append(w.name)
-	for i in data.bal_int("candidate_count"):
-		var walk := snappedf(hire_rng.randf_range(3.0, 5.5), 0.1)
-		var cap := hire_rng.randi_range(3, 8)
-		var pack := snappedf(hire_rng.randf_range(0.7, 1.5), 0.05)
-		var salary := int(round(25 + walk * 6 + cap * 4 + pack * 20 + hire_rng.randi_range(-8, 8)))
-		var name := data.worker_names[hire_rng.randi_range(0, data.worker_names.size() - 1)]
-		var tries := 0
-		while name in used and tries < 20:
-			name = data.worker_names[hire_rng.randi_range(0, data.worker_names.size() - 1)]
-			tries += 1
-		used.append(name)
-		candidates.append({"name": name, "walk_speed": walk, "capacity": cap, "pack_skill": pack, "salary": salary})
-
-
-func can_hire() -> bool:
-	return workers.size() < data.bal_int("max_workers")
-
-
-func hire(index: int) -> Worker:
-	if not can_hire() or index < 0 or index >= candidates.size():
-		return null
-	var w := Worker.from_candidate(candidates.pop_at(index), next_worker_id, START_PLAYER + Vector2i(-1, 0))
-	next_worker_id += 1
-	workers.append(w)
-	events.append({"type": "hired", "worker": w.id})
-	return w
-
-
-func fire(worker_id: int) -> bool:
-	var w := worker_by_id(worker_id)
-	if w == null:
-		return false
-	WorkerAI._abort(self, w)
-	workers.erase(w)
-	return true
-
-
-func worker_by_id(worker_id: int) -> Worker:
-	for w in workers:
-		if w.id == worker_id:
-			return w
-	return null
-
-
-func total_salaries() -> int:
-	var n := 0
-	for w in workers:
-		n += w.salary(data)
-	return n
 
 
 # --- Stok ve tedarik ---------------------------------------------------------------
@@ -742,5 +719,5 @@ func snapshot() -> Dictionary:
 		"player": player.to_dict(), "grid": grid.to_dict(), "rng": str(rng.state),
 		"orders": os, "ramps": ramps.duplicate(true), "next_order_at": next_order_at,
 		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
-		"workers": workers.map(func(w: Worker) -> Dictionary: return w.to_dict()),
+		"automation": automation.duplicate(), "robots": robots.duplicate(true),
 		"next_id": generator.next_id, "day_stats": day_stats.duplicate()}

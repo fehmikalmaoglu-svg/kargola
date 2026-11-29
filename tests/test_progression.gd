@@ -26,7 +26,6 @@ func test_unlocks_cover_all_content() -> bool:
 	assert_eq(products, data.product_order.size(), "her ürün bir seviyede açılır")
 	assert_eq(carriers, data.carrier_order.size(), "her firma bir seviyede açılır")
 	assert_eq(zones, 3, "3 satın alınabilir bölge")
-	assert_true("taper" in Progression.unlocks_at(data, 4)["pieces"], "bantlama makinesi Sv 4")
 	return true
 
 
@@ -57,14 +56,13 @@ func test_multi_level_jump_emits_each() -> bool:
 		if e["type"] == "level_up":
 			n += 1
 	assert_eq(n, 3, "her seviye için ayrı olay")
-	assert_true(s.piece_unlocked("taper"), "bantlama açık")
 	return true
 
 
 func test_piece_locked_until_level() -> bool:
 	var s := GameState.new_game(data, 3)
 	assert_true(s.piece_unlocked("rack"), "raf açık")
-	assert_false(s.piece_unlocked("taper"), "bantlama kilitli")
+	assert_true(s.piece_unlocked("table"), "masa açık")
 	return true
 
 
