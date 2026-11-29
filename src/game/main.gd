@@ -193,6 +193,7 @@ func _build_environment() -> void:
 	sun.shadow_opacity = 0.9
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_blend_splits = true   # gölge katmanları arasında ani geçiş olmasın
 	add_child(sun)
 	_sun = sun
 	# Karşı yönden gölgesiz, hafif serin dolgu ışığı: gölgede kalan yerler okunur kalsın.
@@ -499,7 +500,9 @@ const DAYLIGHT := [
 func _update_daylight() -> void:
 	if _sun == null:
 		return
-	var m := float(state.clock.minute_of_day())
+	# Kesirli dakika: güneş her karede biraz döner; tam dakikada sıçramadığı için gölgeler
+	# takılmadan, akıcı kayar.
+	var m := fmod(state.clock.minute_f(), float(GameClock.MINUTES_PER_DAY))
 	var i := 0
 	while i < DAYLIGHT.size() - 2 and m > float(DAYLIGHT[i + 1][0]):
 		i += 1
