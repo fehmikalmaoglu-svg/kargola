@@ -53,6 +53,8 @@ func _init(game_state: GameState) -> void:
 	nv.add_child(_next_body)
 	v.add_child(next_card)
 
+	if state.data.zone_order.is_empty():
+		return   # sabit salon: satın alınacak bölge yok
 	var z := VBoxContainer.new()
 	z.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	z.add_theme_constant_override("separation", 8)

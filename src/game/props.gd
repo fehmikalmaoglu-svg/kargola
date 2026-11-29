@@ -7,8 +7,8 @@ const WOOD := Color("#C89A62")
 const WOOD_DARK := Color("#9C7246")
 const METAL := Color("#8E959E")
 const METAL_DARK := Color("#4A5059")
-const RACK_UPRIGHT := Color("#2F5D9E")
-const RACK_BEAM := Color("#E0782B")
+const RACK_UPRIGHT := Color("#E9731C")
+const RACK_BEAM := Color("#24456E")
 const CARTON := Color("#C8A06A")
 const TAPE := Color("#E9D9A8")
 const HAZARD := Color("#F2C230")
@@ -165,7 +165,7 @@ static func hazard_strip(parent: Node3D, length: float, thick: Vector2, pos: Vec
 
 # --- Depo parçaları (kökeni ayak izinin ortası; önü +z) ----------------------------------
 
-## Mavi dikmeli, turuncu kirişli 3 katlı raf. fill 0..1 doluluk, col ürün rengi.
+## Turuncu dikmeli, lacivert kirişli 3 katlı palet rafı. fill 0..1 doluluk, col ürün rengi.
 static func rack(fill: float, col: Color) -> Node3D:
 	var root := Node3D.new()
 	var h := 2.2
@@ -203,13 +203,8 @@ static func table() -> Node3D:
 	for i in 4:
 		box(root, Vector3(0.7, 0.025, 0.55), CARTON.darkened(0.05 * i), Vector3(-0.45, 0.25 + i * 0.027, 0))
 	carton(root, Vector3(0.4, 0.3, 0.35), Vector3(0.45, 0.235, 0))
-	# Monitör
-	box(root, Vector3(0.18, 0.02, 0.14), METAL_DARK, Vector3(-0.55, top_y + 0.04, -0.25))
-	box(root, Vector3(0.04, 0.28, 0.04), METAL_DARK, Vector3(-0.55, top_y + 0.17, -0.27))
-	box(root, Vector3(0.56, 0.36, 0.04), RUBBER, Vector3(-0.55, top_y + 0.38, -0.25))
-	var screen := box(root, Vector3(0.5, 0.3, 0.01), Color("#8FD3FF"), Vector3(-0.55, top_y + 0.38, -0.225))
-	screen.material_override = mat(Color("#8FD3FF"), false, 0.6)
-	box(root, Vector3(0.42, 0.02, 0.14), Color("#30343A"), Vector3(-0.55, top_y + 0.04, 0.05))
+	# Klavye (ekran ayrı: TableScreen)
+	box(root, Vector3(0.42, 0.02, 0.14), Color("#30343A"), Vector3(-0.55, top_y + 0.04, 0.12))
 	# Bant makinesi, etiket yazıcı
 	box(root, Vector3(0.22, 0.1, 0.12), Color("#C0392B"), Vector3(0.1, top_y + 0.08, -0.2))
 	cyl(root, 0.06, 0.05, TAPE, Vector3(0.1, top_y + 0.16, -0.2)).rotation_degrees.x = 90
@@ -322,47 +317,139 @@ static func pallet(parent: Node3D, pos: Vector3) -> void:
 		box(parent, Vector3(0.82, 0.03, 0.22), WOOD, pos + Vector3(0, 0.095, -0.72 + i * 0.36))
 
 
-## Firma alanı (1x2, kökeni ayak izinin ortası): zeminde firma renginde çerçeveli alan ve adı,
-## duvar tarafında rampa sacı, banttan inen eğimli oluk ve bant üstünde ayırma kolu ("Paddle").
+## Firma alanı (4x3, kökeni ayak izinin ortası): zeminde firma renginde yarı saydam alan, kalın
+## çerçeve ve köşe işaretleri, yerde firma adı, batı kenarında kızağın indiği palet, tavandan
+## sarkan tabela. "Stack" düğümü paletin üstünde.
 static func ramp(col: Color, title: String = "") -> Node3D:
 	var root := Node3D.new()
-	box(root, Vector3(0.98, 0.006, 1.98), Color(col.r, col.g, col.b, 0.2), Vector3(0, 0.004, 0))
-	for sz in [-0.97, 0.97]:
-		box(root, Vector3(0.98, 0.012, 0.05), col, Vector3(0, 0.007, sz))
-	box(root, Vector3(0.05, 0.012, 1.98), col, Vector3(-0.47, 0.007, 0))
-	# Rampa sacı (duvar dibinde)
-	box(root, Vector3(0.26, 0.1, 1.5), Color("#5B6068"), Vector3(0.36, 0.05, 0))
-	hazard_strip(root, 1.5, Vector2(0.06, 0.02), Vector3(0.24, 0.1, 0), true)
-	for sz in [-0.82, 0.82]:
-		box(root, Vector3(0.12, 0.3, 0.2), RUBBER, Vector3(0.46, 0.25, sz))
-	# Eğimli oluk: bant kenarından (x=-0.72) alana iner
-	var chute := Node3D.new()
-	chute.position = Vector3(-0.5, 0.3, 0)
-	chute.rotation.z = -0.5
-	box(chute, Vector3(0.5, 0.03, 0.62), METAL, Vector3.ZERO)
-	for k in 4:
-		cyl(chute, 0.025, 0.6, Color("#B7BDC4"), Vector3(-0.18 + k * 0.12, 0.03, 0), 6).rotation_degrees.x = 90
-	for sz in [-0.32, 0.32]:
-		box(chute, Vector3(0.5, 0.1, 0.03), METAL_DARK, Vector3(0, 0.05, sz))
-	root.add_child(chute)
-	for sz in [-0.25, 0.25]:
-		box(root, Vector3(0.04, 0.2, 0.04), METAL_DARK, Vector3(-0.3, 0.1, sz))
-	# Ayırma kolu: bandın uzak kenarında menteşeli
-	var paddle := Node3D.new()
-	paddle.name = "Paddle"
-	paddle.position = Vector3(-1.28, BELT_TOP + 0.09, 0.3)
-	box(paddle, Vector3(0.05, 0.14, 0.62), Color("#F2C230"), Vector3(0, 0, -0.31))
-	cyl(paddle, 0.04, 0.22, METAL_DARK, Vector3(0, 0.02, 0), 8)
-	root.add_child(paddle)
+	box(root, Vector3(3.96, 0.006, 2.96), Color(col.r, col.g, col.b, 0.22), Vector3(0, 0.004, 0))
+	for sz in [-1.45, 1.45]:
+		box(root, Vector3(3.96, 0.012, 0.08), col, Vector3(0, 0.008, sz))
+	for sx in [-1.95, 1.95]:
+		box(root, Vector3(0.08, 0.012, 2.96), col, Vector3(sx, 0.008, 0))
+	# Kızağın indiği palet (batı kenarı)
+	pallet(root, Vector3(-1.05, 0, 0))
+	# Kapı önü tampon ve sarı-siyah eşik (doğu kenarı)
+	hazard_strip(root, 2.6, Vector2(0.1, 0.02), Vector3(1.8, 0.012, 0), true)
 	if title != "":
-		var l := label(title.replace("i", "İ").to_upper(), 46, false)
+		var t := title.replace("i", "İ").to_upper()
+		var l := label(t, 90, false)
 		l.no_depth_test = false
 		l.outline_size = 0
-		l.modulate = Color(col.r, col.g, col.b, 0.75)
-		l.rotation_degrees = Vector3(-90, 90, 0)
-		l.position = Vector3(-0.05, 0.015, 0)
+		l.modulate = Color(col.r, col.g, col.b, 0.55)
+		l.rotation_degrees = Vector3(-90, 0, 0)
+		l.position = Vector3(0.7, 0.015, 0.6)
 		root.add_child(l)
-	return bake(root)
+	var out := bake(root)
+	if title != "":
+		# Tavandan sarkan tabela (kameraya döner)
+		var sign := Node3D.new()
+		sign.name = "Sign"
+		sign.position = Vector3(0.3, 2.75, 0)
+		for sx in [-0.5, 0.5]:
+			cyl(sign, 0.01, 0.6, METAL_DARK, Vector3(sx, 0.55, 0), 4)
+		box(sign, Vector3(1.5, 0.42, 0.05), col, Vector3.ZERO)
+		var sl := label(title.replace("i", "İ").to_upper(), 46, false)
+		sl.outline_size = 0
+		sl.modulate = Color.WHITE
+		sl.position = Vector3(0, 0, 0.03)
+		sign.add_child(sl)
+		out.add_child(sign)
+	var stack := Node3D.new()
+	stack.name = "Stack"
+	stack.position = Vector3(-1.05, 0.11, 0)
+	out.add_child(stack)
+	return out
+
+
+## Ayırıcı (2 x n, kökeni ayak izinin ortası): batı sütunda kuzeye uzanan bant (omurga), her firma
+## alanının hizasında doğuya inen rulolu kızak ve omurganın üstünde menteşeli ayırma kolu
+## ("Paddle_<firma>"). drops: firma -> omurga boyunca yerel z.
+static func sorter(length: float, drops: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var spine := conveyor(length + 0.6)
+	spine.position = Vector3(-0.5, 0, 0.3)
+	root.add_child(spine)
+	for cid: String in drops:
+		var z: float = drops[cid]
+		var chute := Node3D.new()
+		chute.position = Vector3(0.45, BELT_TOP - 0.17, z)
+		chute.rotation.z = -0.28
+		box(chute, Vector3(1.1, 0.04, 0.6), METAL, Vector3.ZERO)
+		for k in 6:
+			cyl(chute, 0.03, 0.56, Color("#C3C8CE"), Vector3(-0.45 + k * 0.18, 0.04, 0), 6).rotation_degrees.x = 90
+		for sz in [-0.31, 0.31]:
+			box(chute, Vector3(1.1, 0.12, 0.03), HAZARD, Vector3(0, 0.07, sz))
+		root.add_child(chute)
+		for sz in [-0.22, 0.22]:
+			box(root, Vector3(0.05, 0.22, 0.05), METAL_DARK, Vector3(0.9, 0.11, z + sz))
+	var out := bake(root)
+	for cid: String in drops:
+		var z: float = drops[cid]
+		var paddle := Node3D.new()
+		paddle.name = "Paddle_" + cid
+		paddle.position = Vector3(-0.78, BELT_TOP + 0.09, z + 0.3)
+		box(paddle, Vector3(0.05, 0.14, 0.6), HAZARD, Vector3(0, 0, -0.3))
+		cyl(paddle, 0.04, 0.22, METAL_DARK, Vector3(0, 0.02, 0), 8)
+		out.add_child(paddle)
+		# Kol menteşesinin üstünde küçük sinyal lambası
+		var lamp := ball(null, 0.05, Color("#3DDC84"), Vector3(-0.85, BELT_TOP + 0.3, z + 0.3), 6)
+		lamp.material_override = mat(Color("#3DDC84"), false, 1.5)
+		out.add_child(lamp)
+	return out
+
+
+## Salon içi ofis (4x4, kökeni ayak izinin ortası): alçak cam bölme, masalar, bilgisayarlar,
+## dolap, bitki. Kuzey kenarında salona bakan canlı pano için "Board" noktası.
+static func office() -> Node3D:
+	var root := Node3D.new()
+	var w := 3.96
+	var d := 3.96
+	var frame := Color("#3A4048")
+	box(root, Vector3(w, 0.05, d), Color("#8FA8C0"), Vector3(0, 0.025, 0))
+	# Alçak dolu taban + cam bölme (kuzey ve doğu); güneyi açık
+	for spec: Array in [[Vector3(w, 0.5, 0.08), Vector3(0, 0.25, -d * 0.5)], [Vector3(0.08, 0.5, d), Vector3(w * 0.5, 0.25, 0)]]:
+		box(root, spec[0], Color("#E9E4DA"), spec[1])
+	var glass := mat(Color("#BFE0F2", 0.3))
+	for spec: Array in [[Vector3(w, 1.5, 0.04), Vector3(0, 1.25, -d * 0.5)], [Vector3(0.04, 1.5, d - 1.1), Vector3(w * 0.5, 1.25, 0.55)]]:
+		var g := box(null, spec[0], Color.WHITE, spec[1])
+		g.material_override = glass
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(g)
+	for i in 5:
+		box(root, Vector3(0.06, 2.0, 0.06), frame, Vector3(-w * 0.5 + i * w / 4.0, 1.0, -d * 0.5))
+	for i in 4:
+		box(root, Vector3(0.06, 2.0, 0.06), frame, Vector3(w * 0.5, 1.0, -d * 0.5 + 1.1 + i * (d - 1.1) / 3.0))
+	box(root, Vector3(w, 0.06, 0.08), frame, Vector3(0, 2.0, -d * 0.5))
+	box(root, Vector3(0.08, 0.06, d - 1.1), frame, Vector3(w * 0.5, 2.0, 0.55))
+	# Masalar ve bilgisayarlar (ekranlar kameraya, güneye bakar)
+	for i in 2:
+		var dx := -0.9 + i * 1.6
+		var dz := -0.6
+		box(root, Vector3(1.3, 0.05, 0.7), Color("#E9E4DA"), Vector3(dx, 0.75, dz))
+		for sx in [-0.6, 0.6]:
+			box(root, Vector3(0.05, 0.72, 0.6), frame, Vector3(dx + sx, 0.37, dz))
+		box(root, Vector3(0.5, 0.32, 0.04), RUBBER, Vector3(dx, 1.0, dz - 0.15))
+		var scr := box(root, Vector3(0.44, 0.26, 0.01), Color("#8FD3FF"), Vector3(dx, 1.0, dz - 0.127))
+		scr.material_override = mat(Color("#8FD3FF"), false, 0.6)
+		box(root, Vector3(0.46, 0.06, 0.46), Color("#2F6FD6"), Vector3(dx, 0.48, dz + 0.6))
+		box(root, Vector3(0.46, 0.5, 0.06), Color("#2F6FD6"), Vector3(dx, 0.75, dz + 0.85))
+		cyl(root, 0.04, 0.42, frame, Vector3(dx, 0.24, dz + 0.6), 6)
+	# Dosya dolapları (batı), bitki (güneydoğu), su sebili
+	for i in 3:
+		box(root, Vector3(0.45, 1.3, 0.5), Color("#9AA3AD").darkened(i * 0.05), Vector3(-w * 0.5 + 0.3, 0.65, 0.3 + i * 0.52))
+	cyl(root, 0.2, 0.35, Color("#C9844F"), Vector3(w * 0.5 - 0.35, 0.18, d * 0.5 - 0.35), 10)
+	ball(root, 0.38, Color("#4F8F3F"), Vector3(w * 0.5 - 0.35, 0.65, d * 0.5 - 0.35), 7)
+	box(root, Vector3(0.32, 0.9, 0.32), Color("#ECECEC"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.35))
+	cyl(root, 0.14, 0.4, Color("#8FC6F0"), Vector3(w * 0.5 - 0.35, 1.1, -d * 0.5 + 0.35), 10)
+	var out := bake(root)
+	var sign := label("OFİS", 54, false)
+	sign.outline_size = 0
+	sign.modulate = Color("#1F2328")
+	sign.position = Vector3(w * 0.5 + 0.03, 1.75, -0.2)
+	sign.rotation_degrees.y = 90
+	out.add_child(sign)
+	return out
 
 
 ## Yerde duran bant (uzunluk z ekseninde). Üst yüzü BELT_TOP yüksekliğinde.

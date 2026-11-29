@@ -17,15 +17,12 @@ func test_ten_levels_and_thresholds() -> bool:
 func test_unlocks_cover_all_content() -> bool:
 	var products := 0
 	var carriers := 0
-	var zones := 0
 	for lvl in range(1, 11):
 		var u := Progression.unlocks_at(data, lvl)
 		products += u["products"].size()
 		carriers += u["carriers"].size()
-		zones += u["zones"].size()
 	assert_eq(products, data.product_order.size(), "her ürün bir seviyede açılır")
 	assert_eq(carriers, data.carrier_order.size(), "her firma bir seviyede açılır")
-	assert_eq(zones, 3, "3 satın alınabilir bölge")
 	return true
 
 
@@ -66,22 +63,22 @@ func test_piece_locked_until_level() -> bool:
 	return true
 
 
-func test_buy_zone_rules() -> bool:
+func test_buy_rack_rules() -> bool:
 	var s := GameState.new_game(data, 3)
-	assert_eq(s.buy_zone("nope"), "unknown")
-	assert_eq(s.buy_zone("east"), "level", "seviye yetmez")
-	s.add_xp(data.levels[2])
 	s.money = 100
-	assert_eq(s.buy_zone("east"), "money", "para yetmez")
-	s.money = 2000
-	var cell := Vector2i(14, 3)
-	assert_false(s.grid.is_walkable(cell), "önce kapalı")
-	assert_eq(s.buy_zone("east"), "ok")
-	assert_eq(s.money, 500, "bedel düştü")
-	assert_eq(s.day_stats["investments"], 1500, "gün raporuna yazıldı")
-	assert_true(s.grid.is_walkable(cell), "bölge açıldı")
-	assert_true(s.grid.find_path(s.player.cell, cell).size() > 0, "yürünebilir")
-	assert_eq(s.grid.place("rack", cell, 0) > 0, true, "yeni bölgeye raf konur")
-	assert_eq(s.buy_zone("east"), "owned", "ikinci kez alınmaz")
-	assert_eq(s.buy_zone("south"), "level", "güney Sv 5")
+	assert_eq(s.buy_rack(), "money", "para yetmez")
+	s.money = 100000
+	var p0 := s.rack_price()
+	var slot := s.next_rack_slot()
+	assert_eq(slot, GameState.RACK_SLOTS[GameState.START_RACK_COUNT], "sıradaki raf yeri")
+	assert_eq(s.buy_rack(), "ok")
+	assert_eq(s.money, 100000 - p0, "bedel düştü")
+	assert_eq(s.day_stats["investments"], p0, "gün raporuna yazıldı")
+	assert_true(s.grid.object_at(slot) >= 0, "raf yerine kondu")
+	assert_true(s.rack_price() > p0, "sonraki raf daha pahalı")
+	while s.buy_rack() == "ok":
+		pass
+	assert_eq(s.buy_rack(), "full", "raf yerleri doldu")
+	assert_eq(s.shelves.size(), GameState.RACK_SLOTS.size(), "12 raf")
+	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "bütün raflara yol var")
 	return true

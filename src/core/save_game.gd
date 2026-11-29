@@ -134,6 +134,8 @@ static func from_dict(data: GameData, raw: Dictionary) -> Dictionary:
 	if err != "":
 		return _fail("Kayıt bozuk: " + err)
 	var gs := _build(data, d)
+	if gs == null:
+		return _fail("Depo yeni salon düzenine geçti; eski kayıt bu düzene taşınamıyor")
 	err = _check_consistency(gs)
 	if err != "":
 		return _fail("Kayıt tutarsız: " + err)
@@ -308,6 +310,8 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.generator = OrderGenerator.new(data)
 	gs.generator.next_id = int(d["next_order_id"])
 	gs.grid = WarehouseGrid.from_dict(d["grid"])
+	if gs.grid.size != WarehouseGrid.HALL_SIZE:
+		return null   # eski serbest inşa düzeni: yeni salona taşınamaz
 	for s: Dictionary in d["shelves"]:
 		gs.shelves[int(s["id"])] = Shelf.from_dict(s)
 	gs.player = Agent.from_dict(d["player"])

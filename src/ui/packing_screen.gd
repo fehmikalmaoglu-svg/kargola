@@ -28,7 +28,7 @@ func _init(game_state: GameState) -> void:
 	visible = false
 	add_theme_stylebox_override("panel", UiStyle.shadowed(UiStyle.panel(UiStyle.BG, 16, 0), 24))
 	set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	offset_left = 324
+	offset_left = 284
 	offset_right = -12
 	offset_bottom = -12
 	offset_top = -12

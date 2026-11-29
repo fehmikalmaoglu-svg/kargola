@@ -1,16 +1,28 @@
 extends TestCase
 
 
+## Bölge mekanizması testleri için eski 4 bölgeli ızgara (oyunda artık tek salon var).
+func _zoned() -> WarehouseGrid:
+	var g := WarehouseGrid.new(Vector2i(24, 20))
+	g.add_zone("start", Rect2i(0, 0, 12, 10), true)
+	g.add_zone("east", Rect2i(12, 0, 12, 10), false)
+	g.add_zone("south", Rect2i(0, 10, 12, 10), false)
+	g.add_zone("southeast", Rect2i(12, 10, 12, 10), false)
+	return g
+
+
 func test_default_layout_zones() -> bool:
 	var g := WarehouseGrid.create_default()
-	assert_eq(g.zones.size(), 4, "4 bölge")
-	assert_true(g.is_unlocked(Vector2i(0, 0)), "başlangıç açık")
-	assert_false(g.is_unlocked(Vector2i(12, 0)), "doğu kapalı")
+	assert_eq(g.zones.size(), 1, "tek salon")
+	assert_eq(g.size, WarehouseGrid.HALL_SIZE, "22x13")
+	assert_true(g.is_unlocked(Vector2i(21, 12)), "her yer açık")
+	var z := _zoned()
+	assert_false(z.is_unlocked(Vector2i(12, 0)), "bölge mekanizması: doğu kapalı")
 	return true
 
 
 func test_place_only_on_open_free_cells() -> bool:
-	var g := WarehouseGrid.create_default()
+	var g := _zoned()
 	assert_eq(g.can_place("rack", Vector2i(2, 2), 0), WarehouseGrid.PlaceResult.OK, "açık bölgeye")
 	var id := g.place("rack", Vector2i(2, 2), 0)
 	assert_true(id > 0, "yerleşti")
@@ -33,7 +45,7 @@ func test_rotation_footprint_and_access() -> bool:
 
 
 func test_move_and_remove() -> bool:
-	var g := WarehouseGrid.create_default()
+	var g := _zoned()
 	var a := g.place("rack", Vector2i(1, 1), 0)
 	var b := g.place("rack", Vector2i(4, 1), 0)
 	assert_eq(g.move(a, Vector2i(3, 1), 0), WarehouseGrid.PlaceResult.OCCUPIED, "başkasının üstüne taşınmaz")
@@ -92,7 +104,7 @@ func test_no_diagonal_corner_cutting() -> bool:
 
 
 func test_grid_roundtrip() -> bool:
-	var g := WarehouseGrid.create_default()
+	var g := _zoned()
 	g.place("rack", Vector2i(1, 1), 0)
 	g.place("table", Vector2i(6, 6), 2)
 	g.unlock_zone("south")

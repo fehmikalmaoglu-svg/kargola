@@ -27,10 +27,29 @@ func _initialize() -> void:
 	main._management.close_window()
 	print("closed: any tab visible=", main._management.tabs.any(func(t: Control) -> bool: return t.visible))
 
-	main._build_tab.place_requested.emit(0)
+	# Raflar sekmesi: sıradaki yere raf satın al, sahnede görünür
+	st.money = 5000
+	main._open_management(2)
 	await _frames(1)
-	print("build mode=", main._build_mode, " piece=", main._piece, " bar=", main._build_bar.visible)
-	main._set_build_mode(false)
+	var rt: RackTab = main._rack_tab
+	print("racks tab: summary='", rt._summary.text, "' price='", rt._price.text, "' slots=", rt._slots.get_child_count())
+	var slot := st.next_rack_slot()
+	rt._buy.pressed.emit()
+	await _frames(1)
+	main._process(0.05)
+	var new_id: int = st.grid.object_at(slot)
+	print("  bought: id=", new_id, " visual=", main._visuals.has(new_id), " summary='", rt._summary.text, "' msg='", main._message.text, "'")
+	main._management.close_window()
+	# Ofise tıklamak Depo yönetimini açar
+	main._play_click(GameState.OFFICE_CELL + Vector2i(1, 1))
+	print("office click: management=", main._management.visible)
+	main._management.close_window()
+	# Sahnedeki ekranlar
+	await _frames(2)
+	print("screens: board=", main._board != null, " rows visible=", main._board._rows.filter(func(r: Dictionary) -> bool: return (r["panel"] as Control).visible).size(),
+		" clock='", main._board._clock.text, "' table idle=", main._table_screen._idle.visible, " '", main._table_screen._ready_count.text, "'")
+	print("  walls=", main._building._sides.size(), " lamps=", main._building._lights.size(), " sorter paddles=",
+		main._visuals[grid_first(main, "sorter")].find_children("Paddle_*", "", true, false).size())
 
 	main._toggle_settings()
 	await _frames(1)
@@ -60,6 +79,8 @@ func _initialize() -> void:
 	print("go to table: moving=", st.player.is_moving(), " pending=", main._pending)
 	st.player.stop()
 	main._pending = {}
+	main._refresh_ui()
+	print("table screen: busy=", main._table_screen._busy.visible, " code='", main._table_screen._code.text, "' next='", main._table_screen._next.text, "' box='", main._table_screen._box.text, "'")
 	main._try_open_packing()
 	await _frames(1)
 	var ps: PackingScreen = main._packing
@@ -78,8 +99,12 @@ func _initialize() -> void:
 ", " / "), "'")
 	print("  steps: ", ps._steps.map(func(l: Label) -> String: return l.text), " label='", ps._label_preview.text, "'")
 	await _shot("packing")
+	main._refresh_ui()
+	print("  table screen next='", main._table_screen._next.text, "'")
 	ps._on_send()
 	await _frames(1)
+	var path: PackedVector3Array = main._belt_path(o.carrier_id)
+	print("  belt path: ", path.size(), " pts, end=", path[path.size() - 1].snappedf(0.1))
 	print("  after send visible=", ps.visible, " cam focused=", main._cam.focused, " pack_view=", main._pack_view)
 	main._refresh_ui()
 	print("  after send status='", (row["status"] as Label).text, "'")

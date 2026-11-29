@@ -32,6 +32,8 @@
 		"packer_minutes": 15,
 		"putaway_minutes": 8,
 		"rent_per_day": 80,
+		"rack_price": 400,
+		"rack_price_step": 100,
 		"max_workers": 8,
 		"candidate_count": 3,
 		"action_minutes": 0.5,
@@ -41,11 +43,7 @@
 		"mastery_salary_bonus": 4
 	},
 	"levels": [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200],
-	"zones": [
-		{ "id": "east", "name": "Doğu kanadı", "level": 3, "price": 1500 },
-		{ "id": "south", "name": "Güney kanadı", "level": 5, "price": 3000 },
-		{ "id": "southeast", "name": "Güneydoğu kanadı", "level": 7, "price": 5000 }
-	],
+	"zones": [],
 	"piece_levels": { "rack": 1, "table": 1 },
 	"automation": [
 		{ "id": "tape_machine", "name": "Otomatik bant makinesi", "price": 800, "icon": "tape",

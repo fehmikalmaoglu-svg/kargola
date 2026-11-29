@@ -1,6 +1,7 @@
 # Kargola
 
-İzometrik 3D depo ve kargo yönetim simülasyonu. Godot 4.7 + GDScript, Compatibility (WebGL 2), tek iş parçacıklı Web dışa aktarımı.
+İzometrik 3D depo ve kargo yönetim simülasyonu. Godot 4.7 + GDScript, Forward+ (masaüstü; SSAO, ışıma, ACES ton eşleme).
+Arayüz 1920x1080 tabanlıdır, pencere boyuna göre ölçeklenir.
 
 ## Yapı
 
@@ -25,7 +26,7 @@ navmesh'e ihtiyaç yok.
 ## Çalıştırma ve kontroller
 
 Godot'ta projeyi aç ve F5. Eğik perspektif kamera yalnızca fareyle: sol sürükle kaydır · sağ sürükle
-döndür (bırakılan açıda kalır) · tekerlek yakınlaştır. Sol tık: yürü / raftan al · B: inşa modu (T parça, R döndür, nesneye tık: taşı, Esc iptal) ·
+döndür (bırakılan açıda kalır) · tekerlek yakınlaştır. Sol tık: yürü / raftan al · ofise tık: Depo yönetimi · Esc: pencereyi kapat ·
 Boşluk: duraklat · 1/2/3: 1x/2x/4x.
 
 Görsel kontrol: `godot --path . --script res://tools/screenshot.gd -- <klasör>` sahneyi açıp
@@ -35,17 +36,21 @@ ekran görüntüleri kaydeder.
 
 - **Arayüz** (Claude Design taslağından): açık krem tema `src/ui/ui_style.gd`, kodla çizilen simgeler
   `src/ui/icon.gd`. Üstte kartlı bar (kasa, memnuniyet, saat, hız, açık sipariş, firma alım saatleri),
-  solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · İnşa · Depo ve seviye sekmeleri,
+  solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · Raflar · Depo ve seviye sekmeleri,
   dişli altında kayıt ayarları.
 - **3B:** model dosyası yok; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
   `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
   Kameraya bakan duvarlar alçalır.
-- **Gün ışığı:** güneş mesai boyunca döner ve renk değiştirir (sabah ılık, akşam turuncu, 20:00'ye doğru
-  alacakaranlık); akşamüstü sokak lambaları, depo içi ışıklar ve ofis pencereleri yanar.
-- **Çevre:** binanın batısında camlı ofis eki, iki otopark, bisiklet parkı. Rafların önü koridor olarak
-  boyanır (sarı şerit, koridor harfi); fare altındaki nesnenin dış çizgisi sarı çizilir.
-- **Bant:** masadan rampalara giden yer bandı ızgarada sabit bir nesnedir (x=10, y=1..8; uçları geçit).
-  Eski kayıtlara yüklenirken eklenir, üstünde kalan karakterler yakın boş kareye alınır.
+- **Sabit salon** (22x13, genişletme yok): arkada üç sıra 12 raf yeri (5 raf hazır, gerisi Raflar
+  sekmesinden satın alınır), ön solda camlı ofis (tıklayınca Depo yönetimi), yanında paketleme masası,
+  masadan doğuya yatay bant, bandın sonunda ayırıcı omurgası ve her firmaya inen kızaklar, doğu
+  duvarı boyunca 4x3 firma alanları ve mal kabul. Kamyonlar doğudaki sahadan kapılara geri geri yanaşır.
+- **Işık:** tavandan sarkan 15 sıcak lamba gündüz de yanar, akşam güçlenir; güneş mesai boyunca döner ve
+  renk değiştirir, akşam dışarısı kararır. Rafların önü koridor olarak boyanır (sarı şerit, koridor
+  harfi); fare altındaki nesnenin dış çizgisi sarı çizilir.
+- **Ekranlar:** ofis camında canlı sipariş panosu (`src/game/live_board.gd`: en acil 5 sipariş, günün
+  sayıları, firma kamyonlarına kalan süre) ve masada küçük ekran (`src/game/table_screen.gd`: sipariş,
+  kalemler ✓, önerilen kutu, sıradaki adım). İkisi de SubViewport'tan sahneye doku olarak basılır.
 - **Tedarik:** adetle sipariş (adetler kolilere bölünür), otomatik tedarik anahtarı (stok + yoldaki
   eşiğin altına inince sipariş). **Siparişler:** K-gün-sıra numarası, teslimde 1-5 yıldız, son gönderilenler.
   Bant firma alanlarına ayırma kollarıyla dağıtır.
@@ -61,13 +66,13 @@ ekran görüntüleri kaydeder.
 
 ## Seviye ve kayıt
 
-- **Seviye:** 10 depo seviyesi; XP eşikleri, ürün/firma açılışları, bölgeler (`zones`) ve inşa
-  parçası seviyeleri (`piece_levels`) `data/game_data.json` içinde. Mantık: `src/core/progression.gd`.
+- **Seviye:** 10 depo seviyesi; XP eşikleri, ürün/firma açılışları ve raf fiyatları (`rack_price`,
+  `rack_price_step`) `data/game_data.json` içinde. Mantık: `src/core/progression.gd`.
 - **Kayıt biçimi:** `src/core/save_game.gd`. Dosyada `version` (biçim), `game_version` ve
   `saved_at` bulunur. Eski biçimler `migrate()` ile güncellenir, bozuk dosya `validate()` ile
-  çökmeden reddedilir. RNG durumu metin olarak, Godot'nun JSON okuyucusunun yuvarladığı
+  çökmeden reddedilir. Serbest inşa dönemindeki (salon öncesi) kayıtlar yüklenmez, yeni oyun başlar. RNG durumu metin olarak, Godot'nun JSON okuyucusunun yuvarladığı
   ondalıklar `f64:<bitler>` olarak saklanır; böylece yüklenen oyun birebir aynı devam eder.
-- **Otomatik kayıt:** `user://kargola_save.json` (Web'de tarayıcı deposu) — gün sonunda, yeni
+- **Otomatik kayıt:** `user://kargola_save.json` — gün sonunda, yeni
   günde, 2 dakikada bir, pencere odaktan çıkınca. Önceki kayıt `.bak.json` olarak saklanır.
   Dişli (ayarlar) menüsünden dosyaya indirilir ve dosyadan yüklenir.
 - **Çevrimdışı:** `src/core/offline.gd`. En fazla 12 saat sayılır; 12 saat bir mesai kadar
@@ -84,11 +89,3 @@ $env:GODOT = "C:\yol\Godot_v4.7.2-stable_win64_console.exe"
 ```
 
 Yeni test: `tests/test_<konu>.gd` oluştur, `extends TestCase`, metotlar `func test_x() -> bool:` ve son satır `return true`.
-
-## Web dışa aktarımı
-
-Godot'ta *Editor → Manage Export Templates* ile 4.7.2 şablonlarını kur, sonra:
-
-```powershell
-godot --headless --path . --export-release "Web" build/web/index.html
-```

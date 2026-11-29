@@ -1,10 +1,10 @@
-## "Depo yönetimi" penceresi: Stok · Otomasyon · İnşa · Depo ve seviye sekmeleri tek pencerede.
+## "Depo yönetimi" penceresi: Stok · Otomasyon · Raflar · Depo ve seviye sekmeleri tek pencerede.
 class_name ManagementWindow
 extends PanelContainer
 
 signal closed
 
-const TAB_NAMES: Array[String] = ["Stok", "Otomasyon", "İnşa", "Depo ve seviye"]
+const TAB_NAMES: Array[String] = ["Stok", "Otomasyon", "Raflar", "Depo ve seviye"]
 
 var state: GameState
 var tabs: Array[Control] = []

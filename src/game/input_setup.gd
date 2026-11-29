@@ -3,9 +3,6 @@ class_name InputSetup
 extends RefCounted
 
 const KEYS := {
-	&"toggle_build": [KEY_B],
-	&"rotate_piece": [KEY_R],
-	&"cycle_piece": [KEY_T],
 	&"cancel": [KEY_ESCAPE],
 	&"pause": [KEY_SPACE],
 	&"speed_1": [KEY_1],

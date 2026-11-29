@@ -172,14 +172,16 @@ func test_day_end_clears_delivered() -> bool:
 func test_floor_conveyor_layout() -> bool:
 	var s := GameState.new_game(data, 1)
 	var belts := s.grid.objects_of_kind("conveyor")
-	assert_eq(belts.size(), 1, "yer bandı var")
-	for y in range(1, 9):
-		assert_false(s.grid.is_walkable(Vector2i(10, y)), "bant (10,%d) yürünmez" % y)
-	assert_true(s.grid.is_walkable(Vector2i(10, 0)) and s.grid.is_walkable(Vector2i(10, 9)), "bandın uçları geçit")
+	assert_eq(belts.size(), 1, "yatay bant var")
+	for x in range(7, 15):
+		assert_false(s.grid.is_walkable(Vector2i(x, 11)), "bant (%d,11) yürünmez" % x)
+	assert_eq(s.grid.size, WarehouseGrid.HALL_SIZE, "sabit salon")
+	assert_eq(s.grid.objects_of_kind("office").size(), 1, "ofis var")
+	assert_eq(s.grid.objects_of_kind("sorter").size(), 1, "ayırıcı var")
+	assert_eq(s.shelves.size(), GameState.START_RACK_COUNT, "başlangıç rafları")
+	assert_eq(s.grid.access_cell(s.grid.objects_of_kind("table")[0]), Vector2i(6, 10), "masaya kuzeyden erişilir")
 	assert_true(s.grid.is_walkable(s.player.cell), "oyuncu boş karede başlar")
-	s.grid.unlock_zone("east")
-	assert_true(s.grid.is_reachable(s.player.cell, Vector2i(14, 5)), "doğu kanadına geçit var")
-	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "rampalar ve bant erişim istemez")
+	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "her şeye yol var")
 	return true
 
 

@@ -77,25 +77,22 @@ func _initialize() -> void:
 	main._info._on_close()
 	await process_frame
 	main._refresh_ui()
-	print("  top level='", main._top_bar._level.text, "' table btn='", main._piece_buttons[1].text, "' auto=", main.state.automation.size())
+	print("  top level='", main._top_bar._level.text, "' racks=", main.state.shelves.size(), " auto=", main.state.automation.size())
 
-	# 4) Depo paneli ve bölge satın alma
+	# 4) Depo paneli ve raf satın alma
 	main._open_management(3)
 	st.money = 2000
 	main._depot.refresh()
-	var row: Dictionary = main._depot._zone_rows["east"]
 	print("5 depot visible=", main._depot.visible, " title='", main._depot._title.text, "' xp='", main._depot._xp_text.text, "'")
-	print("  next='", main._depot._next_body.text.replace("\n", " | "), "'")
-	print("  east status='", (row["status"] as Label).text, "' btn disabled=", (row["button"] as Button).disabled,
-		" south='", (main._depot._zone_rows["south"]["status"] as Label).text, "'")
-	var floors_before: int = main._floor_root.get_child_count()
-	main._depot._on_buy("east")
+	print("  next='", main._depot._next_body.text.replace("
+", " | "), "'")
+	main._open_management(2)
+	var racks_before := st.shelves.size()
+	main._rack_tab._on_buy()
 	await process_frame
-	await process_frame
-	print("  bought: money=", st.money, " walkable=", st.grid.is_walkable(Vector2i(14, 3)),
-		" floor nodes ", floors_before, "->", main._floor_root.get_child_count(), " msg='", main._message.text, "'")
+	print("  rack bought: money=", st.money, " racks ", racks_before, "->", st.shelves.size(), " msg='", main._message.text, "'")
 	main._toggle_settings()
-	print("  panels: depot=", main._depot.visible, " settings=", main._settings.visible)
+	print("  panels: racks=", main._rack_tab.visible, " settings=", main._settings.visible)
 	for b: Node in main._settings.find_children("*", "Button", true, false):
 		if (b as Button).text.strip_edges() == "Şimdi kaydet":
 			(b as Button).pressed.emit()
@@ -113,7 +110,7 @@ func _initialize() -> void:
 	# 6) Geçerli içe aktarma (sahne yeniden açılınca bekleyen metinle)
 	SaveIO.pending_text = good
 	main = await _open()
-	print("7 import ok msg='", main._message.text, "' lvl=", main.state.level, " east=", main.state.zone_owned("east"))
+	print("7 import ok msg='", main._message.text, "' lvl=", main.state.level, " racks=", main.state.shelves.size())
 	await _close(main)
 
 	# 7) Bozuk otomatik kayıt: yedekten açılır; yedek de yoksa yeni oyun

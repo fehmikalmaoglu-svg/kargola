@@ -4,15 +4,25 @@
 class_name GameState
 extends RefCounted
 
-const RAMP_CELLS := {"marti": Vector2i(11, 1), "cinar": Vector2i(11, 4), "yeni": Vector2i(11, 7)}
-const START_RACKS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(4, 1), Vector2i(7, 1), Vector2i(1, 4), Vector2i(4, 4)]
-const START_TABLE := Vector2i(8, 6)
-const START_PLAYER := Vector2i(8, 8)
-## Masadan rampalara giden yer bandı (x=10, y=1..8). Uçlarındaki y=0 ve y=9 geçit kalır.
-const CONVEYOR_CELL := Vector2i(10, 1)
-## Toplayıcı robotun sepeti bıraktığı bekleme alanı (masanın solunda).
-const STAGING_CELL := Vector2i(6, 6)
-const RECEIVING_CELL := Vector2i(1, 7)
+## Sabit salon (22x13; kamera güneyden bakar, doğu duvarında kapılar):
+## arkada üç sıra raf yeri, ön solda ofis, yanında paketleme masası, masadan doğuya yatay bant,
+## bandın sonunda ayırıcı ve kızaklar, doğuda firma alanları, sağ arkada mal kabul.
+const RAMP_CELLS := {"marti": Vector2i(17, 3), "cinar": Vector2i(17, 6), "yeni": Vector2i(17, 9)}
+const RACK_SLOTS: Array[Vector2i] = [
+	Vector2i(5, 1), Vector2i(7, 1), Vector2i(9, 1), Vector2i(11, 1),
+	Vector2i(5, 4), Vector2i(7, 4), Vector2i(9, 4), Vector2i(11, 4),
+	Vector2i(5, 7), Vector2i(7, 7), Vector2i(9, 7), Vector2i(11, 7)]
+const START_RACK_COUNT := 5
+const START_TABLE := Vector2i(6, 11)   # rot 2: (5..6, 11), erişim kuzeyde (6, 10)
+const TABLE_ROT := 2
+const START_PLAYER := Vector2i(7, 10)
+const OFFICE_CELL := Vector2i(0, 9)
+## Masadan doğuya yatay bant (x=7..14, y=11), sonunda ayırıcı ve kızaklar (x=15..16, y=3..11).
+const CONVEYOR_CELL := Vector2i(7, 11)
+const SORTER_CELL := Vector2i(15, 3)
+## Toplayıcı robotun sepeti bıraktığı bekleme alanı (masanın kuzeydoğusunda).
+const STAGING_CELL := Vector2i(8, 9)
+const RECEIVING_CELL := Vector2i(17, 0)
 
 var data: GameData
 var clock: GameClock
@@ -55,13 +65,15 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	s.stars = game_data.bal_float("star_start")
 	s.grid = WarehouseGrid.create_default()
 	var products := game_data.products_unlocked_at(1)
-	for i in START_RACKS.size():
-		var id := s.grid.place("rack", START_RACKS[i], 0)
+	for i in START_RACK_COUNT:
+		var id := s.grid.place("rack", RACK_SLOTS[i], 0)
 		var sh := Shelf.new(game_data.bal_int("shelf_capacity"))
 		sh.assign(products[i % products.size()])
 		sh.add(10)
 		s.shelves[id] = sh
-	s.grid.place("table", START_TABLE, 0)
+	s.grid.place("table", START_TABLE, TABLE_ROT)
+	s.grid.place("office", OFFICE_CELL, 0)
+	s.grid.place("sorter", SORTER_CELL, 0)
 	for cid: String in game_data.carrier_order:
 		s.ramp_objects[cid] = s.grid.place("ramp", RAMP_CELLS[cid], 0)
 		s.ramps[cid] = []
@@ -465,6 +477,40 @@ func add_xp(n: int) -> void:
 
 func piece_unlocked(kind: String) -> bool:
 	return Progression.piece_level(data, kind) <= level
+
+
+## Raf yeri satın alma: sıradaki boş raf yerine yeni (ürünsüz) raf gelir.
+## Sonuç: "ok", "full", "money".
+func rack_price() -> int:
+	return data.bal_int("rack_price") + data.bal_int("rack_price_step") * maxi(0, shelves.size() - START_RACK_COUNT)
+
+
+func next_rack_slot() -> Vector2i:
+	for c in RACK_SLOTS:
+		if grid.can_place("rack", c, 0) == WarehouseGrid.PlaceResult.OK and player.cell not in WarehouseGrid.footprint("rack", c, 0):
+			return c
+	return Vector2i(-1, -1)
+
+
+func can_buy_rack() -> String:
+	if next_rack_slot().x < 0:
+		return "full"
+	if money < rack_price():
+		return "money"
+	return "ok"
+
+
+func buy_rack() -> String:
+	var r := can_buy_rack()
+	if r != "ok":
+		return r
+	var price := rack_price()
+	var id := grid.place("rack", next_rack_slot(), 0)
+	shelves[id] = Shelf.new(data.bal_int("shelf_capacity"))
+	money -= price
+	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
+	events.append({"type": "rack_bought", "shelf": id})
+	return "ok"
 
 
 func zone_owned(id: String) -> bool:

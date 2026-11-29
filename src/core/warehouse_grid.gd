@@ -11,9 +11,11 @@ const KINDS := {
 	"rack": {"name": "Raf", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"table": {"name": "Paketleme masası", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"taper": {"name": "Otomatik bantlama", "size": Vector2i(1, 1), "access": Vector2i(0, 1)},
-	"ramp": {"name": "Kargo rampası", "size": Vector2i(1, 2), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
+	"ramp": {"name": "Kargo alanı", "size": Vector2i(4, 3), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"staging": {"name": "Bekleme alanı", "size": Vector2i(2, 1), "access": Vector2i(0, 1), "fixed": true, "no_access": true},
-	"conveyor": {"name": "Konveyör bant", "size": Vector2i(1, 8), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
+	"conveyor": {"name": "Konveyör bant", "size": Vector2i(8, 1), "access": Vector2i(0, -1), "fixed": true, "no_access": true},
+	"sorter": {"name": "Ayırıcı ve kızaklar", "size": Vector2i(2, 9), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
+	"office": {"name": "Ofis", "size": Vector2i(4, 4), "access": Vector2i(4, 0), "fixed": true, "no_access": true},
 	"receiving": {"name": "Mal kabul alanı", "size": Vector2i(2, 2), "access": Vector2i(2, 0), "fixed": true},
 }
 
@@ -40,13 +42,13 @@ func _init(grid_size: Vector2i = Vector2i(24, 20)) -> void:
 	_astar.fill_solid_region(_astar.region, true)  # bölge açılana kadar her yer kapalı
 
 
-## Başlangıç deposu: 12x10 açık bölge + 3 satın alınabilir bölge (toplam 4).
+## Sabit salon: 22x13, tek bölge, hepsi açık.
+const HALL_SIZE := Vector2i(22, 13)
+
+
 static func create_default() -> WarehouseGrid:
-	var g := WarehouseGrid.new(Vector2i(24, 20))
-	g.add_zone("start", Rect2i(0, 0, 12, 10), true)
-	g.add_zone("east", Rect2i(12, 0, 12, 10), false)
-	g.add_zone("south", Rect2i(0, 10, 12, 10), false)
-	g.add_zone("southeast", Rect2i(12, 10, 12, 10), false)
+	var g := WarehouseGrid.new(HALL_SIZE)
+	g.add_zone("hall", Rect2i(Vector2i.ZERO, HALL_SIZE), true)
 	return g
 
 
