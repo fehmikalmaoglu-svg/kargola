@@ -14,7 +14,10 @@
 		"star_start": 3.0,
 		"star_on_time": 0.05,
 		"star_late": -0.25,
-		"courier_fee": 60
+		"courier_fee": 60,
+		"walk_cells_per_minute": 4.0,
+		"cart_capacity": 4,
+		"shelf_capacity": 20
 	},
 	"boxes": [
 		{ "id": "small", "name": "Küçük", "volume": 5.0, "cost": 8 },

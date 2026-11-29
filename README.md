@@ -15,6 +15,22 @@ tools/      Yardımcı betikler
 
 Kural: oyun mantığı `src/core` içinde, sahneye dokunmadan yazılır. Sahneler yalnızca bu sınıfları çağırır ve gösterir.
 
+### Karar: yol bulma
+
+PRD NavigationServer3D diyor; depo tamamen kare tabanlı olduğu için `WarehouseGrid` içinde
+**AStarGrid2D** kullanılıyor. Sahnesiz çalışır (yol testleri headless), yerleştirmede yalnızca
+değişen kareler güncellenir ve çapraz köşe kesmez. Serbest açılı yerleştirme kapsam dışı olduğundan
+navmesh'e ihtiyaç yok.
+
+## Çalıştırma ve kontroller
+
+Godot'ta projeyi aç ve F5. Sol tık: yürü / raftan al · sağ tık sürükle veya WASD: kaydır ·
+tekerlek: yakınlaştır · Q/E: döndür · B: inşa modu (T parça, R döndür, nesneye tık: taşı, Esc iptal) ·
+Boşluk: duraklat · 1/2/3: 1x/2x/4x.
+
+Görsel kontrol: `godot --path . --script res://tools/screenshot.gd -- <klasör>` sahneyi açıp
+ekran görüntüleri kaydeder.
+
 ## Testler
 
 ```powershell

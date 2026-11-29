@@ -1,0 +1,233 @@
+## Depo zemini: kare ızgara, bölgeler, yerleştirme ve yol bulma.
+## Hücre koordinatı Vector2i(x, z). Yol bulma AStarGrid2D ile yapılır ve her
+## yerleştirme/kaldırma/bölge açılışında yalnızca değişen hücreler güncellenir.
+class_name WarehouseGrid
+extends RefCounted
+
+enum PlaceResult { OK, OUT_OF_BOUNDS, LOCKED_ZONE, OCCUPIED, UNKNOWN_KIND }
+
+## size: rot 0'daki kaplama; access: nesneyle etkileşim için durulan hücre (kökene göre).
+const KINDS := {
+	"rack": {"name": "Raf", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
+	"table": {"name": "Paketleme masası", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
+	"taper": {"name": "Otomatik bantlama", "size": Vector2i(1, 1), "access": Vector2i(0, 1)},
+}
+
+var size: Vector2i
+var zones: Array[Dictionary] = []          # {"id": String, "rect": Rect2i, "unlocked": bool}
+var objects: Dictionary[int, Dictionary] = {}  # id -> {"kind", "origin": Vector2i, "rot": int}
+var cells: Dictionary[Vector2i, int] = {}  # dolu hücre -> nesne id
+var next_id := 1
+var _astar := AStarGrid2D.new()
+
+
+func _init(grid_size: Vector2i = Vector2i(24, 20)) -> void:
+	size = grid_size
+	_astar.region = Rect2i(Vector2i.ZERO, size)
+	_astar.cell_size = Vector2.ONE
+	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_astar.update()
+	_astar.fill_solid_region(_astar.region, true)  # bölge açılana kadar her yer kapalı
+
+
+## Başlangıç deposu: 12x10 açık bölge + 3 satın alınabilir bölge (toplam 4).
+static func create_default() -> WarehouseGrid:
+	var g := WarehouseGrid.new(Vector2i(24, 20))
+	g.add_zone("start", Rect2i(0, 0, 12, 10), true)
+	g.add_zone("east", Rect2i(12, 0, 12, 10), false)
+	g.add_zone("south", Rect2i(0, 10, 12, 10), false)
+	g.add_zone("southeast", Rect2i(12, 10, 12, 10), false)
+	return g
+
+
+func add_zone(id: String, rect: Rect2i, unlocked: bool) -> void:
+	zones.append({"id": id, "rect": rect, "unlocked": unlocked})
+	if unlocked:
+		_refresh_rect(rect)
+
+
+func unlock_zone(id: String) -> bool:
+	for z: Dictionary in zones:
+		if z["id"] == id and not z["unlocked"]:
+			z["unlocked"] = true
+			_refresh_rect(z["rect"])
+			return true
+	return false
+
+
+func zone_of(cell: Vector2i) -> Dictionary:
+	for z: Dictionary in zones:
+		if (z["rect"] as Rect2i).has_point(cell):
+			return z
+	return {}
+
+
+func is_unlocked(cell: Vector2i) -> bool:
+	var z := zone_of(cell)
+	return not z.is_empty() and z["unlocked"]
+
+
+func is_walkable(cell: Vector2i) -> bool:
+	return is_unlocked(cell) and not cells.has(cell)
+
+
+static func rotate_offset(v: Vector2i, rot: int) -> Vector2i:
+	for i in posmod(rot, 4):
+		v = Vector2i(-v.y, v.x)
+	return v
+
+
+static func footprint(kind: String, origin: Vector2i, rot: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var s: Vector2i = KINDS[kind]["size"]
+	for x in s.x:
+		for y in s.y:
+			out.append(origin + rotate_offset(Vector2i(x, y), rot))
+	return out
+
+
+static func access_for(kind: String, origin: Vector2i, rot: int) -> Vector2i:
+	return origin + rotate_offset(KINDS[kind]["access"], rot)
+
+
+func access_cell(id: int) -> Vector2i:
+	var o: Dictionary = objects[id]
+	return access_for(o["kind"], o["origin"], o["rot"])
+
+
+func object_cells(id: int) -> Array[Vector2i]:
+	var o: Dictionary = objects[id]
+	return footprint(o["kind"], o["origin"], o["rot"])
+
+
+func object_at(cell: Vector2i) -> int:
+	return cells.get(cell, -1)
+
+
+func can_place(kind: String, origin: Vector2i, rot: int, ignore_id: int = -1) -> PlaceResult:
+	if not KINDS.has(kind):
+		return PlaceResult.UNKNOWN_KIND
+	var bounds := Rect2i(Vector2i.ZERO, size)
+	for c in footprint(kind, origin, rot):
+		if not bounds.has_point(c):
+			return PlaceResult.OUT_OF_BOUNDS
+		if not is_unlocked(c):
+			return PlaceResult.LOCKED_ZONE
+		if cells.has(c) and cells[c] != ignore_id:
+			return PlaceResult.OCCUPIED
+	return PlaceResult.OK
+
+
+## Başarılıysa yeni nesnenin id'sini, değilse -1 döner.
+func place(kind: String, origin: Vector2i, rot: int) -> int:
+	if can_place(kind, origin, rot) != PlaceResult.OK:
+		return -1
+	var id := next_id
+	next_id += 1
+	_put(id, kind, origin, posmod(rot, 4))
+	return id
+
+
+func remove(id: int) -> bool:
+	if not objects.has(id):
+		return false
+	var fp := object_cells(id)
+	objects.erase(id)
+	for c in fp:
+		cells.erase(c)
+		_refresh_cell(c)
+	return true
+
+
+func move(id: int, origin: Vector2i, rot: int) -> PlaceResult:
+	if not objects.has(id):
+		return PlaceResult.UNKNOWN_KIND
+	var kind: String = objects[id]["kind"]
+	var r := can_place(kind, origin, rot, id)
+	if r != PlaceResult.OK:
+		return r
+	remove(id)
+	_put(id, kind, origin, posmod(rot, 4))
+	return PlaceResult.OK
+
+
+## Başlangıç ve hedef dahil hücre yolu; ulaşılamıyorsa boş dizi.
+func find_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var bounds := Rect2i(Vector2i.ZERO, size)
+	if not bounds.has_point(from) or not bounds.has_point(to):
+		return []
+	if not is_walkable(to):
+		return []
+	# Başlangıç hücresi, üstüne yeni bir şey konmuşsa bile çıkış için geçici olarak açılır.
+	var from_solid := _astar.is_point_solid(from)
+	if from_solid:
+		_astar.set_point_solid(from, false)
+	var path := _astar.get_id_path(from, to)
+	if from_solid:
+		_astar.set_point_solid(from, true)
+	return path
+
+
+func is_reachable(from: Vector2i, to: Vector2i) -> bool:
+	return from == to or not find_path(from, to).is_empty()
+
+
+## Verilen hücreden erişim hücresine yol bulunamayan nesneler.
+func unreachable_objects(from: Vector2i) -> Array[int]:
+	var out: Array[int] = []
+	for id: int in objects:
+		if not is_reachable(from, access_cell(id)):
+			out.append(id)
+	return out
+
+
+func objects_of_kind(kind: String) -> Array[int]:
+	var out: Array[int] = []
+	for id: int in objects:
+		if objects[id]["kind"] == kind:
+			out.append(id)
+	return out
+
+
+func to_dict() -> Dictionary:
+	var zs: Array = []
+	for z: Dictionary in zones:
+		var r: Rect2i = z["rect"]
+		zs.append({"id": z["id"], "rect": [r.position.x, r.position.y, r.size.x, r.size.y], "unlocked": z["unlocked"]})
+	var objs: Array = []
+	for id: int in objects:
+		var o: Dictionary = objects[id]
+		var og: Vector2i = o["origin"]
+		objs.append({"id": id, "kind": o["kind"], "origin": [og.x, og.y], "rot": o["rot"]})
+	return {"size": [size.x, size.y], "zones": zs, "objects": objs, "next_id": next_id}
+
+
+static func from_dict(d: Dictionary) -> WarehouseGrid:
+	var g := WarehouseGrid.new(Vector2i(int(d["size"][0]), int(d["size"][1])))
+	for z: Dictionary in d["zones"]:
+		var r: Array = z["rect"]
+		g.add_zone(z["id"], Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), bool(z["unlocked"]))
+	for o: Dictionary in d["objects"]:
+		g._put(int(o["id"]), o["kind"], Vector2i(int(o["origin"][0]), int(o["origin"][1])), int(o["rot"]))
+	g.next_id = int(d["next_id"])
+	return g
+
+
+func _put(id: int, kind: String, origin: Vector2i, rot: int) -> void:
+	objects[id] = {"kind": kind, "origin": origin, "rot": rot}
+	for c in footprint(kind, origin, rot):
+		cells[c] = id
+		_refresh_cell(c)
+
+
+func _refresh_cell(c: Vector2i) -> void:
+	if Rect2i(Vector2i.ZERO, size).has_point(c):
+		_astar.set_point_solid(c, not is_walkable(c))
+
+
+func _refresh_rect(r: Rect2i) -> void:
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			_refresh_cell(Vector2i(x, y))
