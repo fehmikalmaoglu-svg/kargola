@@ -24,7 +24,15 @@
 		"xp_on_time": 10,
 		"xp_late": 4,
 		"carton_units": 5,
-		"supply_delay_minutes": 45
+		"supply_delay_minutes": 45,
+		"rent_per_day": 80,
+		"max_workers": 8,
+		"candidate_count": 3,
+		"action_minutes": 0.5,
+		"pack_minutes": 4.0,
+		"mastery_thresholds": [5, 12, 22, 35],
+		"mastery_speed_bonus": 0.15,
+		"mastery_salary_bonus": 4
 	},
 	"boxes": [
 		{ "id": "small", "name": "Küçük", "volume": 5.0, "cost": 8 },
@@ -58,6 +66,7 @@
 		{ "id": "monitor", "name": "Monitör", "category": "electronics", "volume": 30.0, "price": 1800, "cost": 1200, "level": 7 },
 		{ "id": "desk_organizer", "name": "Masa Düzenleyici", "category": "stationery", "volume": 5.0, "price": 85, "cost": 40, "level": 8 }
 	],
+	"worker_names": ["Ali", "Deniz", "Merve", "Kerem", "Sena", "Oğuz", "Ece", "Tolga", "Buse", "Yusuf", "Derya", "Mert"],
 	"recipients": ["Ayşe Y.", "Mehmet K.", "Zeynep A.", "Can D.", "Elif S.", "Burak T.", "Selin Ö.", "Emre G."],
 	"cities": ["İstanbul", "Ankara", "İzmir", "Bursa", "Antalya", "Trabzon", "Eskişehir", "Gaziantep"]
 }

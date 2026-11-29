@@ -45,6 +45,8 @@ var _ui_timer := 0.0
 var _top_bar: TopBar
 var _orders: OrderPanel
 var _stock: StockPanel
+var _workers_panel: WorkerPanel
+var _worker_nodes: Dictionary[int, Dictionary] = {}   # çalışan id -> {"node","cart","carton"}
 var _packing: PackingScreen
 var _report: DayReport
 var _modal: ColorRect
@@ -240,6 +242,7 @@ func _build_ui() -> void:
 	_top_bar.speed_pressed.connect(_set_speed)
 	_top_bar.build_pressed.connect(_on_build_button)
 	_top_bar.stock_pressed.connect(_on_stock_button)
+	_top_bar.workers_pressed.connect(_on_workers_button)
 	root.add_child(_top_bar)
 
 	_orders = OrderPanel.new(state)
@@ -260,6 +263,15 @@ func _build_ui() -> void:
 	_stock.offset_bottom = -40
 	_stock.message.connect(_show_message)
 	root.add_child(_stock)
+
+	_workers_panel = WorkerPanel.new(state)
+	_workers_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_workers_panel.offset_left = 10
+	_workers_panel.offset_right = 420
+	_workers_panel.offset_top = 58
+	_workers_panel.offset_bottom = -40
+	_workers_panel.message.connect(_show_message)
+	root.add_child(_workers_panel)
 
 	_message = UiStyle.label("", 18)
 	_message.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -321,8 +333,11 @@ func _refresh_ui() -> void:
 	_top_bar.refresh()
 	_top_bar.build_button.set_pressed_no_signal(_build_mode)
 	_top_bar.stock_button.set_pressed_no_signal(_stock.visible)
+	_top_bar.workers_button.set_pressed_no_signal(_workers_panel.visible)
 	_orders.refresh()
 	_stock.refresh()
+	_workers_panel.refresh()
+	_refresh_table_labels()
 	for i in _piece_buttons.size():
 		_piece_buttons[i].set_pressed_no_signal(i == _piece and _moving_id < 0)
 	_refresh_rack_labels()
@@ -399,6 +414,7 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(t)
 			var l := _label3d("Paketleme")
 			l.position.y = 1.4
+			l.name = "Label"
 			root.add_child(l)
 		"taper":
 			var m := _box(Vector3(0.9, 1.1, 0.9), Color("#4c5a6b"))
@@ -485,6 +501,19 @@ func _refresh_ramps() -> void:
 				var b := _box(Vector3(0.36, 0.28, 0.36), COLOR_CARTON)
 				b.position = Vector3(-0.2 + (i % 2) * 0.4, 0.4 + (i / 6) * 0.3, -0.7 + ((i / 2) % 3) * 0.45)
 				stack.add_child(b)
+
+
+func _refresh_table_labels() -> void:
+	var ready := 0
+	for o: Order in state.orders.values():
+		if o.status != Order.Status.DELIVERED and o.status != Order.Status.AT_RAMP and o.packer == 0 and o.is_staged():
+			ready += 1
+	for id in grid.objects_of_kind("table"):
+		if _visuals.has(id):
+			var l: Label3D = _visuals[id].get_node_or_null("Label")
+			if l != null:
+				l.text = "Paketleme" + ("\n%d sipariş hazır" % ready if ready > 0 else "")
+				l.modulate = UiStyle.WARN if ready > 0 else Color.WHITE
 
 
 func _refresh_receiving() -> void:
@@ -601,6 +630,7 @@ func _process(delta: float) -> void:
 		_on_player_arrived()
 	_handle_events()
 	_sync_player(delta)
+	_sync_workers(delta)
 	_update_packages()
 	_update_hover()
 	_ui_timer -= delta
@@ -626,6 +656,18 @@ func _handle_events() -> void:
 					_show_message("%s kamyonu %d paket yükledi: +₺%d" % [cname, e["count"], e["paid"]], 4.0)
 				else:
 					_show_message("%s kamyonu geldi, rampada paket yoktu" % cname, 3.0)
+			"hired":
+				_refresh_ui()
+			"worker_blocked":
+				var w := state.worker_by_id(e["worker"])
+				if w != null:
+					_show_message("%s: yol kapalı, görev bekliyor" % w.name, 4.0)
+			"worker_level":
+				var w := state.worker_by_id(e["worker"])
+				if w != null:
+					_show_message("%s %s'da ustalaştı: Sv %d" % [w.name, Worker.TASK_NAMES[e["task"]], e["level"]], 4.0)
+			"shelf_changed":
+				_refresh_visual(e["shelf"])
 			"supply_arrived":
 				_spawn_supply_truck()
 				_show_message("Tedarik tırı geldi: %d koli %s mal kabule indi" % [
@@ -647,6 +689,59 @@ func _sync_player(delta: float) -> void:
 	_player_node.position = target
 	_cart_node.scale = Vector3.ONE * (1.0 + 0.15 * state.player.cart_units())
 	_carton_node.visible = not state.player.carton.is_empty()
+
+
+const WORKER_COLORS: Array[Color] = [Color("#3a86c8"), Color("#4caf7a"), Color("#c85a9e"), Color("#d9c23a"),
+	Color("#7a5fd0"), Color("#d0743a"), Color("#3ab6b0"), Color("#9e9e9e")]
+
+
+func _sync_workers(delta: float) -> void:
+	var alive: Dictionary[int, bool] = {}
+	for w in state.workers:
+		alive[w.id] = true
+		if not _worker_nodes.has(w.id):
+			_worker_nodes[w.id] = _make_worker_node(w)
+		var r := _worker_nodes[w.id]
+		var node: Node3D = r["node"]
+		var target := Vector3(w.agent.pos.x, 0, w.agent.pos.y)
+		var dir := target - node.position
+		if dir.length() > 0.001 and delta > 0.0:
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
+		node.position = target
+		(r["cart"] as Node3D).scale = Vector3.ONE * (1.0 + 0.15 * w.agent.cart_units())
+		(r["carton"] as Node3D).visible = not w.agent.carton.is_empty()
+		var label: Label3D = r["label"]
+		label.text = w.name + (" ⚠" if w.blocked else "")
+		label.modulate = UiStyle.BAD if w.blocked else Color(1, 1, 1, 0.85)
+	for id: int in _worker_nodes.keys():
+		if not alive.has(id):
+			(_worker_nodes[id]["node"] as Node).queue_free()
+			_worker_nodes.erase(id)
+
+
+func _make_worker_node(w: Worker) -> Dictionary:
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.23
+	cm.height = 1.3
+	cm.material = _mat(WORKER_COLORS[(w.id - 1) % WORKER_COLORS.size()])
+	body.mesh = cm
+	body.position.y = 0.65
+	node.add_child(body)
+	var cart := _box(Vector3(0.42, 0.28, 0.55), Color("#8a8f99"))
+	cart.position = Vector3(0, 0.28, -0.42)
+	node.add_child(cart)
+	var carton := _box(Vector3(0.45, 0.36, 0.45), COLOR_CARTON)
+	carton.position = Vector3(0, 0.7, -0.42)
+	carton.visible = false
+	node.add_child(carton)
+	var label := _label3d(w.name, 34)
+	label.position.y = 1.65
+	node.add_child(label)
+	node.position = Vector3(w.agent.pos.x, 0, w.agent.pos.y)
+	add_child(node)
+	return {"node": node, "cart": cart, "carton": carton, "label": label}
 
 
 # --- Girdi ---------------------------------------------------------------------------------
@@ -781,15 +876,13 @@ func _take_carton() -> void:
 
 
 func _try_open_packing() -> void:
-	var o := state.active_order()
-	if o == null:
-		_show_message("Önce sağdaki panelden bir sipariş seç (Hazırla)")
-		return
-	if not state.cart_covers(o):
-		_show_message("Sepette eksik ürün var — sarı işaretli raflara git")
-		return
 	var p := state.begin_packing()
 	if p == null:
+		var o := state.active_order()
+		if o == null:
+			_show_message("Önce sağdaki panelden bir sipariş seç (Hazırla) — masada hazır sipariş yok")
+		else:
+			_show_message("Sepette eksik ürün var — sarı işaretli raflara git")
 		return
 	_open_modal(true)
 	_packing.open(p)
@@ -834,6 +927,15 @@ func _on_new_day() -> void:
 
 func _on_stock_button() -> void:
 	_stock.visible = not _stock.visible
+	if _stock.visible:
+		_workers_panel.visible = false
+	_refresh_ui()
+
+
+func _on_workers_button() -> void:
+	_workers_panel.visible = not _workers_panel.visible
+	if _workers_panel.visible:
+		_stock.visible = false
 	_refresh_ui()
 
 

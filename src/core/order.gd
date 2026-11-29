@@ -21,6 +21,9 @@ var created_at: int = 0
 var deadline: int = 0
 var status: Status = Status.NEW
 var delivered_at: int = -1
+var picker: int = 0    # toplayan: 0 yok, -1 oyuncu, >0 çalışan id
+var packer: int = 0    # paketleyen: 0 yok, -1 oyuncu, >0 çalışan id
+var staged: Dictionary[String, int] = {}  # masaya bırakılmış ürünler
 
 
 func is_late(now: int) -> bool:
@@ -38,6 +41,14 @@ func status_label(now: int) -> String:
 	if status != Status.DELIVERED and is_late(now):
 		return "Gecikti"
 	return STATUS_LABELS[status]
+
+
+## Masaya bırakılanlar bütün kalemleri karşılıyor mu (paketlenmeye hazır)?
+func is_staged() -> bool:
+	for pid: String in items:
+		if staged.get(pid, 0) < items[pid]:
+			return false
+	return true
 
 
 func total_units() -> int:
@@ -66,6 +77,7 @@ func to_dict() -> Dictionary:
 		"id": id, "recipient": recipient, "city": city, "items": items.duplicate(),
 		"carrier_id": carrier_id, "created_at": created_at, "deadline": deadline,
 		"status": int(status), "delivered_at": delivered_at,
+		"picker": picker, "packer": packer, "staged": staged.duplicate(),
 	}
 
 
@@ -82,4 +94,9 @@ static func from_dict(d: Dictionary) -> Order:
 	o.deadline = int(d["deadline"])
 	o.status = int(d["status"]) as Status
 	o.delivered_at = int(d["delivered_at"])
+	o.picker = int(d.get("picker", 0))
+	o.packer = int(d.get("packer", 0))
+	var st: Dictionary = d.get("staged", {})
+	for k: String in st:
+		o.staged[k] = int(st[k])
 	return o

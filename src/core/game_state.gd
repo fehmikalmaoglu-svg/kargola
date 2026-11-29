@@ -32,6 +32,10 @@ var receiving: Array[Dictionary] = []           # mal kabuldeki koliler: {"produ
 var receiving_object := -1
 var next_order_at := 0
 var day_stats: Dictionary = {}
+var workers: Array[Worker] = []
+var candidates: Array[Dictionary] = []          # işe alım ekranındaki adaylar
+var hire_rng := RandomNumberGenerator.new()     # adaylar sipariş akışını etkilemesin diye ayrı
+var next_worker_id := 1
 ## Sahnenin göstereceği olaylar: {"type": String, ...}. Sahne okuyup boşaltır.
 var events: Array[Dictionary] = []
 
@@ -41,6 +45,7 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	s.data = game_data
 	s.clock = GameClock.new(game_data)
 	s.rng.seed = seed_value
+	s.hire_rng.seed = seed_value * 7919 + 1
 	s.generator = OrderGenerator.new(game_data)
 	s.money = game_data.bal_int("start_money")
 	s.stars = game_data.bal_float("star_start")
@@ -61,25 +66,51 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	s.player.speed = game_data.bal_float("walk_cells_per_minute")
 	s.player.capacity = game_data.bal_int("cart_capacity")
 	s._reset_day()
+	s.roll_candidates()
 	return s
 
 
 # --- Zaman ---------------------------------------------------------------------
 
-## Gerçek zamanı ilerletir; geçen her oyun dakikası için kuralları işletir.
-## Oyuncu bu karede hedefine vardıysa true döner.
+const MAX_STEP := 0.25   # oyun dakikası; büyük kareler bu boyda parçalanır
+
+## Gerçek zamanı ilerletir. Oyuncu bu karede hedefine vardıysa true döner.
 func update(real_delta: float) -> bool:
 	if clock.speed == 0 or clock.day_over:
 		return false
-	var minutes_f := real_delta * clock.speed / clock.real_seconds_per_minute
-	var arrived := player.advance(minutes_f)
+	var total := real_delta * clock.speed / clock.real_seconds_per_minute
+	var arrived := false
+	while total > 0.0 and not clock.day_over:
+		var dt := minf(total, MAX_STEP)
+		arrived = step(dt) or arrived
+		total -= dt
+	return arrived
+
+
+## Simülasyonun tek adımı (oyun dakikası). Testler ve çevrimdışı hesap doğrudan bunu kullanır.
+func step(dt: float) -> bool:
+	if clock.day_over:
+		return false
+	var arrived := player.advance(dt)
+	for w in workers:
+		WorkerAI.update(self, w, dt)
 	var start := clock.minute
-	var steps := clock.advance(real_delta)
+	var steps := clock.advance_game(dt)
 	for m in range(start + 1, start + steps + 1):
 		tick(m)
 	if clock.day_over:
-		events.append({"type": "day_over", "day": clock.day()})
+		_close_day()
 	return arrived
+
+
+## Gün sonu: maaş ve kira ödenir, rapor için olay yayınlanır.
+func _close_day() -> void:
+	var salaries := total_salaries()
+	var rent := data.bal_int("rent_per_day")
+	money -= salaries + rent
+	day_stats["salaries"] = salaries
+	day_stats["rent"] = rent
+	events.append({"type": "day_over", "day": clock.day()})
 
 
 ## Bir oyun dakikası: sipariş gelişi, bant varışları, kamyon alımları.
@@ -105,11 +136,13 @@ func start_next_day() -> void:
 		if orders[id].status == Order.Status.DELIVERED:
 			orders.erase(id)
 	_reset_day()
+	roll_candidates()
 
 
 func _reset_day() -> void:
 	next_order_at = clock.minute + 5
-	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0, "delivered": 0, "late": 0}
+	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
+		"salaries": 0, "rent": 0, "delivered": 0, "late": 0}
 
 
 # --- Sorgular ---------------------------------------------------------------------
@@ -152,16 +185,19 @@ func waiting_for_stock(o: Order) -> bool:
 	if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 		return false
 	for pid: String in o.items:
-		var have: int = player.cart.get(pid, 0) if o.id == active_order_id else 0
+		var have: int = o.staged.get(pid, 0) + (player.cart.get(pid, 0) if o.id == active_order_id else 0)
+		for w in workers:
+			if w.job.get("order", -1) == o.id:
+				have += w.agent.cart.get(pid, 0)
 		if have + stock_of(pid) < o.items[pid]:
 			return true
 	return false
 
 
-## Sepet bu siparişin bütün kalemlerini karşılıyor mu?
+## Sepet ve masaya bırakılanlar bu siparişin bütün kalemlerini karşılıyor mu?
 func cart_covers(o: Order) -> bool:
 	for pid: String in o.items:
-		if player.cart.get(pid, 0) < o.items[pid]:
+		if player.cart.get(pid, 0) + o.staged.get(pid, 0) < o.items[pid]:
 			return false
 	return true
 
@@ -195,12 +231,16 @@ func select_order(id: int) -> bool:
 	var o := orders[id]
 	if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 		return false
-	if active_order_id >= 0 and orders.has(active_order_id):
+	if o.picker > 0 or o.packer != 0:
+		return false   # bir çalışan üzerinde çalışıyor
+	if active_order_id >= 0 and orders.has(active_order_id) and active_order_id != id:
 		var prev := orders[active_order_id]
 		if prev.status == Order.Status.PICKING:
 			prev.status = Order.Status.NEW
+		prev.picker = 0
 	active_order_id = id
 	o.status = Order.Status.PICKING
+	o.picker = -1
 	return true
 
 
@@ -221,19 +261,33 @@ func pick_from(shelf_id: int) -> String:
 	return "ok"
 
 
-## Paketleme masasında etkin sipariş için oturum açar; sepet yetmiyorsa null.
+## Paketleme masasında oturum açar: önce oyuncunun sepeti tamam olan etkin siparişi,
+## yoksa çalışanların masaya hazır bıraktığı ve kimsenin paketlemediği bir siparişi alır.
 func begin_packing() -> Packing:
 	var o := active_order()
 	if o == null or o.status != Order.Status.PICKING or not cart_covers(o):
+		o = ready_order()
+	if o == null:
 		return null
 	o.status = Order.Status.PACKING
+	o.packer = -1
 	return Packing.new(data, o)
+
+
+## Masada hazır bekleyen, kimsenin paketlemediği ilk sipariş.
+func ready_order() -> Order:
+	for o in sorted_orders():
+		if (o.status == Order.Status.NEW or o.status == Order.Status.PICKING) \
+				and o.picker <= 0 and o.packer == 0 and o.is_staged():
+			return o
+	return null
 
 
 ## Paketleme yarıda bırakılırsa sipariş toplama durumuna döner.
 func abort_packing(p: Packing) -> void:
 	if p != null and p.step != Packing.Step.ON_CONVEYOR and p.order.status == Order.Status.PACKING:
 		p.order.status = Order.Status.PICKING
+		p.order.packer = 0
 
 
 ## "Banda koy" adımı: kutu parası düşer, ürünler sepetten çıkar, paket banda biner.
@@ -241,10 +295,16 @@ func put_on_conveyor(p: Packing) -> bool:
 	if p == null or not p.put_on_conveyor():
 		return false
 	var o := p.order
+	# Ürünler önce masadakilerden, eksik kalanı oyuncunun sepetinden düşer.
 	for pid: String in o.items:
-		player.cart[pid] -= o.items[pid]
-		if player.cart[pid] <= 0:
-			player.cart.erase(pid)
+		var need: int = o.items[pid] - o.staged.get(pid, 0)
+		if need > 0:
+			player.cart[pid] = player.cart.get(pid, 0) - need
+			if player.cart[pid] <= 0:
+				player.cart.erase(pid)
+	o.staged.clear()
+	o.picker = 0
+	o.packer = 0
 	var cost := Packing.box_cost(data, p.box_id)
 	money -= cost
 	day_stats["box_costs"] += cost
@@ -268,6 +328,65 @@ func call_courier(order_id: int) -> bool:
 	var paid := _deliver(o, clock.minute)
 	events.append({"type": "courier", "order_id": order_id, "paid": paid, "fee": fee})
 	return true
+
+
+# --- Çalışanlar ---------------------------------------------------------------------
+
+## İşe alım ekranı için yeni adaylar: farklı hız, taşıma, paketleme ve maaş.
+func roll_candidates() -> void:
+	candidates.clear()
+	var used: Array[String] = []
+	for w in workers:
+		used.append(w.name)
+	for i in data.bal_int("candidate_count"):
+		var walk := snappedf(hire_rng.randf_range(3.0, 5.5), 0.1)
+		var cap := hire_rng.randi_range(3, 8)
+		var pack := snappedf(hire_rng.randf_range(0.7, 1.5), 0.05)
+		var salary := int(round(25 + walk * 6 + cap * 4 + pack * 20 + hire_rng.randi_range(-8, 8)))
+		var name := data.worker_names[hire_rng.randi_range(0, data.worker_names.size() - 1)]
+		var tries := 0
+		while name in used and tries < 20:
+			name = data.worker_names[hire_rng.randi_range(0, data.worker_names.size() - 1)]
+			tries += 1
+		used.append(name)
+		candidates.append({"name": name, "walk_speed": walk, "capacity": cap, "pack_skill": pack, "salary": salary})
+
+
+func can_hire() -> bool:
+	return workers.size() < data.bal_int("max_workers")
+
+
+func hire(index: int) -> Worker:
+	if not can_hire() or index < 0 or index >= candidates.size():
+		return null
+	var w := Worker.from_candidate(candidates.pop_at(index), next_worker_id, START_PLAYER + Vector2i(-1, 0))
+	next_worker_id += 1
+	workers.append(w)
+	events.append({"type": "hired", "worker": w.id})
+	return w
+
+
+func fire(worker_id: int) -> bool:
+	var w := worker_by_id(worker_id)
+	if w == null:
+		return false
+	WorkerAI._abort(self, w)
+	workers.erase(w)
+	return true
+
+
+func worker_by_id(worker_id: int) -> Worker:
+	for w in workers:
+		if w.id == worker_id:
+			return w
+	return null
+
+
+func total_salaries() -> int:
+	var n := 0
+	for w in workers:
+		n += w.salary(data)
+	return n
 
 
 # --- Stok ve tedarik ---------------------------------------------------------------
@@ -443,4 +562,5 @@ func snapshot() -> Dictionary:
 	return {"minute": clock.minute, "money": money, "stars": stars, "xp": xp,
 		"orders": os, "ramps": ramps.duplicate(true), "next_order_at": next_order_at,
 		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
+		"workers": workers.map(func(w: Worker) -> Dictionary: return w.to_dict()),
 		"next_id": generator.next_id, "day_stats": day_stats.duplicate()}

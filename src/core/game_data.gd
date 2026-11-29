@@ -13,6 +13,7 @@ var carriers: Dictionary = {}   # id -> Dictionary
 var carrier_order: Array[String] = []
 var categories: Dictionary = {}
 var recipients: Array[String] = []
+var worker_names: Array[String] = []
 var cities: Array[String] = []
 
 
@@ -51,6 +52,8 @@ static func from_dict(d: Dictionary) -> GameData:
 		g.carrier_order.append(c["id"])
 	for c: Dictionary in d.get("categories", []):
 		g.categories[c["id"]] = c
+	for n: String in d.get("worker_names", []):
+		g.worker_names.append(n)
 	for r: String in d.get("recipients", []):
 		g.recipients.append(r)
 	for c: String in d.get("cities", []):
@@ -64,6 +67,13 @@ func bal_int(key: String) -> int:
 
 func bal_float(key: String) -> float:
 	return float(balance[key])
+
+
+func mastery_thresholds() -> Array[int]:
+	var out: Array[int] = []
+	for t: float in balance["mastery_thresholds"]:
+		out.append(int(t))
+	return out
 
 
 func product_volume(id: String) -> float:

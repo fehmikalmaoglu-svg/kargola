@@ -98,6 +98,13 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 		st = "Teslim edildi (geç)"
 	elif state.waiting_for_stock(o):
 		st += " · stok bekliyor"
+	elif o.status != Order.Status.DELIVERED and o.status != Order.Status.AT_RAMP:
+		if o.packer > 0:
+			st += " · 👷 %s paketliyor" % _worker_name(o.packer)
+		elif o.picker > 0:
+			st += " · 👷 %s topluyor" % _worker_name(o.picker)
+		elif o.is_staged():
+			st = "Masada hazır" + (" · gecikti" if o.is_late(now) else "")
 	var st_label: Label = r["status"]
 	st_label.text = st
 	st_label.add_theme_color_override("font_color", UiStyle.STATUS_COLORS.get(o.status_label(now), Color.WHITE))
@@ -105,18 +112,27 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var b: Button = r["action"]
 	b.visible = true
 	b.disabled = false
+	var worker_busy := o.picker > 0 or o.packer > 0
 	match o.status:
-		Order.Status.NEW:
-			b.text = "Hazırla"
-		Order.Status.PICKING:
-			b.text = "Seçili" if active else "Hazırla"
-			b.disabled = active
+		Order.Status.NEW, Order.Status.PICKING:
+			if o.is_staged() and not active:
+				b.text = "Masada"
+				b.disabled = true
+				b.tooltip_text = "Paketleme masasına tıkla"
+			else:
+				b.text = "Seçili" if active else "Hazırla"
+				b.disabled = active or worker_busy
 		Order.Status.AT_RAMP:
 			b.text = "Acil kurye ₺%d" % state.data.bal_int("courier_fee")
 			b.disabled = state.money < state.data.bal_int("courier_fee")
 		_:
 			b.visible = false
 	(r["root"] as PanelContainer).modulate.a = 0.55 if o.status == Order.Status.DELIVERED else 1.0
+
+
+func _worker_name(id: int) -> String:
+	var w := state.worker_by_id(id)
+	return w.name if w != null else "?"
 
 
 func _on_action(id: int) -> void:

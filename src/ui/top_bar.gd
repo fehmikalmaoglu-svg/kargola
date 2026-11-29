@@ -6,6 +6,7 @@ extends PanelContainer
 signal speed_pressed(speed: int)
 signal build_pressed
 signal stock_pressed
+signal workers_pressed
 
 var state: GameState
 var _money: Label
@@ -16,6 +17,7 @@ var _carriers: Label
 var _speed_buttons: Dictionary[int, Button] = {}
 var build_button: Button
 var stock_button: Button
+var workers_button: Button
 var _warning: Label
 
 
@@ -53,6 +55,10 @@ func _init(game_state: GameState) -> void:
 	stock_button.toggle_mode = true
 	stock_button.pressed.connect(func() -> void: stock_pressed.emit())
 	row.add_child(stock_button)
+	workers_button = UiStyle.button("👷 Çalışanlar", 15)
+	workers_button.toggle_mode = true
+	workers_button.pressed.connect(func() -> void: workers_pressed.emit())
+	row.add_child(workers_button)
 	build_button = UiStyle.button("🔨 İnşa", 15)
 	build_button.toggle_mode = true
 	build_button.pressed.connect(func() -> void: build_pressed.emit())

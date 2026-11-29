@@ -12,7 +12,7 @@ var day_over := false
 var real_seconds_per_minute: float = 1.0
 var day_start: int = 480
 var day_end: int = 1200
-var _acc := 0.0
+var _acc := 0.0               # biriken kesirli oyun dakikası
 
 
 func _init(data: GameData = null) -> void:
@@ -33,7 +33,7 @@ func minute_of_day() -> int:
 
 ## Görsel ara değerler için kesirli dakika (bant üstündeki paket gibi).
 func minute_f() -> float:
-	return minute + _acc / real_seconds_per_minute
+	return minute + _acc
 
 
 func time_text() -> String:
@@ -49,11 +49,18 @@ func set_speed(s: int) -> void:
 ## Gerçek zamanı biriktirir ve simüle edilecek tam oyun dakikası sayısını döner.
 ## Saati de o kadar ilerletir; gün sonunda durur.
 func advance(real_delta: float) -> int:
-	if speed == 0 or day_over:
+	if speed == 0:
 		return 0
-	_acc += real_delta * speed
-	var steps := int(_acc / real_seconds_per_minute)
-	_acc -= steps * real_seconds_per_minute
+	return advance_game(real_delta * speed / real_seconds_per_minute)
+
+
+## Oyun dakikası cinsinden ilerletir (simülasyon ve testler bunu kullanır).
+func advance_game(game_minutes: float) -> int:
+	if day_over:
+		return 0
+	_acc += game_minutes
+	var steps := int(_acc)
+	_acc -= steps
 	var left := day_end - minute_of_day()
 	if steps >= left:
 		steps = left
