@@ -50,6 +50,10 @@ ekran görüntüleri kaydeder.
   Ürünler kutuya ızgara halinde, sığacak boyutta dizilir. Kargo etiketi kutunun ön yüzünü kaplar
   (firma, alıcı, şehir, sipariş kodu, barkod); banttaki ve paletteki koliler etiketli görünür.
 - **Tabela yazıları** (`Props.fit_text`) levhaya sığacak kadar küçülür.
+- **Ayarlar → Görüntü:** tam ekran ve grafik kalitesi (Dengeli / HD: 4x MSAA, 8K yumuşak gölge, yansıma,
+  yüksek SSAO); `user://settings.cfg` dosyasında saklanır (`src/game/graphics_settings.gd`).
+- Toplanacak ürünün rafında kartın çevresinde sarı çerçeve ve ok yanar (havada yazı yok); toplanan
+  ürünler el arabasında görünür. Kamyon yanaşınca şoför iner, kasanın arkasına yürür ve geri biner.
 - **3B:** çoğu nesne kodla; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
   `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
   Kameraya bakan duvarlar alçalır.

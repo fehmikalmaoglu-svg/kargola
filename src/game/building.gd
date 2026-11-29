@@ -289,20 +289,11 @@ func _build_interior() -> void:
 
 # --- Lambalar --------------------------------------------------------------------------
 
-## Kenney modelleri ve kodla direkler: bant üstünde barkod tarayıcı kapı, rampa kapılarının iki
-## yanında sarı-siyah çarpma direkleri, kamyon sahasında trafik konileri.
+## Kenney modelleri: bant üstünde barkod tarayıcı kapı, kamyon sahasında trafik konileri.
 func _build_details() -> void:
 	var scan := Props.kenney("factory/scanner-high.glb", 1.0)
 	scan.position = Vector3(11.5, 0, 11.5)
 	_outside.add_child(scan)
-	for z: float in [3.2, 5.8, 6.2, 8.8, 9.2, 11.8, 0.2, 2.8]:
-		var post := Node3D.new()
-		post.position = Vector3(21.65, 0, z)
-		Props.cyl(post, 0.09, 0.9, Props.HAZARD, Vector3(0, 0.45, 0), 12)
-		for k in 2:
-			Props.cyl(post, 0.092, 0.08, Props.HAZARD_DARK, Vector3(0, 0.5 + k * 0.22, 0), 12)
-		Props.cyl(post, 0.12, 0.03, Props.HAZARD_DARK, Vector3(0, 0.015, 0), 12)
-		_outside.add_child(Props.bake(post))
 	for spot: Vector3 in [Vector3(23.4, 0, 13.6), Vector3(24.2, 0, 13.6), Vector3(31.0, 0, -2.2), Vector3(31.0, 0, 14.2)]:
 		var cone := Props.kenney("car/cone.glb", 0.9)
 		cone.position = spot
@@ -443,7 +434,11 @@ func _build_side(d: String, off: Vector2i, cells: Array, doors: Dictionary) -> v
 			continue
 		var t := float(c.x if horizontal else c.y) + 0.5
 		var base := Vector3(t, 0, fixed + nrm.y * outward) if horizontal else Vector3(fixed + nrm.x * outward, 0, t)
-		_door_cell(side, base, horizontal)
+		# Aynı kapı grubunun komşu karelerinde kasa direği yok: grup tek geniş kapı gibi açılır.
+		var step := Vector2i(1, 0) if horizontal else Vector2i(0, 1)
+		var prev: Dictionary = doors.get("%d,%d,%s" % [c.x - step.x, c.y - step.y, d], {})
+		var nxt: Dictionary = doors.get("%d,%d,%s" % [c.x + step.x, c.y + step.y, d], {})
+		_door_cell(side, base, horizontal, prev.get("title", "") != door["title"], nxt.get("title", "") != door["title"])
 	# Kapı grupları için tabela (içeriden okunur)
 	var done := {}
 	for c: Vector2i in cells:
@@ -491,10 +486,12 @@ func _build_side(d: String, off: Vector2i, cells: Array, doors: Dictionary) -> v
 
 
 ## Tek hücrelik kapı: ikaz çizgili kasa, yarı inik kaburgalı kepenk, yerde rampa sacı.
-func _door_cell(side: Node3D, base: Vector3, horizontal: bool) -> void:
+func _door_cell(side: Node3D, base: Vector3, horizontal: bool, jamb_lo := true, jamb_hi := true) -> void:
 	var h := 2.7
 	var frame := Vector3(0.1, h, WALL_T + 0.06) if horizontal else Vector3(WALL_T + 0.06, h, 0.1)
 	for s in [-0.5, 0.5]:
+		if (s < 0.0 and not jamb_lo) or (s > 0.0 and not jamb_hi):
+			continue
 		var p := base + (Vector3(s, h * 0.5, 0) if horizontal else Vector3(0, h * 0.5, s))
 		Props.box(side, frame, Props.HAZARD, p)
 		for k in 5:

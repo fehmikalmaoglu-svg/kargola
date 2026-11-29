@@ -20,7 +20,7 @@
 		"shelf_capacity": 20,
 		"start_money": 1000,
 		"max_open_orders": 40,
-		"conveyor_minutes": 3,
+		"conveyor_minutes": 10,
 		"xp_on_time": 10,
 		"xp_late": 4,
 		"carton_units": 5,

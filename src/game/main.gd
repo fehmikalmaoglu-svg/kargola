@@ -185,6 +185,9 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 	_sun = sun
+	GraphicsSettings.load_cfg()
+	GraphicsSettings.apply_window()
+	GraphicsSettings.apply_quality(get_viewport(), _env, _sun)
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode unshaded, cull_front, shadows_disabled;
@@ -335,6 +338,7 @@ func _build_ui() -> void:
 	_settings.export_requested.connect(func() -> void: _save_io.export_save(state))
 	_settings.import_requested.connect(func() -> void: _save_io.import_save())
 	_settings.new_game_requested.connect(_on_new_game_requested)
+	_settings.graphics_changed.connect(func() -> void: GraphicsSettings.apply_quality(get_viewport(), _env, _sun))
 	_settings.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_settings.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_settings.offset_left = -352
@@ -700,8 +704,24 @@ func _rack_card(shelf: Shelf) -> Node3D:
 	card.position = Vector3(-0.42, Props.RACK_TOP, 0.42)
 	card.rotation_degrees.x = -14.0
 	var body := Node3D.new()
+	body.name = "Body"
 	body.position.y = H * 0.5 + 0.09
 	card.add_child(body)
+	# Toplanacak ürünün işareti: kartın çevresinde parlayan sarı çerçeve ve üstünde ok
+	var mark := Node3D.new()
+	mark.name = "Mark"
+	mark.visible = false
+	var glow := Props.mat(Color("#FFC21A"), false, 2.2)
+	for spec: Array in [[Vector3(W + 0.08, 0.035, 0.02), Vector3(0, H * 0.5 + 0.03, -0.004)],
+			[Vector3(W + 0.08, 0.035, 0.02), Vector3(0, -H * 0.5 - 0.03, -0.004)],
+			[Vector3(0.035, H + 0.08, 0.02), Vector3(-W * 0.5 - 0.03, 0, -0.004)],
+			[Vector3(0.035, H + 0.08, 0.02), Vector3(W * 0.5 + 0.03, 0, -0.004)]]:
+		var bar := Props.box(mark, spec[0], Color.WHITE, spec[1])
+		bar.material_override = glow
+	var arrow := Props.cyl(mark, 0.09, 0.14, Color.WHITE, Vector3(0, H * 0.5 + 0.17, 0), 3, 0.0)
+	arrow.rotation_degrees.z = 180.0
+	arrow.material_override = glow
+	body.add_child(mark)
 	for sx in [-0.32, 0.32]:
 		Props.box(body, Vector3(0.012, 0.12, 0.012), Props.METAL_DARK, Vector3(sx, -H * 0.5 - 0.05, -0.012))
 	# Gölge (arkada, hafif aşağıda) + levha
@@ -781,9 +801,10 @@ func _refresh_rack_labels() -> void:
 			and active.items.has(s.product_id) \
 			and state.player.cart.get(s.product_id, 0) < active.items[s.product_id]
 		# Raf kartı adı ve stoğu gösterir; üstteki işaret yalnızca toplanacak ürünün rafında çıkar.
-		label.text = "▶ %s  %d/%d" % [data.products[s.product_id]["name"], s.count, s.capacity] if needed else ""
-		label.modulate = UiStyle.WARN if needed else Color.WHITE
-		label.font_size = 48 if needed else 40
+		label.text = ""
+		var mark := _visuals[id].find_child("Mark", true, false) as Node3D
+		if mark != null:
+			mark.visible = needed
 
 
 func _refresh_ramps() -> void:
@@ -957,7 +978,22 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void
 	tw.tween_property(truck, "position:z", door_z, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(truck, "rotation_degrees:y", 90.0, 0.5)
 	tw.tween_property(truck, "position:x", dock_x, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.4)
+	# Şoför kabinden iner, kasanın arkasına (kapıya) yürür, yükleme bitince döner ve biner.
+	var driver := Props.person(col.lightened(0.15), Color("#F4F4F2"))
+	driver.visible = false
+	driver.position = Vector3(1.05, 0, 1.6)
+	truck.add_child(driver)
+	var walk := func(v: float) -> void: Props.animate_person(driver, v, true)
+	tw.tween_callback(func() -> void: driver.visible = true)
+	tw.tween_property(driver, "position:z", -2.35, 1.5)
+	tw.parallel().tween_method(walk, 0.0, 1.5, 1.5)
+	tw.tween_callback(func() -> void: Props.animate_person(driver, 0.0, false))
+	tw.tween_property(driver, "rotation:y", PI * 0.5, 0.25)
+	tw.tween_interval(1.6)
+	tw.tween_property(driver, "rotation:y", PI, 0.25)
+	tw.tween_property(driver, "position:z", 1.6, 1.5)
+	tw.parallel().tween_method(walk, 0.0, 1.5, 1.5)
+	tw.tween_callback(func() -> void: driver.visible = false)
 	tw.tween_property(truck, "position:x", lane_x, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
 	tw.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1064,9 +1100,37 @@ func _sync_player(delta: float) -> void:
 	# El arabası yalnızca ürün toplarken (ya da içinde ürün varken) elinde.
 	var active := state.active_order()
 	_cart_node.visible = state.player.cart_units() > 0 or (active != null and active.status == Order.Status.PICKING)
-	_cart_node.scale = Vector3.ONE * (1.0 + 0.08 * state.player.cart_units())
+	_sync_cart_items()
 	_carton_node.visible = not state.player.carton.is_empty()
 
+
+
+## El arabasının platformunda toplanan ürünler (küçültülmüş modeller, 3 sütun, katlar halinde).
+var _cart_key := ""
+
+
+func _sync_cart_items() -> void:
+	var key := str(state.player.cart)
+	if key == _cart_key:
+		return
+	_cart_key = key
+	var holder := _cart_node.get_node_or_null("Items") as Node3D
+	if holder == null:
+		holder = Node3D.new()
+		holder.name = "Items"
+		holder.position = Vector3(0, 0.17, 0)
+		_cart_node.add_child(holder)
+	for c in holder.get_children():
+		c.queue_free()
+	var i := 0
+	for pid: String in state.player.cart:
+		for u in int(state.player.cart[pid]):
+			var it := ProductModels.make(data, pid)
+			it.scale = Vector3.ONE * 0.45
+			var slot := i % 12
+			it.position = Vector3(-0.15 + (slot % 3) * 0.15, (i / 12) * 0.19, -0.2 + (slot / 3) * 0.14)
+			holder.add_child(it)
+			i += 1
 
 
 ## Robotlar ve makineler: alınanlar sahnede görünür. Toplayıcı robot işinin ilerlemesine göre
@@ -1387,16 +1451,8 @@ func _on_packing_finished(sent: bool) -> void:
 	_modal.color.a = 0.35
 	_cam.unfocus()
 	_set_world_labels(true)
-	if sent and _pack_view != null:
-		# Kapanmış kutu bandın başına kayıp kaybolur; banttaki paket görseli devralır.
-		var pv := _pack_view
-		_pack_view = null
-		var tw := pv.create_tween()
-		tw.tween_interval(0.9)
-		tw.tween_property(pv, "position:x", 1.2, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(pv.queue_free)
-	else:
-		_free_pack_view()
+	# Gönderilen kutuyu banttaki paket görseli aynı yerden devralır (iki kutu görünmez).
+	_free_pack_view()
 	if sent:
 		_show_message("Paket banda kondu — rampaya gidiyor", 2.5)
 	_refresh_ui()
