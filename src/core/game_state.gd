@@ -8,6 +8,7 @@ const RAMP_CELLS := {"marti": Vector2i(11, 1), "cinar": Vector2i(11, 4), "yeni":
 const START_RACKS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(4, 1), Vector2i(7, 1), Vector2i(1, 4), Vector2i(4, 4)]
 const START_TABLE := Vector2i(8, 6)
 const START_PLAYER := Vector2i(10, 8)
+const RECEIVING_CELL := Vector2i(1, 7)
 
 var data: GameData
 var clock: GameClock
@@ -26,6 +27,9 @@ var active_order_id := -1
 var ramps: Dictionary[String, Array] = {}     # firma -> rampadaki sipariş id'leri
 var ramp_objects: Dictionary[String, int] = {}  # firma -> ızgara nesne id
 var conveyor: Array[Dictionary] = []            # {"order_id", "carrier_id", "arrive_at"}
+var supply: Array[Dictionary] = []              # yoldaki tedarik: {"product_id", "cartons", "arrive_at"}
+var receiving: Array[Dictionary] = []           # mal kabuldeki koliler: {"product_id", "units"}
+var receiving_object := -1
 var next_order_at := 0
 var day_stats: Dictionary = {}
 ## Sahnenin göstereceği olaylar: {"type": String, ...}. Sahne okuyup boşaltır.
@@ -52,6 +56,7 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	for cid: String in game_data.carrier_order:
 		s.ramp_objects[cid] = s.grid.place("ramp", RAMP_CELLS[cid], 0)
 		s.ramps[cid] = []
+	s.receiving_object = s.grid.place("receiving", RECEIVING_CELL, 0)
 	s.player = Agent.new(START_PLAYER)
 	s.player.speed = game_data.bal_float("walk_cells_per_minute")
 	s.player.capacity = game_data.bal_int("cart_capacity")
@@ -86,6 +91,7 @@ func tick(minute: int) -> void:
 		events.append({"type": "order_new", "order_id": o.id})
 		next_order_at = minute + generator.next_interval(rng)
 	_advance_conveyor(minute)
+	_advance_supply(minute)
 	for cid in unlocked_carriers():
 		var pickups: Array = data.carriers[cid]["pickups"]
 		if mod in pickups:
@@ -103,7 +109,7 @@ func start_next_day() -> void:
 
 func _reset_day() -> void:
 	next_order_at = clock.minute + 5
-	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "delivered": 0, "late": 0}
+	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0, "delivered": 0, "late": 0}
 
 
 # --- Sorgular ---------------------------------------------------------------------
@@ -264,6 +270,132 @@ func call_courier(order_id: int) -> bool:
 	return true
 
 
+# --- Stok ve tedarik ---------------------------------------------------------------
+
+## Rafa ürün atar. Raf doluyken başka ürün atanamaz; "" atamayı kaldırır (raf boşsa).
+func assign_shelf(shelf_id: int, pid: String) -> bool:
+	var s: Shelf = shelves.get(shelf_id)
+	if s == null:
+		return false
+	if pid == "":
+		if s.count > 0:
+			return false
+		s.product_id = ""
+		return true
+	if not pid in data.products_unlocked_at(level):
+		return false
+	return s.assign(pid)
+
+
+func carton_price(pid: String) -> int:
+	return int(data.products[pid]["cost"]) * data.bal_int("carton_units")
+
+
+## Tedarikçiden koli siparişi; bedel sipariş anında ödenir, tır gecikmeyle gelir.
+func order_supply(pid: String, cartons: int = 1) -> bool:
+	if cartons <= 0 or not pid in data.products_unlocked_at(level):
+		return false
+	var cost := carton_price(pid) * cartons
+	if money < cost:
+		return false
+	money -= cost
+	day_stats["supply_costs"] += cost
+	supply.append({"product_id": pid, "cartons": cartons,
+		"arrive_at": clock.minute + data.bal_int("supply_delay_minutes")})
+	return true
+
+
+## Yoldaki (henüz gelmemiş) adet.
+func incoming_units(pid: String) -> int:
+	var n := 0
+	for s: Dictionary in supply:
+		if s["product_id"] == pid:
+			n += int(s["cartons"]) * data.bal_int("carton_units")
+	return n
+
+
+func receiving_units(pid: String) -> int:
+	var n := 0
+	for c: Dictionary in receiving:
+		if c["product_id"] == pid:
+			n += int(c["units"])
+	return n
+
+
+func shelves_for(pid: String) -> Array[int]:
+	var out: Array[int] = []
+	for id: int in shelves:
+		if shelves[id].product_id == pid:
+			out.append(id)
+	return out
+
+
+## Bu ürünün kolisinin gideceği raf: aynı ürün atanmış, boş yeri olan, en dolu raf.
+func putaway_target(pid: String) -> int:
+	var best := -1
+	for id in shelves_for(pid):
+		var s := shelves[id]
+		if s.free_space() > 0 and (best < 0 or s.count > shelves[best].count):
+			best = id
+	return best
+
+
+## Mal kabulde bekleyen ve hiçbir rafa atanmamış ürünlerin kolileri (uyarı için).
+func unassigned_cartons() -> int:
+	var n := 0
+	for c: Dictionary in receiving:
+		if shelves_for(c["product_id"]).is_empty():
+			n += 1
+	return n
+
+
+## Oyuncu mal kabulde: rafı hazır olan ilk koliyi alır, hedef raf id'sini döner.
+## -1: alınacak koli yok (boş ya da hepsinin rafı yok/dolu) veya elde zaten koli var.
+func take_carton() -> int:
+	if not player.carton.is_empty():
+		return -1
+	for i in receiving.size():
+		var target := putaway_target(receiving[i]["product_id"])
+		if target >= 0:
+			player.carton = receiving.pop_at(i)
+			return target
+	return -1
+
+
+## Taşınan koliyi rafa dizer; sığmayan kısım mal kabule geri döner. Dizilen adedi döner.
+func store_carton(shelf_id: int) -> int:
+	if player.carton.is_empty() or not shelves.has(shelf_id):
+		return 0
+	var s := shelves[shelf_id]
+	if s.product_id != player.carton["product_id"]:
+		return 0
+	var units := int(player.carton["units"])
+	var stored := s.add(units)
+	if stored < units:
+		receiving.append({"product_id": s.product_id, "units": units - stored})
+	player.carton = {}
+	return stored
+
+
+## Taşıma yarıda kalırsa koli mal kabule geri konur.
+func return_carton() -> void:
+	if not player.carton.is_empty():
+		receiving.append(player.carton)
+		player.carton = {}
+
+
+func _advance_supply(minute: int) -> void:
+	var still: Array[Dictionary] = []
+	for s: Dictionary in supply:
+		if minute >= int(s["arrive_at"]):
+			for i in int(s["cartons"]):
+				receiving.append({"product_id": s["product_id"], "units": data.bal_int("carton_units")})
+			events.append({"type": "supply_arrived", "product_id": s["product_id"], "cartons": s["cartons"]})
+		else:
+			still.append(s)
+	supply = still
+
+
 # --- Bant, rampa, kamyon ---------------------------------------------------------------
 
 func _advance_conveyor(minute: int) -> void:
@@ -310,4 +442,5 @@ func snapshot() -> Dictionary:
 		os.append(o.to_dict())
 	return {"minute": clock.minute, "money": money, "stars": stars, "xp": xp,
 		"orders": os, "ramps": ramps.duplicate(true), "next_order_at": next_order_at,
+		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
 		"next_id": generator.next_id, "day_stats": day_stats.duplicate()}

@@ -5,6 +5,7 @@ extends PanelContainer
 
 signal speed_pressed(speed: int)
 signal build_pressed
+signal stock_pressed
 
 var state: GameState
 var _money: Label
@@ -14,6 +15,8 @@ var _orders: Label
 var _carriers: Label
 var _speed_buttons: Dictionary[int, Button] = {}
 var build_button: Button
+var stock_button: Button
+var _warning: Label
 
 
 func _init(game_state: GameState) -> void:
@@ -44,6 +47,12 @@ func _init(game_state: GameState) -> void:
 	_carriers = UiStyle.label("", 15, UiStyle.TEXT_DIM)
 	_carriers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_carriers)
+	_warning = UiStyle.label("", 15, UiStyle.BAD)
+	row.add_child(_warning)
+	stock_button = UiStyle.button("📦 Stok", 15)
+	stock_button.toggle_mode = true
+	stock_button.pressed.connect(func() -> void: stock_pressed.emit())
+	row.add_child(stock_button)
 	build_button = UiStyle.button("🔨 İnşa", 15)
 	build_button.toggle_mode = true
 	build_button.pressed.connect(func() -> void: build_pressed.emit())
@@ -59,10 +68,12 @@ func refresh() -> void:
 	_orders.text = "Açık sipariş: %d" % state.open_order_count()
 	var parts: PackedStringArray = []
 	for cid in state.unlocked_carriers():
-		var name: String = state.data.carriers[cid]["name"].split(" ")[0]
+		var cname: String = state.data.carriers[cid]["name"].split(" ")[0]
 		var nxt := state.next_pickup(cid)
 		if nxt < 0:
-			parts.append("%s: bugün bitti" % name)
+			parts.append("%s: bugün bitti" % cname)
 		else:
-			parts.append("%s %s (%s)" % [name, UiStyle.clock_text(nxt), UiStyle.minutes_text(nxt - state.clock.minute)])
+			parts.append("%s %s (%s)" % [cname, UiStyle.clock_text(nxt), UiStyle.minutes_text(nxt - state.clock.minute)])
 	_carriers.text = "   ".join(parts)
+	var un := state.unassigned_cartons()
+	_warning.text = "⚠ %d koli rafsız bekliyor" % un if un > 0 else ""

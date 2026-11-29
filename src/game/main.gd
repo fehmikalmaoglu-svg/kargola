@@ -27,6 +27,8 @@ var _visuals: Dictionary[int, Node3D] = {}
 var _floor_root: Node3D
 var _player_node: Node3D
 var _cart_node: MeshInstance3D
+var _carton_node: MeshInstance3D
+var _receiving_count := -1
 var _hover: MeshInstance3D
 var _ghost: MeshInstance3D
 var _packages: Dictionary[int, MeshInstance3D] = {}  # bant üstündeki paketler
@@ -42,6 +44,7 @@ var _ui_timer := 0.0
 
 var _top_bar: TopBar
 var _orders: OrderPanel
+var _stock: StockPanel
 var _packing: PackingScreen
 var _report: DayReport
 var _modal: ColorRect
@@ -200,6 +203,10 @@ func _build_player() -> void:
 	_cart_node = _box(Vector3(0.45, 0.3, 0.6), Color("#8a8f99"))
 	_cart_node.position = Vector3(0, 0.3, -0.45)
 	_player_node.add_child(_cart_node)
+	_carton_node = _box(Vector3(0.5, 0.4, 0.5), COLOR_CARTON)
+	_carton_node.position = Vector3(0, 0.75, -0.45)
+	_carton_node.visible = false
+	_player_node.add_child(_carton_node)
 	add_child(_player_node)
 	_sync_player(0.0)
 
@@ -232,6 +239,7 @@ func _build_ui() -> void:
 	_top_bar = TopBar.new(state)
 	_top_bar.speed_pressed.connect(_set_speed)
 	_top_bar.build_pressed.connect(_on_build_button)
+	_top_bar.stock_pressed.connect(_on_stock_button)
 	root.add_child(_top_bar)
 
 	_orders = OrderPanel.new(state)
@@ -243,6 +251,15 @@ func _build_ui() -> void:
 	_orders.select_requested.connect(_on_select_order)
 	_orders.courier_requested.connect(_on_courier)
 	root.add_child(_orders)
+
+	_stock = StockPanel.new(state)
+	_stock.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_stock.offset_left = 10
+	_stock.offset_right = 380
+	_stock.offset_top = 58
+	_stock.offset_bottom = -40
+	_stock.message.connect(_show_message)
+	root.add_child(_stock)
 
 	_message = UiStyle.label("", 18)
 	_message.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -303,11 +320,14 @@ func _build_ui() -> void:
 func _refresh_ui() -> void:
 	_top_bar.refresh()
 	_top_bar.build_button.set_pressed_no_signal(_build_mode)
+	_top_bar.stock_button.set_pressed_no_signal(_stock.visible)
 	_orders.refresh()
+	_stock.refresh()
 	for i in _piece_buttons.size():
 		_piece_buttons[i].set_pressed_no_signal(i == _piece and _moving_id < 0)
 	_refresh_rack_labels()
 	_refresh_ramps()
+	_refresh_receiving()
 
 
 func _show_message(text: String, seconds := 3.5) -> void:
@@ -384,6 +404,21 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			var m := _box(Vector3(0.9, 1.1, 0.9), Color("#4c5a6b"))
 			m.position.y = 0.55
 			root.add_child(m)
+		"receiving":
+			var pad := _box(Vector3(1.95, 0.04, 1.95), Color("#c9b03a"))
+			pad.position.y = 0.02
+			root.add_child(pad)
+			var inner := _box(Vector3(1.6, 0.05, 1.6), Color("#8f8f86"))
+			inner.position.y = 0.025
+			root.add_child(inner)
+			var stack := Node3D.new()
+			stack.name = "Stack"
+			root.add_child(stack)
+			var label := _label3d("")
+			label.position.y = 1.5
+			label.name = "Label"
+			root.add_child(label)
+			_receiving_count = -1
 		"ramp":
 			var cid := state.carrier_of_ramp_object(id)
 			var deck := _box(Vector3(0.95, 0.25, 1.95), Color("#3a3d44"))
@@ -452,6 +487,27 @@ func _refresh_ramps() -> void:
 				stack.add_child(b)
 
 
+func _refresh_receiving() -> void:
+	if not _visuals.has(state.receiving_object):
+		return
+	var node := _visuals[state.receiving_object]
+	var label: Label3D = node.get_node("Label")
+	var n := state.receiving.size()
+	var un := state.unassigned_cartons()
+	label.text = "Mal kabul  %d koli" % n + ("\n⚠ %d rafsız" % un if un > 0 else "")
+	label.modulate = UiStyle.BAD if un > 0 else Color.WHITE
+	if n == _receiving_count:
+		return
+	_receiving_count = n
+	var stack: Node3D = node.get_node("Stack")
+	for c in stack.get_children():
+		c.queue_free()
+	for i in mini(n, 24):
+		var b := _box(Vector3(0.42, 0.32, 0.42), COLOR_CARTON.darkened(0.1 * (i % 2)))
+		b.position = Vector3(-0.6 + (i % 3) * 0.6, 0.2 + (i / 9) * 0.34, -0.6 + ((i / 3) % 3) * 0.6)
+		stack.add_child(b)
+
+
 func _shelf_tooltip(s: Shelf) -> String:
 	if not s.is_assigned():
 		return "Atanmamış raf"
@@ -512,18 +568,27 @@ func _update_packages() -> void:
 
 func _spawn_truck(cid: String) -> void:
 	var rc := _footprint_center(grid.object_cells(state.ramp_objects[cid]))
+	_drive_truck(Vector3(rc.x + 1.6, 0, rc.z - 0.4), CARRIER_COLORS.get(cid, Color.WHITE))
+
+
+func _spawn_supply_truck() -> void:
+	var rc := _footprint_center(grid.object_cells(state.receiving_object))
+	_drive_truck(Vector3(rc.x - 2.4, 0, rc.z), Color("#9a9a9a"))
+
+
+## Kamyon dışarıdan gelir, hedefin yanında bekler ve gider.
+func _drive_truck(stop: Vector3, col: Color) -> void:
 	var truck := Node3D.new()
-	var col: Color = CARRIER_COLORS.get(cid, Color.WHITE)
 	var cargo := _box(Vector3(1.6, 1.6, 3.2), col.lightened(0.15))
 	cargo.position = Vector3(0, 1.1, 0)
 	truck.add_child(cargo)
 	var cab := _box(Vector3(1.5, 1.2, 1.1), col)
 	cab.position = Vector3(0, 0.9, 2.2)
 	truck.add_child(cab)
-	truck.position = Vector3(rc.x + 1.6, 0, -8)
+	truck.position = Vector3(stop.x, 0, -8)
 	add_child(truck)
 	var tw := create_tween()
-	tw.tween_property(truck, "position:z", rc.z - 0.4, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(truck, "position:z", stop.z, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.2)
 	tw.tween_property(truck, "position:z", 30.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(truck.queue_free)
@@ -561,6 +626,10 @@ func _handle_events() -> void:
 					_show_message("%s kamyonu %d paket yükledi: +₺%d" % [cname, e["count"], e["paid"]], 4.0)
 				else:
 					_show_message("%s kamyonu geldi, rampada paket yoktu" % cname, 3.0)
+			"supply_arrived":
+				_spawn_supply_truck()
+				_show_message("Tedarik tırı geldi: %d koli %s mal kabule indi" % [
+					e["cartons"], data.products[e["product_id"]]["name"]], 4.0)
 			"courier":
 				_show_message("Acil kurye #%d'yi götürdü: +₺%d, ücret ₺%d" % [e["order_id"], e["paid"], e["fee"]], 4.0)
 			"day_over":
@@ -577,6 +646,7 @@ func _sync_player(delta: float) -> void:
 		_player_node.rotation.y = lerp_angle(_player_node.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
 	_player_node.position = target
 	_cart_node.scale = Vector3.ONE * (1.0 + 0.15 * state.player.cart_units())
+	_carton_node.visible = not state.player.carton.is_empty()
 
 
 # --- Girdi ---------------------------------------------------------------------------------
@@ -636,6 +706,10 @@ func _play_click(cell: Vector2i) -> void:
 				_pending = {"type": "pick", "id": id}
 			"table":
 				_pending = {"type": "pack", "id": id}
+			"receiving":
+				_pending = {"type": "take", "id": id}
+		if grid.objects[id]["kind"] == "rack" and not state.player.carton.is_empty():
+			_pending = {"type": "store", "id": id}
 	elif not grid.is_walkable(cell):
 		_show_message("Kilitli bölge")
 		return
@@ -669,7 +743,41 @@ func _on_player_arrived() -> void:
 					_show_message("Rafta stok yok")
 		"pack":
 			_try_open_packing()
+		"take":
+			_take_carton()
+		"store":
+			var stored := state.store_carton(job["id"])
+			var sh: Shelf = state.shelves[job["id"]]
+			if stored > 0:
+				_show_message("+%d %s rafa dizildi" % [stored, data.products[sh.product_id]["name"]], 2.0)
+				_refresh_visual(job["id"])
+			else:
+				_show_message("Koli bu rafa uymuyor — ürünün rafına götür")
 	_refresh_ui()
+
+
+## Mal kabulde: elde koli varsa geri bırak; yoksa rafı hazır ilk koliyi al ve rafına yürü.
+func _take_carton() -> void:
+	if not state.player.carton.is_empty():
+		state.return_carton()
+		_show_message("Koli mal kabule bırakıldı")
+		return
+	if state.receiving.is_empty():
+		_show_message("Mal kabulde koli yok — Stok panelinden tedarik sipariş et")
+		return
+	var target := state.take_carton()
+	if target < 0:
+		_show_message("Kolilerin rafı yok ya da raflar dolu — Stok panelinden raf ata")
+		return
+	var path := grid.find_path(state.player.cell, grid.access_cell(target))
+	if path.is_empty() and state.player.cell != grid.access_cell(target):
+		state.return_carton()
+		_show_message("Rafa giden yol kapalı — koli mal kabulde bekliyor")
+		return
+	_pending = {"type": "store", "id": target}
+	state.player.follow(path)
+	if not state.player.is_moving():
+		_on_player_arrived()
 
 
 func _try_open_packing() -> void:
@@ -724,6 +832,11 @@ func _on_new_day() -> void:
 
 # --- İnşa modu ------------------------------------------------------------------------------
 
+func _on_stock_button() -> void:
+	_stock.visible = not _stock.visible
+	_refresh_ui()
+
+
 func _on_build_button() -> void:
 	_set_build_mode(not _build_mode)
 
@@ -757,7 +870,7 @@ func _build_click(cell: Vector2i) -> void:
 		var hit := grid.object_at(cell)
 		if hit >= 0:
 			if WarehouseGrid.is_fixed(grid.objects[hit]["kind"]):
-				_show_message("Rampalar taşınamaz")
+				_show_message("%s taşınamaz" % WarehouseGrid.KINDS[grid.objects[hit]["kind"]]["name"])
 				return
 			_moving_id = hit
 			_piece_rot = int(grid.objects[hit]["rot"])
@@ -841,6 +954,10 @@ func _update_hover() -> void:
 		var nxt := state.next_pickup(cid)
 		tip = "%s rampası\nPaket: %d/%d\nSonraki alım: %s" % [data.carriers[cid]["name"], state.ramps[cid].size(),
 			state.ramp_capacity(cid), UiStyle.clock_text(nxt) if nxt >= 0 else "yarın"]
+	elif id >= 0 and grid.objects[id]["kind"] == "receiving":
+		tip = "Mal kabul alanı: %d koli\nTıkla: koliyi alıp rafına taşı" % state.receiving.size()
+		if state.unassigned_cartons() > 0:
+			tip += "\n⚠ %d kolinin rafı yok" % state.unassigned_cartons()
 	elif id >= 0 and grid.objects[id]["kind"] == "table":
 		tip = "Paketleme masası\nSeçili siparişin ürünleri sepetteyse tıkla"
 	if tip != "":

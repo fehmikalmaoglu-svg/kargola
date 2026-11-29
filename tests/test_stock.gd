@@ -1,0 +1,127 @@
+extends TestCase
+
+var data := GameData.load_default()
+
+
+func _run_minutes(s: GameState, n: int) -> void:
+	for i in n:
+		s.clock.minute += 1
+		s.tick(s.clock.minute)
+
+
+func _empty_rack(s: GameState) -> int:
+	var id := s.grid.place("rack", Vector2i(7, 4), 0)
+	s.shelves[id] = Shelf.new(data.bal_int("shelf_capacity"))
+	return id
+
+
+func test_receiving_area_placed_and_reachable() -> bool:
+	var s := GameState.new_game(data, 1)
+	assert_true(s.receiving_object > 0, "mal kabul alanı var")
+	assert_true(WarehouseGrid.is_fixed("receiving"), "sabit")
+	assert_true(s.grid.is_reachable(s.player.cell, s.grid.access_cell(s.receiving_object)), "ulaşılabilir")
+	return true
+
+
+func test_assign_rules() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack := _empty_rack(s)
+	assert_true(s.assign_shelf(rack, "mug"), "boş rafa atanır")
+	assert_false(s.assign_shelf(rack, "monitor"), "kilitli ürün atanmaz")
+	s.shelves[rack].add(3)
+	assert_false(s.assign_shelf(rack, "pen_set"), "doluyken başka ürün atanmaz")
+	assert_false(s.assign_shelf(rack, ""), "doluyken atama kaldırılmaz")
+	s.shelves[rack].count = 0
+	assert_true(s.assign_shelf(rack, ""), "boşken atama kaldırılır")
+	assert_false(s.shelves[rack].is_assigned(), "atanmamış")
+	return true
+
+
+func test_supply_order_pays_and_arrives_after_delay() -> bool:
+	var s := GameState.new_game(data, 1)
+	var price := s.carton_price("mug")
+	assert_eq(price, 20 * data.bal_int("carton_units"), "koli fiyatı = maliyet × adet")
+	var m0 := s.money
+	assert_true(s.order_supply("mug", 2), "sipariş verildi")
+	assert_eq(s.money, m0 - price * 2, "bedel hemen düştü")
+	assert_eq(s.incoming_units("mug"), 2 * data.bal_int("carton_units"), "yolda")
+	_run_minutes(s, data.bal_int("supply_delay_minutes") - 1)
+	assert_true(s.receiving.is_empty(), "süre dolmadan gelmez")
+	_run_minutes(s, 1)
+	assert_eq(s.receiving.size(), 2, "tır mal kabule 2 koli indirdi")
+	assert_eq(s.incoming_units("mug"), 0, "yolda kalmadı")
+	return true
+
+
+func test_supply_refused_without_money_or_locked() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.money = 10
+	assert_false(s.order_supply("mug"), "para yetmez")
+	assert_eq(s.money, 10, "para değişmedi")
+	s.money = 100000
+	assert_false(s.order_supply("monitor"), "kilitli ürün sipariş edilmez")
+	return true
+
+
+func test_putaway_to_assigned_shelf() -> bool:
+	var s := GameState.new_game(data, 1)
+	var mug_rack: int = s.shelves_for("mug")[0]
+	var before := s.shelves[mug_rack].count
+	s.receiving.append({"product_id": "mug", "units": 5})
+	var target := s.take_carton()
+	assert_eq(target, mug_rack, "kupa kolisi kupa rafına")
+	assert_true(s.receiving.is_empty(), "koli alındı")
+	assert_eq(s.take_carton(), -1, "elde koli varken ikinci alınmaz")
+	assert_eq(s.store_carton(target), 5, "5 adet dizildi")
+	assert_eq(s.shelves[mug_rack].count, before + 5, "raf stoğu arttı")
+	assert_true(s.player.carton.is_empty(), "el boşaldı")
+	return true
+
+
+func test_full_shelf_returns_remainder() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack: int = s.shelves_for("mug")[0]
+	s.shelves[rack].count = s.shelves[rack].capacity - 2
+	s.receiving.append({"product_id": "mug", "units": 5})
+	var target := s.take_carton()
+	assert_eq(s.store_carton(target), 2, "yalnızca 2 sığdı")
+	assert_eq(s.receiving_units("mug"), 3, "3 adet mal kabule döndü")
+	assert_eq(s.take_carton(), -1, "raf dolu: koli alınmaz")
+	return true
+
+
+func test_unassigned_cartons_wait_with_warning() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.level = 2
+	s.receiving.append({"product_id": "towel", "units": 5})
+	assert_eq(s.unassigned_cartons(), 1, "rafsız koli uyarısı")
+	assert_eq(s.take_carton(), -1, "rafsız koli alınmaz")
+	var rack := _empty_rack(s)
+	s.assign_shelf(rack, "towel")
+	assert_eq(s.unassigned_cartons(), 0, "raf atanınca uyarı kalkar")
+	assert_eq(s.take_carton(), rack, "şimdi alınır")
+	return true
+
+
+func test_return_carton_on_abort() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.receiving.append({"product_id": "mug", "units": 5})
+	s.take_carton()
+	s.return_carton()
+	assert_eq(s.receiving.size(), 1, "koli geri kondu")
+	assert_true(s.player.carton.is_empty(), "el boş")
+	return true
+
+
+func test_stock_unblocks_waiting_order() -> bool:
+	var s := GameState.new_game(data, 2)
+	_run_minutes(s, 10)
+	var o: Order = s.sorted_orders()[0]
+	var pid: String = o.items.keys()[0]
+	for id in s.shelves_for(pid):
+		s.shelves[id].count = 0
+	assert_true(s.waiting_for_stock(o), "stok yok: bekliyor")
+	s.receiving.append({"product_id": pid, "units": 5})
+	s.store_carton(s.take_carton())
+	assert_false(s.waiting_for_stock(o), "rafa dizilince bekleme biter")
+	return true

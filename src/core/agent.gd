@@ -9,6 +9,7 @@ var pos: Vector2
 var speed: float = 4.0        # hücre / oyun dakikası
 var capacity: int = 4         # el arabası kapasitesi (adet)
 var cart: Dictionary[String, int] = {}
+var carton: Dictionary = {}   # taşınan tedarik kolisi: {"product_id", "units"}; boşsa {}
 var path: Array[Vector2i] = []
 var _next := 0                # path içinde gidilen sıradaki nokta
 
