@@ -52,6 +52,7 @@ var _stock: StockPanel
 var _automation_panel: AutomationPanel
 var _robot_nodes: Dictionary[String, Node3D] = {}    # "picker"/"packer"/"tape"/"label" -> düğüm
 var _packing: PackingScreen
+var _pack_view: PackView
 var _report: DayReport
 var _modal: ColorRect
 var _build_bar: PanelContainer
@@ -424,6 +425,7 @@ func _build_ui() -> void:
 
 	_packing = PackingScreen.new(state)
 	_packing.finished.connect(_on_packing_finished)
+	_packing.changed.connect(_on_packing_changed)
 	root.add_child(_packing)
 	_report = DayReport.new(state)
 	_report.confirmed.connect(_on_new_day)
@@ -1101,6 +1103,8 @@ func _try_open_packing() -> void:
 			_show_message("Sepette eksik ürün var — sarı işaretli raflara git")
 		return
 	_open_modal(true)
+	_modal.color.a = 0.0   # yakın planda sahne görünür kalsın; tıklamalar yine dünyaya gitmez
+	_open_pack_view(p)
 	_packing.open(p)
 
 
@@ -1109,8 +1113,43 @@ func _close_packing() -> void:
 		_packing.close_screen()
 
 
+## Masaya yakın plan: kutu ve ürünler masanın üstünde, kamera açısı değişmeden yaklaşır.
+func _open_pack_view(p: Packing) -> void:
+	_free_pack_view()
+	var tables := grid.objects_of_kind("table")
+	if tables.is_empty() or not _visuals.has(tables[0]):
+		return
+	_pack_view = PackView.new(data)
+	_visuals[tables[0]].add_child(_pack_view)
+	_pack_view.sync(p)
+	_cam.focus(_pack_view.focus_point(), 4.2)
+
+
+func _free_pack_view() -> void:
+	if _pack_view != null:
+		_pack_view.queue_free()
+		_pack_view = null
+
+
+func _on_packing_changed() -> void:
+	if _pack_view != null and is_instance_valid(_pack_view):
+		_pack_view.sync(_packing.packing)
+
+
 func _on_packing_finished(sent: bool) -> void:
 	_open_modal(false)
+	_modal.color.a = 0.35
+	_cam.unfocus()
+	if sent and _pack_view != null:
+		# Kapanmış kutu bandın başına kayıp kaybolur; banttaki paket görseli devralır.
+		var pv := _pack_view
+		_pack_view = null
+		var tw := pv.create_tween()
+		tw.tween_interval(0.9)
+		tw.tween_property(pv, "position:x", 1.2, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(pv.queue_free)
+	else:
+		_free_pack_view()
 	if sent:
 		_show_message("Paket banda kondu — rampaya gidiyor", 2.5)
 	_refresh_ui()

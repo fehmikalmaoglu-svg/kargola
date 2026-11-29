@@ -64,15 +64,23 @@ func _initialize() -> void:
 	await _frames(1)
 	var ps: PackingScreen = main._packing
 	print("packing visible=", ps.visible, " sub='", ps._sub.text, "' step0='", ps._steps[0].text, "'")
+	var pv: PackView = main._pack_view
+	print("  close-up: cam focused=", main._cam.focused, " view=", snappedf(main._cam.view_size, 0.1), " items=", pv._items.size(), " box=", pv._box != null, " modal a=", main._modal.color.a, " dock bottom=", ps.anchor_top)
 	ps._choose_box(ps.packing.recommended())
+	await _frames(1)
+	print("  box: ", pv._box != null, " size=", pv._box_size.snappedf(0.01), " flaps=", pv._flaps.size(), " tape=", pv._tape.visible)
 	ps._on_tape()
+	await _frames(1)
+	print("  taped: tape=", pv._tape.visible, " flap0 target closed key=", pv._key)
 	ps._on_label()
 	await _frames(1)
+	print("  labeled: label=", pv._label.visible, " text='", (pv._label.get_node("Text") as Label3D).text.replace("
+", " / "), "'")
 	print("  steps: ", ps._steps.map(func(l: Label) -> String: return l.text), " label='", ps._label_preview.text, "'")
 	await _shot("packing")
 	ps._on_send()
 	await _frames(1)
-	print("  after send visible=", ps.visible)
+	print("  after send visible=", ps.visible, " cam focused=", main._cam.focused, " pack_view=", main._pack_view)
 	main._refresh_ui()
 	print("  after send status='", (row["status"] as Label).text, "'")
 	# Siparişi bırak: yeni bir sipariş seç, bir ürün al, bırak

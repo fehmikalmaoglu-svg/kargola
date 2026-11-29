@@ -67,6 +67,50 @@ func _apply_view() -> void:
 		camera.position = Vector3(0, 0, view_size * 0.5 / tan(deg_to_rad(FOV_DEG * 0.5)))
 
 
+## Yakın plan (paketleme masası): konum ve yakınlık yumuşakça hedefe gider, açı değişmez.
+## unfocus() kullanıcının bıraktığı konum ve yakınlığa döner. Odaktayken fare kamerayı oynatmaz.
+var focused := false
+var _saved_pos := Vector3.ZERO
+var _saved_size := 16.0
+var _tween: Tween
+
+
+func focus(target: Vector3, size_v: float, dur := 0.6) -> void:
+	if not focused:
+		_saved_pos = position
+		_saved_size = view_size
+	focused = true
+	# Alt panel ekranın alt kısmını kapattığı için hedef ekranın üst yarısında kalsın:
+	# pivot hedeften kameraya doğru biraz kayar.
+	var fwd := -global_basis.z
+	fwd.y = 0
+	var pivot := target - fwd.normalized() * size_v * 0.2 / sin(deg_to_rad(-PITCH_DEG))
+	pivot.y = target.y
+	_animate(pivot, size_v, dur)
+
+
+func unfocus(dur := 0.5) -> void:
+	if not focused:
+		return
+	focused = false
+	_animate(_saved_pos, _saved_size, dur)
+
+
+func _animate(pos: Vector3, size_v: float, dur: float) -> void:
+	if _tween != null:
+		_tween.kill()
+	if not is_inside_tree() or dur <= 0.0:
+		position = pos
+		view_size = size_v
+		_apply_view()
+		return
+	_tween = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_property(self, "position", pos, dur)
+	_tween.tween_method(func(v: float) -> void:
+		view_size = v
+		_apply_view(), view_size, size_v, dur)
+
+
 ## Ekran pikselini zemindeki dünya kaymasına çevirir (zemini tutup sürükleme hissi).
 func pan_pixels(rel: Vector2) -> void:
 	var vp_h := float(get_viewport().get_visible_rect().size.y)
@@ -88,6 +132,8 @@ func _rotate_by(deg: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if focused:
+		return
 	# Dokunmatikten türetilen fare olayları ayrıca dokunma olarak işleniyor; çift saymayalım.
 	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return

@@ -45,6 +45,9 @@ ekran görüntüleri kaydeder.
 - **Tedarik:** adetle sipariş (adetler kolilere bölünür), otomatik tedarik anahtarı (stok + yoldaki
   eşiğin altına inince sipariş). **Siparişler:** K-gün-sıra numarası, teslimde 1-5 yıldız, son gönderilenler.
   Bant firma alanlarına ayırma kollarıyla dağıtır.
+- **Paketleme masası:** masaya gelince kamera açısını bozmadan masaya yaklaşır, panel ekranın altında
+  açılır. Masada ürünler durur; kutu seçilince açık kutu belirip ürünler içine dizilir, bantlayınca
+  kapaklar kapanır, etiket kutunun üstüne yapışır (`src/game/pack_view.gd`). Bitince kamera eski yerine döner.
 - **Otomasyon** (`src/core/automation.gd`, çalışan sistemi yerine): sırayla alınan dört adım.
   Bant makinesi (kutu seçilince bantlar) → etiket otomatı (etiketleyip banda koyar) → toplayıcı robot
   (alım saati en yakın siparişi 30 dk'da toplayıp bekleme alanına bırakır, boşken koli dizer) →
