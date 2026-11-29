@@ -17,6 +17,8 @@ const COLOR_CARTON := Color("#c8a06a")
 const PIECES: Array[String] = ["rack", "table", "taper"]
 const BELT_Y := 2.1
 const BELT_X := 10.5
+const AUTOSAVE_SECONDS := 120.0
+const TUTORIAL := "Sağdaki panelden bir siparişte \"Hazırla\"ya bas, sonra raflardan ürünleri topla."
 
 var state: GameState
 var data: GameData
@@ -55,13 +57,26 @@ var _piece_buttons: Array[Button] = []
 var _message: Label
 var _tooltip: Label
 var _message_timer := 0.0
+var _depot: DepotPanel
+var _settings: SettingsPanel
+var _left_panels: Array[Control] = []
+var _info: InfoDialog
+var _info_queue: Array[Dictionary] = []
+var _info_speed := -1          # bilgi penceresi açılırken durdurulan hız
+var _save_io: SaveIO
+var _autosave_timer := AUTOSAVE_SECONDS
+var _startup_message := ""
 
 
 func _ready() -> void:
 	InputSetup.ensure()
 	data = GameData.load_default()
-	state = GameState.new_game(data, int(Time.get_unix_time_from_system()))
+	var away := _create_state()
 	grid = state.grid
+	_save_io = SaveIO.new()
+	_save_io.imported.connect(_on_imported)
+	_save_io.exported.connect(_on_exported)
+	add_child(_save_io)
 
 	_build_environment()
 	_cam = IsoCamera.new()
@@ -81,7 +96,40 @@ func _ready() -> void:
 	_refresh_ui()
 	# Sağdaki sipariş paneli rampaları örtmesin: depoyu ekranın sol tarafına al.
 	_cam.pan_pixels(Vector2(-170, 0))
-	_show_message("Sağdaki panelden bir siparişte \"Hazırla\"ya bas, sonra raflardan ürünleri topla.", 6.0)
+	_show_message(_startup_message, 6.0)
+	if not away.is_empty():
+		_queue_info("Sen yokken", Offline.report_text(state, away))
+	if state.clock.day_over:
+		state.events.append({"type": "day_over", "day": state.clock.day()})
+	# Hemen kaydet: çevrimdışı kazanç ikinci kez sayılmasın, yeni/aktarılan oyun kalıcı olsun.
+	_save_now()
+
+
+## Açılışta oyun durumu: yeni oyun isteği > içe aktarılan dosya > otomatik kayıt > yeni oyun.
+## Otomatik kayıttan açılınca "sen yokken" raporunu döner (yoksa boş sözlük).
+func _create_state() -> Dictionary:
+	var seed_value := int(Time.get_unix_time_from_system())
+	if SaveIO.pending_new_game:
+		SaveIO.pending_new_game = false
+		state = GameState.new_game(data, seed_value)
+		_startup_message = "Yeni oyun başladı. " + TUTORIAL
+		return {}
+	if SaveIO.pending_text != "":
+		var imp := SaveGame.parse(data, SaveIO.pending_text)
+		SaveIO.pending_text = ""
+		if imp["ok"]:
+			state = imp["state"]
+			_startup_message = "Kayıt dosyası yüklendi"
+			return {}
+	var r := SaveIO.load_local(data)
+	if r["ok"]:
+		state = r["state"]
+		_startup_message = "Kayıt yüklendi" + (" (yedekten)" if r.get("from_backup", false) else "")
+		var rep := Offline.apply(state, SaveIO.now() - int(r["saved_at"]))
+		return rep if int(rep["seconds"]) >= Offline.MIN_SECONDS else {}
+	state = GameState.new_game(data, seed_value)
+	_startup_message = TUTORIAL if r.get("missing", false) else "Kayıt okunamadı, yeni oyun başladı (%s)" % r["error"]
+	return {}
 
 
 # --- Ortam ve zemin ---------------------------------------------------------------
@@ -243,6 +291,8 @@ func _build_ui() -> void:
 	_top_bar.build_pressed.connect(_on_build_button)
 	_top_bar.stock_pressed.connect(_on_stock_button)
 	_top_bar.workers_pressed.connect(_on_workers_button)
+	_top_bar.depot_pressed.connect(_toggle_left.bind(1 << 2))
+	_top_bar.settings_pressed.connect(_toggle_left.bind(1 << 3))
 	root.add_child(_top_bar)
 
 	_orders = OrderPanel.new(state)
@@ -272,6 +322,23 @@ func _build_ui() -> void:
 	_workers_panel.offset_bottom = -40
 	_workers_panel.message.connect(_show_message)
 	root.add_child(_workers_panel)
+
+	_depot = DepotPanel.new(state)
+	_depot.message.connect(_show_message)
+	_depot.zone_bought.connect(_on_zone_bought)
+	_settings = SettingsPanel.new()
+	_settings.save_requested.connect(_on_save_requested)
+	_settings.export_requested.connect(func() -> void: _save_io.export_save(state))
+	_settings.import_requested.connect(func() -> void: _save_io.import_save())
+	_settings.new_game_requested.connect(_on_new_game_requested)
+	for p: Control in [_depot, _settings]:
+		p.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		p.offset_left = 10
+		p.offset_right = 400
+		p.offset_top = 58
+		p.offset_bottom = -40
+		root.add_child(p)
+	_left_panels = [_stock, _workers_panel, _depot, _settings]
 
 	_message = UiStyle.label("", 18)
 	_message.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -327,6 +394,9 @@ func _build_ui() -> void:
 	_report = DayReport.new(state)
 	_report.confirmed.connect(_on_new_day)
 	root.add_child(_report)
+	_info = InfoDialog.new()
+	_info.closed.connect(_on_info_closed)
+	root.add_child(_info)
 
 
 func _refresh_ui() -> void:
@@ -334,12 +404,19 @@ func _refresh_ui() -> void:
 	_top_bar.build_button.set_pressed_no_signal(_build_mode)
 	_top_bar.stock_button.set_pressed_no_signal(_stock.visible)
 	_top_bar.workers_button.set_pressed_no_signal(_workers_panel.visible)
+	_top_bar.depot_button.set_pressed_no_signal(_depot.visible)
+	_top_bar.settings_button.set_pressed_no_signal(_settings.visible)
+	_depot.refresh()
 	_orders.refresh()
 	_stock.refresh()
 	_workers_panel.refresh()
 	_refresh_table_labels()
 	for i in _piece_buttons.size():
 		_piece_buttons[i].set_pressed_no_signal(i == _piece and _moving_id < 0)
+		var kind := PIECES[i]
+		var open := state.piece_unlocked(kind)
+		_piece_buttons[i].disabled = not open
+		_piece_buttons[i].text = str(WarehouseGrid.KINDS[kind]["name"]) + ("" if open else " 🔒 Sv %d" % Progression.piece_level(data, kind))
 	_refresh_rack_labels()
 	_refresh_ramps()
 	_refresh_receiving()
@@ -640,11 +717,28 @@ func _process(delta: float) -> void:
 	if _message_timer > 0.0:
 		_message_timer -= delta
 		_message.modulate.a = clampf(_message_timer, 0.0, 1.0)
+	_pump_info()
+	_autosave_timer -= delta
+	if _autosave_timer <= 0.0:
+		_save_now()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if state != null and _settings != null:
+			_save_now()
 
 
 func _handle_events() -> void:
+	var level_lines: PackedStringArray = []
+	var top_level := 0
 	for e: Dictionary in state.events:
 		match e["type"]:
+			"level_up":
+				top_level = maxi(top_level, int(e["level"]))
+				level_lines.append_array(Progression.unlocks_text(data, e["unlocks"]))
+			"zone_bought":
+				_rebuild_floor()
 			"order_new":
 				var o: Order = state.orders.get(e["order_id"])
 				if o != null:
@@ -678,7 +772,11 @@ func _handle_events() -> void:
 				_close_packing()
 				_open_modal(true)
 				_report.show_report()
+				_save_now()
 	state.events.clear()
+	if top_level > 0:
+		_show_message("Depo seviye %d oldu!" % top_level, 4.0)
+		_queue_info("Seviye %d!" % top_level, "\n".join(level_lines) if not level_lines.is_empty() else "Depon büyüyor.")
 
 
 func _sync_player(delta: float) -> void:
@@ -756,7 +854,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"rotate_piece") and _build_mode:
 		_rotate_piece()
 	elif event.is_action_pressed(&"cycle_piece") and _build_mode and _moving_id < 0:
-		_select_piece((_piece + 1) % PIECES.size())
+		_cycle_piece()
 	elif event.is_action_pressed(&"pause"):
 		_set_speed(_speed_before_pause if state.clock.speed == 0 else 0)
 	elif event.is_action_pressed(&"speed_1"):
@@ -920,22 +1018,88 @@ func _on_new_day() -> void:
 	_open_modal(false)
 	state.start_next_day()
 	_show_message("Gün %d başladı" % state.clock.day(), 2.5)
+	_save_now()
+	_refresh_ui()
+
+
+# --- Kayıt, bilgi pencereleri -------------------------------------------------------------
+
+func _save_now() -> bool:
+	_autosave_timer = AUTOSAVE_SECONDS
+	var ok := SaveIO.save_local(state)
+	if _settings != null:
+		_settings.set_last_saved("Son kayıt: %s" % Time.get_time_string_from_system() if ok else "⚠ Kayıt yazılamadı")
+	return ok
+
+
+func _on_save_requested() -> void:
+	_show_message("Kaydedildi" if _save_now() else "Kayıt yazılamadı", 2.0)
+
+
+func _on_exported(where: String) -> void:
+	_show_message("Kayıt dosyası: %s" % where.get_file() if where != "" else "Kayıt dosyası yazılamadı", 4.0)
+
+
+## İçe aktarılan dosya önce doğrulanır; geçerliyse sahne o kayıtla yeniden açılır.
+func _on_imported(text: String) -> void:
+	var r := SaveGame.parse(data, text)
+	if not r["ok"]:
+		_queue_info("Kayıt yüklenemedi", str(r["error"]) + "\n\nMevcut oyunun değişmedi.")
+		return
+	SaveIO.pending_text = text
+	get_tree().reload_current_scene()
+
+
+func _on_new_game_requested() -> void:
+	SaveIO.pending_new_game = true
+	get_tree().reload_current_scene()
+
+
+func _queue_info(title: String, body: String) -> void:
+	_info_queue.append({"title": title, "body": body})
+
+
+## Sıradaki bilgi penceresini açar (başka bir pencere açıkken bekler). Açıkken oyun durur.
+func _pump_info() -> void:
+	if _info.visible or _modal.visible or _info_queue.is_empty():
+		return
+	var i: Dictionary = _info_queue.pop_front()
+	if _info_speed < 0:
+		_info_speed = state.clock.speed
+		state.clock.set_speed(0)
+	_open_modal(true)
+	_info.show_info(i["title"], i["body"])
+
+
+func _on_info_closed() -> void:
+	_open_modal(false)
+	if _info_queue.is_empty() and _info_speed >= 0:
+		state.clock.set_speed(_info_speed)
+		_info_speed = -1
+	_refresh_ui()
+
+
+func _on_zone_bought(_id: String) -> void:
+	_handle_events()
 	_refresh_ui()
 
 
 # --- İnşa modu ------------------------------------------------------------------------------
 
 func _on_stock_button() -> void:
-	_stock.visible = not _stock.visible
-	if _stock.visible:
-		_workers_panel.visible = false
-	_refresh_ui()
+	_toggle_left(1 << 0)
 
 
 func _on_workers_button() -> void:
-	_workers_panel.visible = not _workers_panel.visible
-	if _workers_panel.visible:
-		_stock.visible = false
+	_toggle_left(1 << 1)
+
+
+## Soldaki paneller (stok, çalışanlar, depo, ayarlar): aynı anda yalnızca biri açık.
+## bit: _left_panels içindeki sıranın biti.
+func _toggle_left(bit: int) -> void:
+	for i in _left_panels.size():
+		var p := _left_panels[i]
+		p.visible = (not p.visible) if (1 << i) == bit else false
 	_refresh_ui()
 
 
@@ -952,9 +1116,20 @@ func _set_build_mode(on: bool) -> void:
 
 
 func _select_piece(i: int) -> void:
+	if not state.piece_unlocked(PIECES[i]):
+		_show_message("%s seviye %d'de açılır" % [WarehouseGrid.KINDS[PIECES[i]]["name"], Progression.piece_level(data, PIECES[i])])
+		return
 	_moving_id = -1
 	_piece = i
 	_refresh_ui()
+
+
+func _cycle_piece() -> void:
+	for k in range(1, PIECES.size() + 1):
+		var i := (_piece + k) % PIECES.size()
+		if state.piece_unlocked(PIECES[i]):
+			_select_piece(i)
+			return
 
 
 func _rotate_piece() -> void:

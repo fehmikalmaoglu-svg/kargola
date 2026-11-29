@@ -1,0 +1,386 @@
+## Kayıt dosyası: GameState <-> JSON. Sahneden bağımsızdır (tarayıcı ve dosya işleri SaveIO'da).
+## Dosyada biçim sürümü (VERSION), oyun sürümü ve kayıt zamanı bulunur. Eski biçimler
+## `migrate` ile güncellenir; bozuk ya da tanınmayan dosya oyunu çökertmeden reddedilir.
+class_name SaveGame
+extends RefCounted
+
+const VERSION := 1
+
+## Her alanın beklenen türü: "n" sayı, "s" metin, "b" mantıksal, "a" dizi, "d" sözlük.
+const ROOT_SCHEMA := {"version": "n", "saved_at": "n", "clock": "d", "rng": "d", "hire_rng": "d",
+	"next_order_id": "n", "grid": "d", "shelves": "a", "player": "d", "level": "n", "xp": "n",
+	"money": "n", "stars": "n", "orders": "a", "active_order_id": "n", "ramps": "d",
+	"ramp_objects": "d", "conveyor": "a", "supply": "a", "receiving": "a", "receiving_object": "n",
+	"next_order_at": "n", "day_stats": "d", "workers": "a", "candidates": "a", "next_worker_id": "n"}
+const CLOCK_SCHEMA := {"minute": "n", "speed": "n", "day_over": "b"}
+const RNG_SCHEMA := {"seed": "s", "state": "s"}
+const GRID_SCHEMA := {"size": "a", "zones": "a", "objects": "a", "next_id": "n"}
+const ZONE_SCHEMA := {"id": "s", "rect": "a", "unlocked": "b"}
+const OBJECT_SCHEMA := {"id": "n", "kind": "s", "origin": "a", "rot": "n"}
+const SHELF_SCHEMA := {"id": "n", "product_id": "s", "capacity": "n", "count": "n"}
+const AGENT_SCHEMA := {"cell": "a", "pos": "a", "cart": "d", "carton": "d", "path": "a"}
+const ORDER_SCHEMA := {"id": "n", "recipient": "s", "city": "s", "items": "d", "carrier_id": "s",
+	"created_at": "n", "deadline": "n", "status": "n", "delivered_at": "n"}
+const WORKER_SCHEMA := {"id": "n", "name": "s", "walk_speed": "n", "capacity": "n", "pack_skill": "n",
+	"base_salary": "n", "priorities": "d", "area": "s", "done": "d", "cell": "a"}
+const CONVEYOR_SCHEMA := {"order_id": "n", "carrier_id": "s", "arrive_at": "n"}
+const SUPPLY_SCHEMA := {"product_id": "s", "cartons": "n", "arrive_at": "n"}
+const CARTON_SCHEMA := {"product_id": "s", "units": "n"}
+const CANDIDATE_SCHEMA := {"name": "s", "walk_speed": "n", "capacity": "n", "pack_skill": "n", "salary": "n"}
+
+
+static func game_version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "0"))
+
+
+# --- Yazma ---------------------------------------------------------------------------
+
+static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
+	var shelves: Array = []
+	for id: int in gs.shelves:
+		var sd := gs.shelves[id].to_dict()
+		sd["id"] = id
+		shelves.append(sd)
+	var orders: Array = []
+	for o: Order in gs.orders.values():
+		orders.append(o.to_dict())
+	var workers: Array = []
+	for w in gs.workers:
+		workers.append(w.to_dict())
+	return {
+		"version": VERSION, "game_version": game_version(), "saved_at": saved_at,
+		"clock": gs.clock.to_dict(),
+		# RNG durumu 64 bit; JSON sayısı (double) bunu bozar, metin olarak saklanır.
+		"rng": {"seed": str(gs.rng.seed), "state": str(gs.rng.state)},
+		"hire_rng": {"seed": str(gs.hire_rng.seed), "state": str(gs.hire_rng.state)},
+		"next_order_id": gs.generator.next_id,
+		"grid": gs.grid.to_dict(), "shelves": shelves, "player": gs.player.to_dict(),
+		"level": gs.level, "xp": gs.xp, "money": gs.money, "stars": gs.stars,
+		"orders": orders, "active_order_id": gs.active_order_id,
+		"ramps": gs.ramps.duplicate(true), "ramp_objects": gs.ramp_objects.duplicate(),
+		"conveyor": gs.conveyor.duplicate(true), "supply": gs.supply.duplicate(true),
+		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
+		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
+		"workers": workers, "candidates": gs.candidates.duplicate(true), "next_worker_id": gs.next_worker_id,
+	}
+
+
+static func to_json(gs: GameState, saved_at: int) -> String:
+	return JSON.stringify(_enc(to_dict(gs, saved_at)), "", false, true)
+
+
+## Godot'nun JSON okuyucusu bazı ondalıkları son bitte yuvarlar; bu, yüklenen oyunun aynı
+## şekilde devam etmesini bozar. Geri okununca aynı çıkmayan float'lar "f64:<bitler>" metni olur.
+const F64 := "f64:"
+
+static func _enc(v: Variant) -> Variant:
+	if v is Dictionary:
+		var out := {}
+		for k: Variant in v:
+			out[k] = _enc(v[k])
+		return out
+	if v is Array:
+		var out: Array = []
+		for x: Variant in v:
+			out.append(_enc(x))
+		return out
+	if v is float:
+		var f: float = v
+		var back: Variant = JSON.parse_string(JSON.stringify(f, "", false, true))
+		if back is float and back == f:
+			return f
+		var b := PackedByteArray()
+		b.resize(8)
+		b.encode_double(0, f)
+		return F64 + str(b.decode_s64(0))
+	return v
+
+
+static func _dec(v: Variant) -> Variant:
+	if v is Dictionary:
+		var out := {}
+		for k: Variant in v:
+			out[k] = _dec(v[k])
+		return out
+	if v is Array:
+		var out: Array = []
+		for x: Variant in v:
+			out.append(_dec(x))
+		return out
+	if v is String and (v as String).begins_with(F64):
+		var bits := (v as String).substr(F64.length())
+		if bits.is_valid_int():
+			var b := PackedByteArray()
+			b.resize(8)
+			b.encode_s64(0, bits.to_int())
+			return b.decode_double(0)
+	return v
+
+
+# --- Okuma ---------------------------------------------------------------------------
+
+## Sonuç: {"ok": bool, "error": String, "state": GameState, "saved_at": int, "migrated_from": int}
+static func parse(data: GameData, text: String) -> Dictionary:
+	# JSON.parse_string bozuk metinde konsola hata basar; örnek nesne sessizce hata kodu döner.
+	var json := JSON.new()
+	var parsed: Variant = json.data if json.parse(text) == OK else null
+	if not parsed is Dictionary:
+		return _fail("Dosya okunamadı: geçerli bir Kargola kaydı değil.")
+	return from_dict(data, parsed)
+
+
+static func from_dict(data: GameData, raw: Dictionary) -> Dictionary:
+	var from_version := int(raw.get("version", 0)) if _is_num(raw.get("version", 0)) else -1
+	if from_version < 0:
+		return _fail("Kayıt sürümü okunamadı.")
+	if from_version > VERSION:
+		return _fail("Bu kayıt oyunun daha yeni bir sürümüyle yapılmış (biçim %d)." % from_version)
+	var d: Dictionary = migrate(_dec(raw))
+	var err := validate(data, d)
+	if err != "":
+		return _fail("Kayıt bozuk: " + err)
+	var gs := _build(data, d)
+	err = _check_consistency(gs)
+	if err != "":
+		return _fail("Kayıt tutarsız: " + err)
+	return {"ok": true, "error": "", "state": gs, "saved_at": int(d["saved_at"]), "migrated_from": from_version}
+
+
+static func _fail(msg: String) -> Dictionary:
+	return {"ok": false, "error": msg, "state": null, "saved_at": 0, "migrated_from": -1}
+
+
+## Eski biçimleri sırayla güncel sürüme taşır.
+static func migrate(d: Dictionary) -> Dictionary:
+	var v := int(d.get("version", 0))
+	if v < 1:
+		d = _migrate_0_to_1(d)
+	d["version"] = VERSION
+	return d
+
+
+## Biçim 0: çalışan, tedarik ve seviye sistemlerinden önceki kayıt (sürüm alanı yok).
+static func _migrate_0_to_1(d: Dictionary) -> Dictionary:
+	var defaults := {"saved_at": 0, "workers": [], "candidates": [], "next_worker_id": 1,
+		"supply": [], "receiving": [], "receiving_object": -1, "level": 1, "xp": 0,
+		"active_order_id": -1, "conveyor": []}
+	for k: String in defaults:
+		if not d.has(k):
+			d[k] = defaults[k]
+	if not d.has("hire_rng") and d.get("rng") is Dictionary:
+		d["hire_rng"] = (d["rng"] as Dictionary).duplicate()
+	var ds: Variant = d.get("day_stats", {})
+	if ds is Dictionary:
+		for k: String in ["income", "box_costs", "courier_costs", "supply_costs", "salaries", "rent",
+				"investments", "delivered", "late"]:
+			if not (ds as Dictionary).has(k):
+				ds[k] = 0
+	return d
+
+
+## Boş metin: geçerli. Aksi halde ilk sorunun açıklaması.
+static func validate(data: GameData, d: Dictionary) -> String:
+	var e := _check(d, ROOT_SCHEMA, "kök")
+	if e != "": return e
+	e = _check(d["clock"], CLOCK_SCHEMA, "saat")
+	if e != "": return e
+	for k: String in ["rng", "hire_rng"]:
+		e = _check(d[k], RNG_SCHEMA, k)
+		if e != "": return e
+		if not (str(d[k]["state"]).is_valid_int() and str(d[k]["seed"]).is_valid_int()):
+			return "%s sayı değil" % k
+	var g: Dictionary = d["grid"]
+	e = _check(g, GRID_SCHEMA, "ızgara")
+	if e != "": return e
+	if not _is_vec(g["size"], 2): return "ızgara boyutu"
+	for z: Variant in g["zones"]:
+		e = _check(z, ZONE_SCHEMA, "bölge")
+		if e != "": return e
+		if not _is_vec(z["rect"], 4): return "bölge alanı"
+	for o: Variant in g["objects"]:
+		e = _check(o, OBJECT_SCHEMA, "nesne")
+		if e != "": return e
+		if not WarehouseGrid.KINDS.has(o["kind"]): return "bilinmeyen nesne türü %s" % o["kind"]
+		if not _is_vec(o["origin"], 2): return "nesne konumu"
+	for s: Variant in d["shelves"]:
+		e = _check(s, SHELF_SCHEMA, "raf")
+		if e != "": return e
+		if s["product_id"] != "" and not data.products.has(s["product_id"]): return "bilinmeyen ürün %s" % s["product_id"]
+	e = _check_agent(d["player"], data, "oyuncu")
+	if e != "": return e
+	for o: Variant in d["orders"]:
+		e = _check(o, ORDER_SCHEMA, "sipariş")
+		if e != "": return e
+		if not data.carriers.has(o["carrier_id"]): return "bilinmeyen kargo firması %s" % o["carrier_id"]
+		e = _check_counts(o["items"], data, "sipariş ürünleri")
+		if e != "": return e
+		e = _check_counts(o.get("staged", {}), data, "masadaki ürünler")
+		if e != "": return e
+		if int(o["status"]) < 0 or int(o["status"]) > Order.Status.DELIVERED: return "sipariş durumu"
+	for cid: String in d["ramps"]:
+		if not data.carriers.has(cid) or not d["ramps"][cid] is Array: return "rampa %s" % cid
+		for x: Variant in d["ramps"][cid]:
+			if not _is_num(x): return "rampa içeriği"
+	for cid: String in d["ramp_objects"]:
+		if not data.carriers.has(cid) or not _is_num(d["ramp_objects"][cid]): return "rampa nesnesi %s" % cid
+	for list_schema: Array in [["conveyor", CONVEYOR_SCHEMA], ["supply", SUPPLY_SCHEMA],
+			["receiving", CARTON_SCHEMA], ["candidates", CANDIDATE_SCHEMA]]:
+		for x: Variant in d[list_schema[0]]:
+			e = _check(x, list_schema[1], list_schema[0])
+			if e != "": return e
+	for x: Dictionary in d["supply"] + d["receiving"]:
+		if not data.products.has(x["product_id"]): return "bilinmeyen ürün %s" % x["product_id"]
+	for w: Variant in d["workers"]:
+		e = _check(w, WORKER_SCHEMA, "çalışan")
+		if e != "": return e
+		if not _is_vec(w["cell"], 2): return "çalışan konumu"
+		for t in Worker.TASKS:
+			if not _is_num(w["priorities"].get(t)) or not _is_num(w["done"].get(t)): return "çalışan görevleri"
+		if w.has("agent"):
+			e = _check_agent(w["agent"], data, "çalışan")
+			if e != "": return e
+		var job: Variant = w.get("job", {})
+		if not job is Dictionary: return "çalışan işi"
+		for k: String in ["order", "target"]:
+			if (job as Dictionary).has(k) and not _is_num(job[k]): return "çalışan işi"
+	for k: String in d["day_stats"]:
+		if not _is_num(d["day_stats"][k]): return "gün istatistiği"
+	return ""
+
+
+static func _check_agent(a: Variant, data: GameData, what: String) -> String:
+	var e := _check(a, AGENT_SCHEMA, what)
+	if e != "": return e
+	if not _is_vec(a["cell"], 2) or not _is_vec(a["pos"], 2): return "%s konumu" % what
+	for p: Variant in a["path"]:
+		if not _is_vec(p, 2): return "%s yolu" % what
+	e = _check_counts(a["cart"], data, what + " sepeti")
+	if e != "": return e
+	if not (a["carton"] as Dictionary).is_empty():
+		e = _check(a["carton"], CARTON_SCHEMA, what + " kolisi")
+		if e != "": return e
+	return ""
+
+
+static func _check_counts(c: Variant, data: GameData, what: String) -> String:
+	if not c is Dictionary:
+		return what
+	for k: Variant in c:
+		if not k is String or not data.products.has(k) or not _is_num(c[k]):
+			return what
+	return ""
+
+
+static func _check(v: Variant, schema: Dictionary, what: String) -> String:
+	if not v is Dictionary:
+		return "%s sözlük değil" % what
+	var d: Dictionary = v
+	for k: String in schema:
+		if not d.has(k):
+			return "%s: '%s' eksik" % [what, k]
+		var ok := false
+		match schema[k]:
+			"n": ok = _is_num(d[k])
+			"s": ok = d[k] is String
+			"b": ok = d[k] is bool
+			"a": ok = d[k] is Array
+			"d": ok = d[k] is Dictionary
+		if not ok:
+			return "%s: '%s' türü yanlış" % [what, k]
+	return ""
+
+
+static func _is_num(v: Variant) -> bool:
+	return v is int or v is float
+
+
+static func _is_vec(v: Variant, n: int) -> bool:
+	if not v is Array or (v as Array).size() != n:
+		return false
+	for x: Variant in v:
+		if not _is_num(x):
+			return false
+	return true
+
+
+static func _build(data: GameData, d: Dictionary) -> GameState:
+	var gs := GameState.new()
+	gs.data = data
+	gs.clock = GameClock.new(data)
+	gs.clock.load_dict(d["clock"])
+	gs.rng.seed = str(d["rng"]["seed"]).to_int()
+	gs.rng.state = str(d["rng"]["state"]).to_int()
+	gs.hire_rng.seed = str(d["hire_rng"]["seed"]).to_int()
+	gs.hire_rng.state = str(d["hire_rng"]["state"]).to_int()
+	gs.generator = OrderGenerator.new(data)
+	gs.generator.next_id = int(d["next_order_id"])
+	gs.grid = WarehouseGrid.from_dict(d["grid"])
+	for s: Dictionary in d["shelves"]:
+		gs.shelves[int(s["id"])] = Shelf.from_dict(s)
+	gs.player = Agent.from_dict(d["player"])
+	gs.level = int(d["level"])
+	gs.xp = int(d["xp"])
+	gs.money = int(d["money"])
+	gs.stars = float(d["stars"])
+	for od: Dictionary in d["orders"]:
+		var o := Order.from_dict(od)
+		gs.orders[o.id] = o
+	gs.active_order_id = int(d["active_order_id"])
+	for cid in data.carrier_order:
+		var ids: Array = []
+		for x: Variant in d["ramps"].get(cid, []):
+			ids.append(int(x))
+		gs.ramps[cid] = ids
+	for cid: String in d["ramp_objects"]:
+		gs.ramp_objects[cid] = int(d["ramp_objects"][cid])
+	for c: Dictionary in d["conveyor"]:
+		gs.conveyor.append({"order_id": int(c["order_id"]), "carrier_id": str(c["carrier_id"]), "arrive_at": int(c["arrive_at"])})
+	for s: Dictionary in d["supply"]:
+		gs.supply.append({"product_id": str(s["product_id"]), "cartons": int(s["cartons"]), "arrive_at": int(s["arrive_at"])})
+	for c: Dictionary in d["receiving"]:
+		gs.receiving.append({"product_id": str(c["product_id"]), "units": int(c["units"])})
+	gs.receiving_object = int(d["receiving_object"])
+	gs.next_order_at = int(d["next_order_at"])
+	gs.day_stats = {}
+	for k: String in d["day_stats"]:
+		gs.day_stats[k] = int(d["day_stats"][k])
+	for wd: Dictionary in d["workers"]:
+		gs.workers.append(Worker.from_dict(wd))
+	for c: Dictionary in d["candidates"]:
+		gs.candidates.append({"name": str(c["name"]), "walk_speed": float(c["walk_speed"]),
+			"capacity": int(c["capacity"]), "pack_skill": float(c["pack_skill"]), "salary": int(c["salary"])})
+	gs.next_worker_id = int(d["next_worker_id"])
+	# Kayıt anında oyuncunun paketleme ekranı açıksa o oturum geri gelmez: sipariş toplamaya döner.
+	for o: Order in gs.orders.values():
+		if o.packer == -1:
+			o.packer = 0
+			if o.status == Order.Status.PACKING:
+				o.status = Order.Status.PICKING
+	return gs
+
+
+## Kayıttaki id'ler birbirini gösteriyor mu? (Sahne bunlara doğrudan erişir.)
+static func _check_consistency(gs: GameState) -> String:
+	for id: int in gs.shelves:
+		if not gs.grid.objects.has(id) or gs.grid.objects[id]["kind"] != "rack":
+			return "raf %d ızgarada yok" % id
+	for id in gs.grid.objects_of_kind("rack"):
+		if not gs.shelves.has(id):
+			return "raf %d stoğu yok" % id
+	for cid in gs.data.carrier_order:
+		if not gs.ramp_objects.has(cid) or not gs.grid.objects.has(gs.ramp_objects[cid]):
+			return "%s rampası yok" % cid
+		for oid: int in gs.ramps[cid]:
+			if not gs.orders.has(oid):
+				return "rampadaki sipariş %d yok" % oid
+	if not gs.grid.objects.has(gs.receiving_object):
+		return "mal kabul alanı yok"
+	for c: Dictionary in gs.conveyor:
+		if not gs.orders.has(c["order_id"]):
+			return "banttaki sipariş %d yok" % c["order_id"]
+	if gs.active_order_id >= 0 and not gs.orders.has(gs.active_order_id):
+		gs.active_order_id = -1
+	for w in gs.workers:
+		if w.job.has("order") and not gs.orders.has(w.job["order"]):
+			w.job = {}
+	return ""

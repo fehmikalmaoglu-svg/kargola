@@ -94,7 +94,9 @@ func task_order() -> Array[String]:
 func to_dict() -> Dictionary:
 	return {"id": id, "name": name, "walk_speed": walk_speed, "capacity": capacity,
 		"pack_skill": pack_skill, "base_salary": base_salary, "priorities": priorities.duplicate(),
-		"area": area, "done": done.duplicate(), "cell": [agent.cell.x, agent.cell.y]}
+		"area": area, "done": done.duplicate(), "cell": [agent.cell.x, agent.cell.y],
+		"agent": agent.to_dict(), "job": job.duplicate(), "timer": timer, "blocked": blocked,
+		"status_text": status_text}
 
 
 static func from_dict(d: Dictionary) -> Worker:
@@ -105,4 +107,14 @@ static func from_dict(d: Dictionary) -> Worker:
 		w.priorities[t] = int(d["priorities"][t])
 		w.done[t] = int(d["done"][t])
 	w.area = d["area"]
+	if d.has("agent"):
+		w.agent = Agent.from_dict(d["agent"])
+	var j: Dictionary = d.get("job", {})
+	w.job = {}
+	for k: String in j:
+		# JSON sayıları float gelir; sipariş ve hedef nesne id'leri int olmalı.
+		w.job[k] = int(j[k]) if k in ["order", "target"] else j[k]
+	w.timer = float(d.get("timer", 0.0))
+	w.blocked = bool(d.get("blocked", false))
+	w.status_text = str(d.get("status_text", "Boşta"))
 	return w

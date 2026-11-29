@@ -142,7 +142,7 @@ func start_next_day() -> void:
 func _reset_day() -> void:
 	next_order_at = clock.minute + 5
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
-		"salaries": 0, "rent": 0, "delivered": 0, "late": 0}
+		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0}
 
 
 # --- Sorgular ---------------------------------------------------------------------
@@ -328,6 +328,53 @@ func call_courier(order_id: int) -> bool:
 	var paid := _deliver(o, clock.minute)
 	events.append({"type": "courier", "order_id": order_id, "paid": paid, "fee": fee})
 	return true
+
+
+# --- Seviye ve bölgeler ---------------------------------------------------------------
+
+## XP ekler; eşik aşıldıysa seviye atlar ve her yeni seviye için açılanlarla bir olay yayınlar.
+func add_xp(n: int) -> void:
+	xp += n
+	var target := Progression.level_for_xp(data, xp)
+	while level < target:
+		level += 1
+		events.append({"type": "level_up", "level": level, "unlocks": Progression.unlocks_at(data, level)})
+
+
+func piece_unlocked(kind: String) -> bool:
+	return Progression.piece_level(data, kind) <= level
+
+
+func zone_owned(id: String) -> bool:
+	for z: Dictionary in grid.zones:
+		if z["id"] == id:
+			return z["unlocked"]
+	return false
+
+
+## Bölge satın alma. Sonuç: "ok", "unknown", "owned", "level", "money".
+func can_buy_zone(id: String) -> String:
+	if not data.zones.has(id):
+		return "unknown"
+	if zone_owned(id):
+		return "owned"
+	if level < int(data.zones[id]["level"]):
+		return "level"
+	if money < int(data.zones[id]["price"]):
+		return "money"
+	return "ok"
+
+
+func buy_zone(id: String) -> String:
+	var r := can_buy_zone(id)
+	if r != "ok":
+		return r
+	var price := int(data.zones[id]["price"])
+	money -= price
+	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
+	grid.unlock_zone(id)
+	events.append({"type": "zone_bought", "zone": id})
+	return "ok"
 
 
 # --- Çalışanlar ---------------------------------------------------------------------
@@ -546,7 +593,7 @@ func _deliver(o: Order, minute: int) -> int:
 	o.delivered_at = minute
 	money += paid
 	stars = Delivery.apply_star(stars, Delivery.star_delta(data, o, minute))
-	xp += data.bal_int("xp_late" if late else "xp_on_time")
+	add_xp(data.bal_int("xp_late" if late else "xp_on_time"))
 	day_stats["income"] += paid
 	day_stats["delivered"] += 1
 	if late:
@@ -559,7 +606,9 @@ func snapshot() -> Dictionary:
 	var os: Array = []
 	for o in sorted_orders():
 		os.append(o.to_dict())
-	return {"minute": clock.minute, "money": money, "stars": stars, "xp": xp,
+	return {"minute": clock.minute, "money": money, "stars": stars, "xp": xp, "level": level,
+		"shelves": shelves.keys().map(func(k: int) -> Dictionary: return shelves[k].to_dict()),
+		"player": player.to_dict(), "grid": grid.to_dict(), "rng": str(rng.state),
 		"orders": os, "ramps": ramps.duplicate(true), "next_order_at": next_order_at,
 		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
 		"workers": workers.map(func(w: Worker) -> Dictionary: return w.to_dict()),

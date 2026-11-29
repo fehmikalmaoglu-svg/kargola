@@ -31,6 +31,22 @@ Boşluk: duraklat · 1/2/3: 1x/2x/4x.
 Görsel kontrol: `godot --path . --script res://tools/screenshot.gd -- <klasör>` sahneyi açıp
 ekran görüntüleri kaydeder.
 
+## Seviye ve kayıt
+
+- **Seviye:** 10 depo seviyesi; XP eşikleri, ürün/firma açılışları, bölgeler (`zones`) ve inşa
+  parçası seviyeleri (`piece_levels`) `data/game_data.json` içinde. Mantık: `src/core/progression.gd`.
+- **Kayıt biçimi:** `src/core/save_game.gd`. Dosyada `version` (biçim), `game_version` ve
+  `saved_at` bulunur. Eski biçimler `migrate()` ile güncellenir, bozuk dosya `validate()` ile
+  çökmeden reddedilir. RNG durumu metin olarak, Godot'nun JSON okuyucusunun yuvarladığı
+  ondalıklar `f64:<bitler>` olarak saklanır; böylece yüklenen oyun birebir aynı devam eder.
+- **Otomatik kayıt:** `user://kargola_save.json` (Web'de tarayıcı deposu) — gün sonunda, yeni
+  günde, 2 dakikada bir, pencere odaktan çıkınca. Önceki kayıt `.bak.json` olarak saklanır.
+  Ayarlar (⚙) panelinden dosyaya indirilir ve dosyadan yüklenir.
+- **Çevrimdışı:** `src/core/offline.gd`. En fazla 12 saat sayılır; 12 saat bir mesai kadar
+  iş eder. Yalnızca çalışanlar varsa ilerler, stok yettiği kadar sipariş tamamlanır, saat ilerlemez.
+- Sahne üzerinden doğrulama (oyuncunun kaydına dokunmaz):
+  `godot --headless --path . --script res://tools/verify_save_flow.gd`
+
 ## Testler
 
 ```powershell

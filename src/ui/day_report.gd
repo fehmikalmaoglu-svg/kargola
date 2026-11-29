@@ -31,15 +31,16 @@ func _init(game_state: GameState) -> void:
 
 func show_report() -> void:
 	var d := state.day_stats
-	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["salaries"] + d["rent"]
+	var invest: int = d.get("investments", 0)
+	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["salaries"] + d["rent"] + invest
 	var open_late := 0
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
 			open_late += 1
-	_body.text = "Gün %d\n\nKazanç: ₺%d\nKutu: ₺%d · Kurye: ₺%d · Tedarik: ₺%d\nMaaşlar: ₺%d · Kira: ₺%d\nNet: ₺%d\n\nTeslim edilen: %d (geciken %d)\nBekleyen geciken sipariş: %d\nKasa: ₺%d   ·   ★ %.1f" % [
+	_body.text = "Gün %d\n\nKazanç: ₺%d\nKutu: ₺%d · Kurye: ₺%d · Tedarik: ₺%d\nMaaşlar: ₺%d · Kira: ₺%d · Bölge: ₺%d\nNet: ₺%d\n\nTeslim edilen: %d (geciken %d)\nBekleyen geciken sipariş: %d\nKasa: ₺%d   ·   ★ %.1f   ·   Seviye %d" % [
 		state.clock.day(), d["income"], d["box_costs"], d["courier_costs"], d["supply_costs"],
-		d["salaries"], d["rent"], d["income"] - expenses,
-		d["delivered"], d["late"], open_late, state.money, state.stars]
+		d["salaries"], d["rent"], invest, d["income"] - expenses,
+		d["delivered"], d["late"], open_late, state.money, state.stars, state.level]
 	visible = true
 
 

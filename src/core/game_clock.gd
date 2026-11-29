@@ -78,11 +78,11 @@ func start_next_day() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"minute": minute, "speed": speed, "day_over": day_over}
+	return {"minute": minute, "speed": speed, "day_over": day_over, "acc": _acc}
 
 
 func load_dict(d: Dictionary) -> void:
 	minute = int(d["minute"])
 	speed = int(d["speed"])
 	day_over = bool(d["day_over"])
-	_acc = 0.0
+	_acc = float(d.get("acc", 0.0))

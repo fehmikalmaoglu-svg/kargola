@@ -15,6 +15,10 @@ var categories: Dictionary = {}
 var recipients: Array[String] = []
 var worker_names: Array[String] = []
 var cities: Array[String] = []
+var levels: Array[int] = [0]       # seviye n için gereken toplam XP: levels[n-1]
+var zones: Dictionary = {}         # bölge id -> {"id","name","level","price"}
+var zone_order: Array[String] = []
+var piece_levels: Dictionary = {}  # inşa parçası -> açıldığı seviye
 
 
 static func load_default() -> GameData:
@@ -58,6 +62,14 @@ static func from_dict(d: Dictionary) -> GameData:
 		g.recipients.append(r)
 	for c: String in d.get("cities", []):
 		g.cities.append(c)
+	if d.has("levels"):
+		g.levels.clear()
+		for x: float in d["levels"]:
+			g.levels.append(int(x))
+	for z: Dictionary in d.get("zones", []):
+		g.zones[z["id"]] = z
+		g.zone_order.append(z["id"])
+	g.piece_levels = d.get("piece_levels", {})
 	return g
 
 

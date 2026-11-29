@@ -34,6 +34,13 @@
 		"mastery_speed_bonus": 0.15,
 		"mastery_salary_bonus": 4
 	},
+	"levels": [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200],
+	"zones": [
+		{ "id": "east", "name": "Doğu kanadı", "level": 3, "price": 1500 },
+		{ "id": "south", "name": "Güney kanadı", "level": 5, "price": 3000 },
+		{ "id": "southeast", "name": "Güneydoğu kanadı", "level": 7, "price": 5000 }
+	],
+	"piece_levels": { "rack": 1, "table": 1, "taper": 4 },
 	"boxes": [
 		{ "id": "small", "name": "Küçük", "volume": 5.0, "cost": 8 },
 		{ "id": "medium", "name": "Orta", "volume": 15.0, "cost": 15 },

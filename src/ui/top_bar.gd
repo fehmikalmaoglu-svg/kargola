@@ -7,6 +7,8 @@ signal speed_pressed(speed: int)
 signal build_pressed
 signal stock_pressed
 signal workers_pressed
+signal depot_pressed
+signal settings_pressed
 
 var state: GameState
 var _money: Label
@@ -18,6 +20,9 @@ var _speed_buttons: Dictionary[int, Button] = {}
 var build_button: Button
 var stock_button: Button
 var workers_button: Button
+var depot_button: Button
+var settings_button: Button
+var _level: Label
 var _warning: Label
 
 
@@ -34,6 +39,8 @@ func _init(game_state: GameState) -> void:
 	row.add_child(_money)
 	row.add_child(_stars)
 	row.add_child(_time)
+	_level = UiStyle.label("", 18, UiStyle.ACCENT)
+	row.add_child(_level)
 	var speeds := HBoxContainer.new()
 	speeds.add_theme_constant_override("separation", 2)
 	for s: int in [0, 1, 2, 4]:
@@ -63,12 +70,26 @@ func _init(game_state: GameState) -> void:
 	build_button.toggle_mode = true
 	build_button.pressed.connect(func() -> void: build_pressed.emit())
 	row.add_child(build_button)
+	depot_button = UiStyle.button("🏢 Depo", 15)
+	depot_button.toggle_mode = true
+	depot_button.pressed.connect(func() -> void: depot_pressed.emit())
+	row.add_child(depot_button)
+	settings_button = UiStyle.button("⚙", 15)
+	settings_button.toggle_mode = true
+	settings_button.tooltip_text = "Kayıt ve ayarlar"
+	settings_button.pressed.connect(func() -> void: settings_pressed.emit())
+	row.add_child(settings_button)
 
 
 func refresh() -> void:
 	_money.text = "₺%d" % state.money
 	_stars.text = "★ %.1f" % state.stars
 	_time.text = "Gün %d  %s" % [state.clock.day(), state.clock.time_text()]
+	var lo := Progression.xp_for_level(state.data, state.level)
+	var hi := Progression.xp_for_level(state.data, state.level + 1)
+	_level.text = "Sv %d" % state.level + (" · %d%%" % int(100.0 * (state.xp - lo) / maxi(1, hi - lo)) if hi > 0 else "")
+	_level.tooltip_text = "XP %d" % state.xp + (" / %d" % hi if hi > 0 else "")
+	_level.mouse_filter = Control.MOUSE_FILTER_PASS
 	for s: int in _speed_buttons:
 		_speed_buttons[s].set_pressed_no_signal(state.clock.speed == s)
 	_orders.text = "Açık sipariş: %d" % state.open_order_count()
