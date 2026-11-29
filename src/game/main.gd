@@ -34,6 +34,12 @@ var _feeder: Node3D
 var _anim_time := 0.0
 var _receiving_count := -1
 var _hover: MeshInstance3D
+var _sun: DirectionalLight3D
+var _env: Environment
+var _aisles: Node3D
+var _aisles_dirty := true
+var _outlined := -1                  # fare altında dış çizgisi çizilen nesne
+var _outline_mat: ShaderMaterial
 var _ghost: MeshInstance3D
 var _packages: Dictionary[int, Node3D] = {}  # bant üstündeki paketler
 var _ramp_counts: Dictionary[String, int] = {}
@@ -94,6 +100,9 @@ func _ready() -> void:
 	_building.setup(state)
 	_floor_root = Node3D.new()
 	add_child(_floor_root)
+	_aisles = Node3D.new()
+	_aisles.name = "Aisles"
+	add_child(_aisles)
 	_rebuild_floor()
 	_feeder = Node3D.new()
 	add_child(_feeder)
@@ -156,6 +165,7 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color("#BFDCEB")
 	env.fog_density = 0.004
+	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -167,6 +177,17 @@ func _build_environment() -> void:
 	sun.shadow_opacity = 0.75
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
+	_sun = sun
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, cull_front, shadows_disabled;
+uniform vec4 color : source_color = vec4(1.0, 0.78, 0.2, 1.0);
+uniform float grow = 0.035;
+void vertex() { VERTEX += NORMAL * grow; }
+void fragment() { ALBEDO = color.rgb; }
+"""
+	_outline_mat = ShaderMaterial.new()
+	_outline_mat.shader = sh
 
 
 static func _mat(c: Color, unshaded := false) -> StandardMaterial3D:
@@ -470,9 +491,141 @@ func _open_modal(on: bool) -> void:
 	_modal.visible = on
 
 
+# --- Gün ışığı, koridorlar, dış çizgi ----------------------------------------------
+
+## Güneş gün boyunca doğudan batıya döner; sabah ılık, öğlen beyaz, akşam turuncu, mesai
+## sonunda alacakaranlık. Akşamüstü lambalar yanar.
+const DAYLIGHT := [
+	# dakika, güneş rengi, güneş gücü, ortam gücü, gök rengi
+	[480, Color("#FFD9B0"), 0.8, 0.45, Color("#CFE0EA")],
+	[600, Color("#FFF4E2"), 1.05, 0.55, Color("#BFDCEB")],
+	[930, Color("#FFF4E2"), 1.05, 0.55, Color("#BFDCEB")],
+	[1080, Color("#FFC08A"), 0.85, 0.47, Color("#F0C9A4")],
+	[1170, Color("#E08A6A"), 0.45, 0.36, Color("#8D7A9E")],
+	[1200, Color("#8A8FD0"), 0.22, 0.28, Color("#323C5C")],
+]
+
+
+func _update_daylight() -> void:
+	if _sun == null:
+		return
+	var m := float(state.clock.minute_of_day())
+	var i := 0
+	while i < DAYLIGHT.size() - 2 and m > float(DAYLIGHT[i + 1][0]):
+		i += 1
+	var a: Array = DAYLIGHT[i]
+	var b: Array = DAYLIGHT[i + 1]
+	var t := clampf((m - float(a[0])) / float(int(b[0]) - int(a[0])), 0.0, 1.0)
+	_sun.light_color = (a[1] as Color).lerp(b[1], t)
+	_sun.light_energy = lerpf(a[2], b[2], t)
+	_env.ambient_light_energy = lerpf(a[3], b[3], t)
+	var sky := (a[4] as Color).lerp(b[4], t)
+	_env.background_color = sky
+	_env.fog_light_color = sky
+	var dayf := clampf((m - 480.0) / 720.0, 0.0, 1.0)
+	_sun.rotation_degrees = Vector3(-30.0 - 26.0 * sin(dayf * PI), -80.0 + 110.0 * dayf, 0)
+	_building.set_night(clampf((m - 1050.0) / 120.0, 0.0, 1.0))
+
+
+## Rafların önü koridor: açık mavi zemin, raf kenarında sarı şerit, koridor başında zemine boyalı harf.
+func _rebuild_aisles() -> void:
+	for c in _aisles.get_children():
+		c.queue_free()
+	var tint := Props.mat(Color("#7FA7D9", 0.16))
+	var stripe := Props.mat(Props.HAZARD)
+	var lanes: Dictionary[Vector2i, bool] = {}
+	var runs: Dictionary[String, Array] = {}    # "yön|çizgi" -> koridor kareleri
+	for id: int in grid.objects:
+		if grid.objects[id]["kind"] != "rack":
+			continue
+		var cells := grid.object_cells(id)
+		var acc := grid.access_cell(id)
+		var normal := Vector2i.ZERO
+		for f in cells:
+			var d := acc - f
+			if absi(d.x) + absi(d.y) == 1:
+				normal = d
+		if normal == Vector2i.ZERO:
+			continue
+		for f in cells:
+			var lane := f + normal
+			var edge := Vector3(f.x + 0.5 + normal.x * 0.5, 0.012, f.y + 0.5 + normal.y * 0.5)
+			var sm := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.94 if normal.x == 0 else 0.06, 0.006, 0.94 if normal.y == 0 else 0.06)
+			bm.material = stripe
+			sm.mesh = bm
+			sm.position = edge
+			sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_aisles.add_child(sm)
+			if grid.object_at(lane) < 0 and grid.is_unlocked(lane):
+				lanes[lane] = true
+				var key := "%d,%d|%d" % [normal.x, normal.y, lane.y if normal.x == 0 else lane.x]
+				if not runs.has(key):
+					runs[key] = []
+				runs[key].append(lane)
+	for lane: Vector2i in lanes:
+		var pm := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(0.98, 0.98)
+		plane.material = tint
+		pm.mesh = plane
+		pm.position = Vector3(lane.x + 0.5, 0.008, lane.y + 0.5)
+		pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_aisles.add_child(pm)
+	# Koridor başına zemine boyalı harf (en az 2 kare kesintisiz)
+	var keys := runs.keys()
+	keys.sort()
+	var letter := 0
+	for key: String in keys:
+		var cells: Array = runs[key]
+		var horizontal := key.begins_with("0,")
+		cells.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return p.x < q.x if horizontal else p.y < q.y)
+		var start := 0
+		for k in range(1, cells.size() + 1):
+			var gap := k == cells.size()
+			if not gap:
+				var prev: Vector2i = cells[k - 1]
+				var cur: Vector2i = cells[k]
+				gap = (cur - prev).length_squared() != 1
+			if gap:
+				if k - start >= 2 and letter < 26:
+					var first: Vector2i = cells[start]
+					var l := Props.label(char(65 + letter), 72, false)
+					l.rotation_degrees = Vector3(-90, 0 if horizontal else 90, 0)
+					l.position = Vector3(first.x + 0.5, 0.02, first.y + 0.5)
+					l.modulate = Color("#2459B0", 0.75)
+					l.outline_size = 0
+					_aisles.add_child(l)
+					letter += 1
+				start = k
+
+
+func _set_outline(id: int) -> void:
+	if id == _outlined:
+		return
+	if _outlined >= 0 and _visuals.has(_outlined):
+		_apply_overlay(_visuals[_outlined], null)
+	_outlined = id
+	if id >= 0 and _visuals.has(id):
+		_apply_overlay(_visuals[id], _outline_mat)
+
+
+func _apply_overlay(n: Node, m: Material) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).material_overlay = m
+	if n is PackView:
+		return
+	for c in n.get_children():
+		_apply_overlay(c, m)
+
+
 # --- Nesne görselleri -----------------------------------------------------------------
 
 func _refresh_visual(id: int) -> void:
+	_aisles_dirty = true
+	if id == _outlined:
+		_outlined = -1
 	if _visuals.has(id):
 		_visuals[id].queue_free()
 		_visuals.erase(id)
@@ -744,6 +897,10 @@ func _process(delta: float) -> void:
 	_sync_player(delta)
 	_sync_robots(delta)
 	_building.update_walls(_cam.yaw_deg, delta)
+	_update_daylight()
+	if _aisles_dirty:
+		_aisles_dirty = false
+		_rebuild_aisles()
 	_update_packages()
 	_update_hover()
 	_ui_timer -= delta
@@ -1377,9 +1534,11 @@ func _update_hover() -> void:
 	if cell.x < 0:
 		_hover.visible = false
 		_ghost.visible = false
+		_set_outline(-1)
 		return
 	if _build_mode:
 		_hover.visible = false
+		_set_outline(-1)
 		var kind := _current_piece_kind()
 		var fp := WarehouseGrid.footprint(kind, cell, _piece_rot)
 		var ok := grid.can_place(kind, cell, _piece_rot, _moving_id) == WarehouseGrid.PlaceResult.OK \
@@ -1397,6 +1556,7 @@ func _update_hover() -> void:
 	_hover.visible = true
 	_hover.position = Vector3(cell.x + 0.5, 0.02, cell.y + 0.5)
 	var id := grid.object_at(cell)
+	_set_outline(id if id >= 0 and grid.objects[id]["kind"] != "conveyor" else -1)
 	var tip := ""
 	if id >= 0 and state.shelves.has(id):
 		tip = _shelf_tooltip(state.shelves[id])

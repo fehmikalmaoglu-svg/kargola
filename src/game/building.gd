@@ -29,6 +29,12 @@ var _sides: Array[Dictionary] = []
 var _outside: Node3D
 var _walls: Node3D
 var _plots: Node3D
+var _night: Node3D                      # akşam yanan lambalar ve ofis (birleştirilmez)
+var _lights: Array[OmniLight3D] = []
+var _glow_mats: Array[StandardMaterial3D] = []
+## Ofis eki: binanın batısında, tedarik yolunun güneyinde.
+const OFFICE := Rect2(-7.2, 11.4, 6.4, 6.6)
+const STAFF_LOT := Rect2(-12.5, -11.5, 9.0, 5.2)
 
 
 func setup(game_state: GameState) -> void:
@@ -41,7 +47,13 @@ func setup(game_state: GameState) -> void:
 	add_child(_walls)
 	_build_outside()
 	Props.bake(_outside)
+	_night = Node3D.new()
+	_night.name = "Night"
+	add_child(_night)
+	_build_office()
+	_build_lamps()
 	rebuild()
+	set_night(0.0)
 
 
 ## Bölge satın alınınca duvarlar ve arsalar yeniden kurulur.
@@ -111,10 +123,29 @@ func _build_outside() -> void:
 		c.position = Vector3(lot.position.x + 1.25 + [0, 1, 3, 5][i] * 1.3, 0, lot.position.y + 1.3)
 		c.rotation_degrees.y = 180.0 if i % 2 == 0 else 0.0
 		_outside.add_child(c)
+	# Personel otoparkı (batıda, yolun kuzeyi): iki sıra park yeri, arabalar, bisiklet parkı
+	var lot2 := STAFF_LOT
+	_plane(_outside, lot2, ASPHALT.lightened(0.08), -0.012)
+	for i in 7:
+		for zz in [lot2.position.y + 1.3, lot2.end.y - 1.3]:
+			Props.box(_outside, Vector3(0.08, 0.01, 2.2), Color("#F4F2EC"), Vector3(lot2.position.x + 0.6 + i * 1.3, -0.004, zz))
+	var car_cols2: Array[Color] = [Color("#F2C230"), Color("#5B6068"), Color("#ECECEC"), Color("#8E5CC4"), Color("#C0392B")]
+	var spots := [[0, 0], [2, 0], [3, 1], [5, 0], [1, 1]]
+	for i in spots.size():
+		var c := Props.car(car_cols2[i])
+		var row: int = spots[i][1]
+		c.position = Vector3(lot2.position.x + 1.25 + int(spots[i][0]) * 1.3, 0, lot2.position.y + 1.3 if row == 0 else lot2.end.y - 1.3)
+		c.rotation_degrees.y = 180.0 if row == 0 else 0.0
+		_outside.add_child(c)
+	for i in 4:
+		Props.box(_outside, Vector3(0.05, 0.5, 0.6), Props.METAL_DARK, Vector3(lot2.end.x - 0.4, 0.25, lot2.position.y + 1.6 + i * 0.5))
+	# Ofise giden yürüme yolu
+	_plane(_outside, Rect2(OFFICE.get_center().x - 0.6, -3.4, 1.2, OFFICE.position.y + 3.4), GRAVEL.lightened(0.1), -0.011)
 	# Ağaçlar: binanın ve yolların dışında, sabit tohumla
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var keep_out: Array[Rect2] = [Rect2(-3.5, -12.5, 32, 34), ROAD.grow(0.8), lot.grow(0.8)]
+	var keep_out: Array[Rect2] = [Rect2(-3.5, -12.5, 32, 34), ROAD.grow(0.8), lot.grow(0.8), OFFICE.grow(2.5),
+		STAFF_LOT.grow(0.8)]
 	var placed := 0
 	var tries := 0
 	while placed < 70 and tries < 900:
@@ -141,6 +172,122 @@ func _build_outside() -> void:
 			continue
 		Props.bush(_outside, Vector3(x, 0, -2.9), rng.randf_range(0.8, 1.2))
 
+
+# --- Ofis ve lambalar -----------------------------------------------------------------
+
+## Camlı ofis eki: masalar, bilgisayarlar, sandalyeler, dolap, bitki, su sebili. Pencereler akşam yanar.
+func _build_office() -> void:
+	var o := Node3D.new()
+	o.position = Vector3(OFFICE.get_center().x, 0, OFFICE.get_center().y)
+	_night.add_child(o)
+	var w := OFFICE.size.x
+	var d := OFFICE.size.y
+	Props.box(o, Vector3(w, 0.08, d), Color("#B8B1A2"), Vector3(0, 0.04, 0))
+	Props.box(o, Vector3(w - 0.3, 0.02, d - 0.3), Color("#8FA8C0"), Vector3(0, 0.09, 0))
+	var glass := Props.mat(Color("#BFE0F2", 0.35))
+	var frame := Color("#3A4048")
+	var h := 2.6
+	# Kuzey ve batı duvarı dolu; güney ve doğu alçak cam, içi her açıdan görünsün.
+	Props.box(o, Vector3(w, h, 0.15), WALL_COLOR, Vector3(0, h * 0.5, -d * 0.5))
+	Props.box(o, Vector3(0.15, h, d), WALL_COLOR, Vector3(-w * 0.5, h * 0.5, 0))
+	for side: Array in [[Vector3(w, 1.1, 0.06), Vector3(0, 0.55, d * 0.5)], [Vector3(0.06, 1.1, d), Vector3(w * 0.5, 0.55, 0)]]:
+		var g := Props.box(o, side[0], Color.WHITE, side[1])
+		g.material_override = glass
+	for i in 5:
+		Props.box(o, Vector3(0.08, 1.2, 0.08), frame, Vector3(-w * 0.5 + i * w / 4.0, 0.6, d * 0.5))
+		Props.box(o, Vector3(0.08, 1.2, 0.08), frame, Vector3(w * 0.5, 0.6, -d * 0.5 + i * d / 4.0))
+	Props.box(o, Vector3(w, 0.08, 0.1), frame, Vector3(0, 1.16, d * 0.5))
+	Props.box(o, Vector3(0.1, 0.08, d), frame, Vector3(w * 0.5, 1.16, 0))
+	var win := Props.mat(Color("#CFE6F5")).duplicate() as StandardMaterial3D
+	_glow_mats.append(win)
+	for i in 3:
+		var wm := Props.box(o, Vector3(1.1, 0.8, 0.02), Color.WHITE, Vector3(-w * 0.3 + i * w * 0.3, 1.6, -d * 0.5 + 0.09))
+		wm.material_override = win
+	Props.box(o, Vector3(w + 0.1, 0.16, 0.2), WALL_TRIM, Vector3(0, h, -d * 0.5))
+	var sign := Props.label("OFİS", 64, false)
+	sign.position = Vector3(0, h + 0.3, -d * 0.5)
+	sign.modulate = WALL_TRIM
+	o.add_child(sign)
+	for i in 3:
+		var dx := -w * 0.3 + i * w * 0.3
+		var dz := -d * 0.18
+		Props.box(o, Vector3(1.3, 0.05, 0.7), Color("#E9E4DA"), Vector3(dx, 0.75, dz))
+		for sx in [-0.6, 0.6]:
+			Props.box(o, Vector3(0.05, 0.7, 0.6), frame, Vector3(dx + sx, 0.4, dz))
+		Props.box(o, Vector3(0.5, 0.32, 0.04), Props.RUBBER, Vector3(dx, 1.0, dz - 0.2))
+		var scr := Props.box(o, Vector3(0.44, 0.26, 0.01), Color("#8FD3FF"), Vector3(dx, 1.0, dz - 0.177))
+		scr.material_override = Props.mat(Color("#8FD3FF"), false, 0.6)
+		Props.box(o, Vector3(0.4, 0.02, 0.14), Color("#30343A"), Vector3(dx, 0.79, dz + 0.12))
+		Props.box(o, Vector3(0.46, 0.06, 0.46), Color("#2F6FD6"), Vector3(dx, 0.48, dz + 0.6))
+		Props.box(o, Vector3(0.46, 0.5, 0.06), Color("#2F6FD6"), Vector3(dx, 0.75, dz + 0.85))
+		Props.cyl(o, 0.04, 0.4, frame, Vector3(dx, 0.26, dz + 0.6), 6)
+	Props.cyl(o, 0.7, 0.05, Color("#E9E4DA"), Vector3(w * 0.15, 0.74, d * 0.22), 16)
+	Props.cyl(o, 0.08, 0.7, frame, Vector3(w * 0.15, 0.37, d * 0.22), 8)
+	for a in 4:
+		var ang := a * TAU / 4.0 + 0.4
+		Props.box(o, Vector3(0.4, 0.06, 0.4), Color("#2E8B57"), Vector3(w * 0.15 + cos(ang) * 1.0, 0.46, d * 0.22 + sin(ang) * 1.0))
+	for i in 3:
+		Props.box(o, Vector3(0.5, 1.4, 0.45), Color("#9AA3AD").darkened(i * 0.05), Vector3(-w * 0.5 + 0.4, 0.7, d * 0.05 + i * 0.52))
+	Props.cyl(o, 0.2, 0.35, Color("#C9844F"), Vector3(-w * 0.5 + 0.45, 0.18, d * 0.38), 10)
+	Props.ball(o, 0.38, Color("#4F8F3F"), Vector3(-w * 0.5 + 0.45, 0.65, d * 0.38), 7)
+	Props.box(o, Vector3(0.32, 0.9, 0.32), Color("#ECECEC"), Vector3(w * 0.38, 0.45, -d * 0.4))
+	Props.cyl(o, 0.14, 0.4, Color("#8FC6F0"), Vector3(w * 0.38, 1.1, -d * 0.4), 10)
+	Props.box(o, Vector3(1.6, 0.9, 0.04), Color.WHITE, Vector3(-w * 0.12, 1.65, -d * 0.5 + 0.1))
+	var l := OmniLight3D.new()
+	l.position = Vector3(0, 2.3, 0)
+	l.omni_range = 6.0
+	l.light_color = Color("#FFE2B0")
+	o.add_child(l)
+	_lights.append(l)
+
+
+## Sokak lambaları yolda ve otoparklarda; depo içinde her bölgenin üstünde bir tavan ışığı.
+func _build_lamps() -> void:
+	var bulb := Props.mat(Color("#FFF1C9")).duplicate() as StandardMaterial3D
+	_glow_mats.append(bulb)
+	var spots: Array[Vector2] = []
+	for x: float in [-9.0, -2.0, 4.0, 10.0, 18.0, 26.0]:
+		spots.append(Vector2(x, ROAD.position.y - 0.3))
+	spots.append(Vector2(STAFF_LOT.position.x - 0.3, STAFF_LOT.get_center().y))
+	spots.append(Vector2(10.3, -9.0))
+	spots.append(Vector2(OFFICE.end.x + 0.5, OFFICE.position.y - 0.6))
+	for p in spots:
+		var lamp := Node3D.new()
+		lamp.position = Vector3(p.x, 0, p.y)
+		Props.cyl(lamp, 0.06, 3.4, Props.METAL_DARK, Vector3(0, 1.7, 0), 6)
+		Props.box(lamp, Vector3(0.7, 0.06, 0.08), Props.METAL_DARK, Vector3(0.3, 3.38, 0))
+		var head := Props.box(lamp, Vector3(0.34, 0.1, 0.22), Color.WHITE, Vector3(0.58, 3.3, 0))
+		head.material_override = bulb
+		var l := OmniLight3D.new()
+		l.position = Vector3(0.58, 3.0, 0)
+		l.omni_range = 7.5
+		l.omni_attenuation = 1.4
+		l.light_color = Color("#FFD9A0")
+		lamp.add_child(l)
+		_lights.append(l)
+		_night.add_child(lamp)
+	for z: Dictionary in grid.zones:
+		var r := Rect2(z["rect"])
+		var cl := OmniLight3D.new()
+		cl.position = Vector3(r.get_center().x, 5.5, r.get_center().y)
+		cl.omni_range = 11.0
+		cl.omni_attenuation = 0.8
+		cl.light_color = Color("#FFF3DC")
+		cl.set_meta("zone", str(z["id"]))
+		_night.add_child(cl)
+		_lights.append(cl)
+
+
+## 0 = gündüz, 1 = akşam karanlığı. Lambalar ve parlayan pencereler buna göre yanar.
+func set_night(f: float) -> void:
+	for l in _lights:
+		var zone: String = l.get_meta("zone", "")
+		l.visible = f > 0.02 and (zone == "" or _zone_open(zone))
+		l.light_energy = f * (1.1 if zone == "" else 0.9)
+	for m in _glow_mats:
+		m.emission_enabled = f > 0.02
+		m.emission = Color("#FFD27A")
+		m.emission_energy_multiplier = f * 2.2
 
 # --- Kilitli arsalar -------------------------------------------------------------------
 

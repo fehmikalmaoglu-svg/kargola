@@ -40,6 +40,10 @@ ekran görüntüleri kaydeder.
 - **3B:** model dosyası yok; düşük poligonlu nesneler `src/game/props.gd`, bina ve çevre
   `src/game/building.gd`. Statik parçalar malzemeye göre tek ağda birleştirilir (`Props.bake`).
   Kameraya bakan duvarlar alçalır.
+- **Gün ışığı:** güneş mesai boyunca döner ve renk değiştirir (sabah ılık, akşam turuncu, 20:00'ye doğru
+  alacakaranlık); akşamüstü sokak lambaları, depo içi ışıklar ve ofis pencereleri yanar.
+- **Çevre:** binanın batısında camlı ofis eki, iki otopark, bisiklet parkı. Rafların önü koridor olarak
+  boyanır (sarı şerit, koridor harfi); fare altındaki nesnenin dış çizgisi sarı çizilir.
 - **Bant:** masadan rampalara giden yer bandı ızgarada sabit bir nesnedir (x=10, y=1..8; uçları geçit).
   Eski kayıtlara yüklenirken eklenir, üstünde kalan karakterler yakın boş kareye alınır.
 - **Tedarik:** adetle sipariş (adetler kolilere bölünür), otomatik tedarik anahtarı (stok + yoldaki

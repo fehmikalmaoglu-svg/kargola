@@ -134,6 +134,25 @@ func _initialize() -> void:
 	print("  robots: nodes=", main._robot_nodes.keys(), " picker job=", st.robots["picker"].get("type", "-"), " packer job=", st.robots["packer"].get("type", "-"))
 	await _shot("robots")
 
+	# Görsel: koridorlar, dış çizgi, gün ışığı ve lambalar
+	await _frames(1)
+	var floor_labels: Array = main._aisles.get_children().filter(func(n: Node) -> bool: return n is Label3D)
+	print("visual: aisle nodes=", main._aisles.get_child_count(), " labels=", floor_labels.map(func(l: Label3D) -> String: return l.text))
+	var rack_id: int = grid_first(main, "rack")
+	main._set_outline(rack_id)
+	var mis: Array = main._visuals[rack_id].find_children("*", "MeshInstance3D", true, false)
+	print("  outline on rack=", main._outlined == rack_id, " overlay=", mis.size() > 0 and (mis[0] as MeshInstance3D).material_overlay != null)
+	main._set_outline(-1)
+	print("  outline cleared=", mis.size() > 0 and (mis[0] as MeshInstance3D).material_overlay == null)
+	var m0 := st.clock.minute
+	for mm: int in [480, 720, 1110, 1185]:
+		st.clock.minute = st.clock.day() * 1440 + mm
+		main._update_daylight()
+		var lit: int = main._building._lights.filter(func(l: OmniLight3D) -> bool: return l.visible).size()
+		print("  %02d:%02d sun=%.2f amb=%.2f sky=%s lamps on=%d/%d" % [mm / 60, mm % 60, main._sun.light_energy, main._env.ambient_light_energy, main._env.background_color.to_html(false), lit, main._building._lights.size()])
+	st.clock.minute = m0
+	main._update_daylight()
+
 	main._show_message("Deneme mesajı", 2.0)
 	await _frames(1)
 	print("message visible=", main._message.visible)
@@ -165,3 +184,8 @@ func _shot(name: String) -> void:
 	await _frames(2)
 	var img := root.get_texture().get_image()
 	img.save_png("user://_verify_ui_%s.png" % name)
+
+
+func grid_first(main: Node, kind: String) -> int:
+	var ids: Array = main.grid.objects_of_kind(kind)
+	return ids[0] if not ids.is_empty() else -1
