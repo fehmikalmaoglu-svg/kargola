@@ -103,3 +103,59 @@ func test_long_run_no_package_left_behind() -> bool:
 		assert_true(o.delivered_at <= slot + data.bal_int("conveyor_minutes"), "ilk alımda gitti: %s gönderim %d alım %d teslim %d" % [o.carrier_id, sent[oid], slot, o.delivered_at])
 	assert_true(checked > 100, "yeterince paket denetlendi (%d)" % checked)
 	return true
+
+
+func test_deadline_is_carrier_pickup() -> bool:
+	var s := GameState.new_game(data, 1)
+	var prep := data.bal_int("order_prep_minutes")
+	var pk: Array = data.carriers["marti"]["pickups"]
+	var base := s.clock.minute - s.clock.minute_of_day()
+	# Sabah: hazırlık süresinden sonraki ilk alım.
+	var dl := s.pickup_deadline("marti", base + int(pk[0]) - prep - 5)
+	assert_eq(dl, base + int(pk[0]), "ilk alıma yetişir")
+	dl = s.pickup_deadline("marti", base + int(pk[0]) - prep + 5)
+	assert_eq(dl, base + int(pk[1]), "yetişmezse sonraki alım")
+	# Son alımdan sonra: ertesi günün ilk alımı.
+	dl = s.pickup_deadline("marti", base + int(pk[pk.size() - 1]) - 10)
+	assert_eq(dl, base + GameClock.MINUTES_PER_DAY + int(pk[0]), "firma kapandı: ertesi güne aktarılır")
+	return true
+
+
+func test_evening_order_not_late_next_morning() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var pk: Array = data.carriers["marti"]["pickups"]
+	var base := s.clock.minute - s.clock.minute_of_day()
+	s.clock.minute = base + int(pk[pk.size() - 1]) + 5   # son alımdan sonra geldi
+	var o := _send(s, rng)
+	o.created_at = s.clock.minute
+	o.deadline = s.pickup_deadline("marti", o.created_at)
+	while not s.clock.day_over:
+		var st := s.clock.advance_game(1.0)
+		for m in range(s.clock.minute - st + 1, s.clock.minute + 1):
+			s.tick(m)
+	s._close_day()
+	assert_eq(o.status, Order.Status.AT_RAMP, "gece rampada bekler")
+	s.start_next_day()
+	for i in int(pk[0]) - s.clock.day_start + 15:
+		_step(s)
+	assert_eq(o.status, Order.Status.DELIVERED, "ertesi sabah alındı")
+	assert_false(o.is_late(s.clock.minute), "gecikme sayılmadı")
+	assert_eq(o.rating, 5, "5 yıldız")
+	return true
+
+
+func test_truck_wait_not_counted_late() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var p: int = data.carriers["marti"]["pickups"][0]
+	s.clock.minute = p - 2
+	var o := _send(s, rng)
+	o.deadline = p
+	for i in 15:
+		_step(s)
+	assert_eq(o.status, Order.Status.DELIVERED, "bandı bekleyen kamyon aldı")
+	assert_false(o.is_late(s.clock.minute), "alım saatinde teslim sayıldı")
+	return true

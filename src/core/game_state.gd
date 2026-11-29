@@ -39,7 +39,7 @@ var stars := 3.0
 var orders: Dictionary[int, Order] = {}
 var active_order_id := -1
 var ramps: Dictionary[String, Array] = {}     # firma -> rampadaki sipariş id'leri
-## Kapıda bekleyen kamyon: firma -> en geç kalkış dakikası. Kamyon alım saatinde gelir, bantta
+## Kapıda bekleyen kamyon: firma -> geliş (alım) dakikası; en geç bant süresi sonra kalkar. Kamyon alım saatinde gelir, bantta
 ## kendi firmasının paketi varsa onlar rampaya inene kadar (en fazla bant süresi) bekler.
 var truck_wait: Dictionary[String, int] = {}
 var ramp_objects: Dictionary[String, int] = {}  # firma -> ızgara nesne id
@@ -199,8 +199,9 @@ func step(dt: float) -> bool:
 func _close_day() -> void:
 	# Gün biterken kapıda bekleyen kamyon varsa yükünü alıp gider.
 	for cid: String in truck_wait.keys():
+		var slot: int = truck_wait[cid]
 		truck_wait.erase(cid)
-		truck_pickup(cid, clock.minute)
+		truck_pickup(cid, clock.minute, slot)
 	var rent := data.bal_int("rent_per_day")
 	money -= rent
 	day_stats["rent"] = rent
@@ -216,6 +217,7 @@ func tick(minute: int) -> void:
 		if o == null:
 			next_order_at = minute + 10
 		else:
+			o.deadline = pickup_deadline(o.carrier_id, minute)
 			day_seq += 1
 			o.code = "K-%d-%02d" % [clock.day(), day_seq]
 			orders[o.id] = o
@@ -229,10 +231,11 @@ func tick(minute: int) -> void:
 	for cid in unlocked_carriers():
 		var pickups: Array = data.carriers[cid]["pickups"]
 		if mod in pickups and not truck_wait.has(cid):
-			truck_wait[cid] = minute + data.bal_int("conveyor_minutes")
-		if truck_wait.has(cid) and (minute >= truck_wait[cid] or not _belt_has(cid)):
+			truck_wait[cid] = minute
+		if truck_wait.has(cid) and (minute >= truck_wait[cid] + data.bal_int("conveyor_minutes") or not _belt_has(cid)):
+			var slot: int = truck_wait[cid]
 			truck_wait.erase(cid)
-			truck_pickup(cid, minute)
+			truck_pickup(cid, minute, slot)
 
 
 ## Bantta bu firmanın paketi var mı (rampaya henüz inmemiş)?
@@ -675,6 +678,29 @@ func order_supply_units(pid: String, units: int) -> bool:
 	return true
 
 
+## Siparişin teslim saati = firmasının alımı: sipariş geldikten en az hazırlık süresi
+## (order_prep_minutes) sonraki ilk alım. O gün yetişecek alım kalmadıysa (firma kapandıysa)
+## ertesi günün alımına aktarılır; gece geçen süre gecikme sayılmaz.
+func pickup_deadline(cid: String, created: int) -> int:
+	var ready := created + data.bal_int("order_prep_minutes")
+	var day0 := created / GameClock.MINUTES_PER_DAY
+	var pickups: Array = data.carriers[cid]["pickups"]
+	for d in 3:
+		for p in pickups:
+			var at := (day0 + d) * GameClock.MINUTES_PER_DAY + int(p)
+			if at >= ready:
+				return at
+	return ready
+
+
+## Eski kayıtlardaki açık siparişler: teslim saati geceye düşüyorsa firmanın alımına uzatılır.
+func fit_deadlines_to_pickups() -> void:
+	for o: Order in orders.values():
+		if o.status == Order.Status.DELIVERED or not data.carriers.has(o.carrier_id):
+			continue
+		o.deadline = maxi(o.deadline, pickup_deadline(o.carrier_id, o.created_at))
+
+
 ## En erken gelecek tedarik (yoksa boş sözlük).
 func next_supply() -> Dictionary:
 	var best: Dictionary = {}
@@ -840,7 +866,10 @@ func _advance_conveyor(minute: int) -> void:
 	conveyor = still
 
 
-func truck_pickup(cid: String, minute: int) -> void:
+## slot: kamyonun alım saati (bandı beklediği dakikalar gecikme sayılmaz).
+func truck_pickup(cid: String, minute: int, slot := -1) -> void:
+	if slot < 0:
+		slot = minute
 	var loaded: Array = ramps[cid].duplicate()
 	ramps[cid].clear()
 	# Rampa dolu olduğu için bant ucunda bekleyen paketleri de yükler.
@@ -853,7 +882,7 @@ func truck_pickup(cid: String, minute: int) -> void:
 	conveyor = still
 	var total := 0
 	for oid: int in loaded:
-		total += _deliver(orders[oid], minute)
+		total += _deliver(orders[oid], slot)
 	events.append({"type": "truck", "carrier_id": cid, "count": loaded.size(), "paid": total})
 
 

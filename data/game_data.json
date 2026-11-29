@@ -8,6 +8,7 @@
 		"order_interval_max": 50,
 		"order_deadline_min": 180,
 		"order_deadline_max": 360,
+		"order_prep_minutes": 90,
 		"order_lines_max": 3,
 		"order_qty_max": 2,
 		"late_payout_factor": 0.6,

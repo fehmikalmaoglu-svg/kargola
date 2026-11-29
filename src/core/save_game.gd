@@ -398,6 +398,7 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 			o.packer = 0
 			if o.status == Order.Status.PACKING:
 				o.status = Order.Status.PICKING
+	gs.fit_deadlines_to_pickups()
 	return gs
 
 
