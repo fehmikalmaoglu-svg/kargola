@@ -671,8 +671,8 @@ static func truck(col: Color, title: String, cid: String = "") -> Node3D:
 		for sx in [-0.89, 0.89]:
 			box(root, Vector3(0.02, 1.8, 0.05), Color("#DADDE0"), Vector3(sx, 1.55, z))
 	box(root, Vector3(1.8, 0.2, 3.44), col, Vector3(0, 0.72, -0.3))
-	box(root, Vector3(1.78, 1.85, 0.06), Color("#D5D8DC"), Vector3(0, 1.55, -2.0))
-	box(root, Vector3(0.03, 1.7, 0.02), Color("#9AA0A6"), Vector3(0, 1.55, -2.04))
+	# Kapılar açılınca görünen karanlık kasa içi (kapı kanatları aşağıda, ayrı düğüm)
+	box(root, Vector3(1.6, 1.7, 0.02), Color("#3A3F46"), Vector3(0, 1.55, -2.005))
 	for sx in [-0.7, 0.7]:
 		box(root, Vector3(0.12, 0.08, 0.03), Color("#D84A3A"), Vector3(sx, 0.62, -2.05))
 	# Kabin: firma renginde, koyu camlar, farlar, aynalar
@@ -688,6 +688,15 @@ static func truck(col: Color, title: String, cid: String = "") -> Node3D:
 			cyl(root, 0.34, 0.26, RUBBER, Vector3(sx, 0.34, sz), 14).rotation_degrees.z = 90
 			cyl(root, 0.17, 0.28, Color("#B9BEC4"), Vector3(sx, 0.34, sz), 10).rotation_degrees.z = 90
 	var out := bake(root)
+	# Arka kapı: iki kanat, dış kenarlarındaki menteşeden dışarı açılır (DoorL / DoorR).
+	for s in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.name = "DoorL" if s < 0.0 else "DoorR"
+		hinge.position = Vector3(0.89 * s, 1.55, -2.03)
+		out.add_child(hinge)
+		box(hinge, Vector3(0.88, 1.82, 0.05), Color("#D5D8DC"), Vector3(-0.445 * s, 0, 0))
+		box(hinge, Vector3(0.03, 1.6, 0.03), Color("#9AA0A6"), Vector3(-0.8 * s, 0, -0.03))
+		box(hinge, Vector3(0.06, 0.2, 0.04), METAL_DARK, Vector3(-0.78 * s, -0.1, -0.05))
 	if title == "":
 		return out
 	# Kasanın iki yanında firma kaplaması: renkli pano, logo, ad ve slogan

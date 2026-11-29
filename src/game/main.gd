@@ -42,6 +42,7 @@ var _outlined := -1                  # fare altında dış çizgisi çizilen nes
 var _outline_mat: ShaderMaterial
 var _packages: Dictionary[int, Node3D] = {}  # bant üstündeki paketler
 var _ramp_counts: Dictionary[String, int] = {}
+var _ramp_loading: Dictionary[String, bool] = {}   # kamyon yüklerken rampa görseli donuk kalır
 
 var _pending := {}           # vardığında yapılacak iş: {"type": "pick"|"pack", "id": int}
 var _speed_before_pause := 1
@@ -876,7 +877,7 @@ func _refresh_ramps() -> void:
 		label.text = "%d/%d koli · alım %s" % [count, state.ramp_capacity(cid), UiStyle.clock_text(nxt) if nxt >= 0 else "yarın"]
 		label.modulate = Color.WHITE
 		Props.fit_text(label, 1.6)
-		if _ramp_counts.get(cid, -1) != count:
+		if _ramp_counts.get(cid, -1) != count and not _ramp_loading.has(cid):
 			_ramp_counts[cid] = count
 			var stack: Node3D = node.find_child("Stack", true, false)
 			for c in stack.get_children():
@@ -1006,9 +1007,16 @@ func _update_paddles(now: float, dur: float) -> void:
 		paddle.rotation.y = lerpf(paddle.rotation.y, deg_to_rad(-50.0) if open else 0.0, minf(1.0, dt * 8.0))
 
 
-func _spawn_truck(cid: String) -> void:
+func _spawn_truck(cid: String, on_done := Callable()) -> void:
 	var rc := _footprint_center(grid.object_cells(state.ramp_objects[cid]))
-	_drive_truck(rc.z, CARRIER_COLORS.get(cid, Color.WHITE), str(data.carriers[cid]["name"]), cid)
+	# Yükleme bitene kadar rampadaki koli görselleri yerinde kalır (şoför tek tek taşır).
+	_ramp_loading[cid] = true
+	var done := func() -> void:
+		_ramp_loading.erase(cid)
+		_ramp_counts[cid] = -1
+		if on_done.is_valid():
+			on_done.call()
+	_drive_truck(rc.z, CARRIER_COLORS.get(cid, Color.WHITE), str(data.carriers[cid]["name"]), cid, cid, done)
 
 
 func _spawn_supply_truck() -> void:
@@ -1023,9 +1031,11 @@ func _spawn_supply_truck() -> void:
 	_drive_truck(rc.z, Color("#7F8C8D"), "Tedarik", "")
 
 
-## Kamyon güneydeki yoldan sahaya girer, kapının hizasında döner, geri geri kapıya yanaşır,
-## bekler ve aynı yoldan çıkar.
-func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void:
+## Kamyon güneydeki yoldan sahaya girer, kapının hizasında döner, geri geri kapıya yanaşır.
+## Yanaşınca şoför iner, arka kapıları açar; kargo kamyonunda rampadaki kolileri tek tek
+## (çoksa birkaç tanesini kucaklayarak) kasaya taşır. Sonra kapıları kapatır, biner ve gider.
+## on_done: yükleme bitince çağrılır (para mesajı vb.).
+func _drive_truck(door_z: float, col: Color, title: String, cid: String, load_ramp := "", on_done := Callable()) -> void:
 	var truck := Props.truck(col, title, cid)
 	var lane_x := Building.TRUCK_LOT.position.x + 5.2
 	var dock_x := float(grid.size.x) + 0.35 + 2.1
@@ -1038,31 +1048,115 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String) -> void
 	tw.tween_property(truck, "rotation_degrees:y", 90.0, 0.5)
 	tw.tween_callback(func() -> void: Sfx.play("truck_beep", -8.0, 0.0))
 	tw.tween_property(truck, "position:x", dock_x, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	# Şoför kabinden iner, kasanın arkasına (kapıya) yürür, yükleme bitince döner ve biner.
+	await tw.finished
+	if not is_instance_valid(truck):
+		return
+	# Şoför kabinden iner ve kasanın arkasına yürür.
 	var driver := Props.person(col.lightened(0.15), Color("#F4F4F2"))
-	driver.visible = false
-	driver.position = Vector3(1.05, 0, 1.6)
-	truck.add_child(driver)
-	var walk := func(v: float) -> void: Props.animate_person(driver, v, true)
-	tw.tween_callback(func() -> void:
-		driver.visible = true
-		Sfx.play("door", -6.0))
-	tw.tween_property(driver, "position:z", -2.35, 1.5)
-	tw.parallel().tween_method(walk, 0.0, 1.5, 1.5)
-	tw.tween_callback(func() -> void: Props.animate_person(driver, 0.0, false))
-	tw.tween_property(driver, "rotation:y", PI * 0.5, 0.25)
-	tw.tween_interval(1.6)
-	tw.tween_property(driver, "rotation:y", PI, 0.25)
-	tw.tween_property(driver, "position:z", 1.6, 1.5)
-	tw.parallel().tween_method(walk, 0.0, 1.5, 1.5)
-	tw.tween_callback(func() -> void:
-		driver.visible = false
-		Sfx.play("door", -6.0)
-		Sfx.play("truck_engine", -7.0, 0.05))
-	tw.tween_property(truck, "position:x", lane_x, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
-	tw.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(truck.queue_free)
+	add_child(driver)
+	driver.global_position = truck.to_global(Vector3(1.05, 0, 1.6))
+	Sfx.play("door", -6.0)
+	await _walk(driver, truck.to_global(Vector3(0.0, 0, -2.6)))
+	await _truck_doors(truck, true)
+	if load_ramp != "":
+		await _carry_parcels(driver, truck, load_ramp)
+	else:
+		await get_tree().create_timer(1.4).timeout
+	if not is_instance_valid(truck):
+		return
+	await _truck_doors(truck, false)
+	if on_done.is_valid():
+		on_done.call()
+	await _walk(driver, truck.to_global(Vector3(1.05, 0, 1.6)))
+	driver.queue_free()
+	Sfx.play("door", -6.0)
+	Sfx.play("truck_engine", -7.0, 0.05)
+	var out := create_tween()
+	out.tween_property(truck, "position:x", lane_x, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	out.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
+	out.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	out.tween_callback(truck.queue_free)
+
+
+## Kişiyi yürüterek hedefe götürür (yüzü yürüdüğü yöne döner).
+func _walk(n: Node3D, target: Vector3, speed := 2.8) -> void:
+	if not is_instance_valid(n):
+		return
+	var d := target - n.global_position
+	d.y = 0.0
+	var dist := d.length()
+	if dist < 0.02:
+		return
+	n.rotation.y = atan2(-d.x, -d.z)
+	var dur := dist / speed
+	var tw := create_tween()
+	tw.tween_property(n, "global_position", Vector3(target.x, n.global_position.y, target.z), dur)
+	tw.parallel().tween_method(func(v: float) -> void: Props.animate_person(n, v, true), 0.0, dur, dur)
+	await tw.finished
+	if is_instance_valid(n):
+		Props.animate_person(n, 0.0, false)
+
+
+func _truck_doors(truck: Node3D, open: bool) -> void:
+	var tw := create_tween().set_parallel(true)
+	for spec: Array in [["DoorL", 1.0], ["DoorR", -1.0]]:
+		var h := truck.find_child(str(spec[0]), false, false) as Node3D
+		if h != null:
+			tw.tween_property(h, "rotation_degrees:y", 105.0 * float(spec[1]) if open else 0.0, 0.5) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	Sfx.play("door", -5.0, 0.1)
+	await tw.finished
+
+
+const MAX_LOAD_TRIPS := 6
+
+
+## Şoför rampadaki koli görsellerini kasaya taşır. Koli çoksa her seferde birkaçını kucaklar.
+func _carry_parcels(driver: Node3D, truck: Node3D, cid: String) -> void:
+	var node: Node3D = _visuals.get(state.ramp_objects.get(cid, -1))
+	var stack: Node3D = node.find_child("Stack", true, false) if node != null else null
+	var parcels: Array[Node3D] = []
+	if stack != null:
+		for c in stack.get_children():
+			if c is Node3D and not c.is_queued_for_deletion():
+				parcels.append(c)
+	if parcels.is_empty():
+		await get_tree().create_timer(1.2).timeout
+		return
+	var per_trip := ceili(float(parcels.size()) / MAX_LOAD_TRIPS)
+	var rear := truck.to_global(Vector3(0.0, 0, -2.6))
+	var loaded := 0
+	while not parcels.is_empty() and is_instance_valid(driver) and is_instance_valid(truck):
+		# Üstteki koliler önce alınır.
+		var batch: Array[Node3D] = []
+		for k in mini(per_trip, parcels.size()):
+			batch.append(parcels.pop_back())
+		var first := batch[0].global_position
+		var away := (rear - first)
+		away.y = 0.0
+		await _walk(driver, first + away.normalized() * 0.5)
+		if not is_instance_valid(driver):
+			return
+		for j in batch.size():
+			var pc := batch[j]
+			if not is_instance_valid(pc):
+				continue
+			pc.reparent(driver, false)
+			pc.position = Vector3(0, 0.78 + j * 0.27, -0.32)
+			pc.rotation = Vector3.ZERO
+		Sfx.play("pick", -6.0, 0.1)
+		await _walk(driver, rear)
+		if not is_instance_valid(truck):
+			return
+		# Kasaya diz (kapılar kapanınca görünmez, kamyonla birlikte gider).
+		for pc in batch:
+			if not is_instance_valid(pc):
+				continue
+			pc.reparent(truck, false)
+			pc.position = Vector3(-0.4 + (loaded % 3) * 0.4, 0.82 + ((loaded / 3) % 4) * 0.28, -1.75 + (loaded / 12) * 0.42)
+			pc.rotation = Vector3.ZERO
+			loaded += 1
+		Sfx.play("box", -8.0, 0.1)
 
 
 # --- Döngü ------------------------------------------------------------------------------
@@ -1124,12 +1218,16 @@ func _handle_events() -> void:
 					Sfx.play("order", -3.0, 0.0)
 					_show_message("Yeni sipariş %s — %s, %s" % [o.display_code(), o.recipient, o.city], 2.5)
 			"truck":
-				_spawn_truck(e["carrier_id"])
 				var cname: String = data.carriers[e["carrier_id"]]["name"]
-				if int(e["count"]) > 0:
-					Sfx.play("cash", -2.0, 0.0)
-					_show_message("%s kamyonu %d paket yükledi: +₺%d" % [cname, e["count"], e["paid"]], 4.0)
+				var cnt := int(e["count"])
+				var paid := int(e["paid"])
+				if cnt > 0:
+					_show_message("%s kamyonu yanaşıyor — %d paket yüklenecek" % [cname, cnt], 3.0)
+					_spawn_truck(e["carrier_id"], func() -> void:
+						Sfx.play("cash", -2.0, 0.0)
+						_show_message("%s kamyonu %d paket yükledi: +₺%d" % [cname, cnt, paid], 4.0))
 				else:
+					_spawn_truck(e["carrier_id"])
 					_show_message("%s kamyonu geldi, rampada paket yoktu" % cname, 3.0)
 			"automation_bought":
 				_refresh_ui()
