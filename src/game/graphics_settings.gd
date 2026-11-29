@@ -10,6 +10,9 @@ const PATH := "user://settings.cfg"
 
 static var fullscreen := false
 static var quality := Quality.HD
+## Arayüz ölçeği (yalnızca 2B arayüz; 3B sahne tam çözünürlükte kalır).
+const UI_SCALES := [["Küçük", 0.75], ["Orta", 0.85], ["Büyük", 1.0]]
+static var ui_scale := 0.85
 
 
 static func load_cfg() -> void:
@@ -17,6 +20,7 @@ static func load_cfg() -> void:
 	if cf.load(PATH) == OK:
 		fullscreen = bool(cf.get_value("display", "fullscreen", false))
 		quality = int(cf.get_value("display", "quality", Quality.HD)) as Quality
+		ui_scale = float(cf.get_value("display", "ui_scale", ui_scale))
 
 
 static func save_cfg() -> void:
@@ -24,7 +28,12 @@ static func save_cfg() -> void:
 	cf.load(PATH)   # ses ayarları da aynı dosyada: korunur
 	cf.set_value("display", "fullscreen", fullscreen)
 	cf.set_value("display", "quality", int(quality))
+	cf.set_value("display", "ui_scale", ui_scale)
 	cf.save(PATH)
+
+
+static func apply_ui_scale(tree: SceneTree) -> void:
+	tree.root.content_scale_factor = ui_scale
 
 
 static func apply_window() -> void:

@@ -6,6 +6,7 @@ extends VBoxContainer
 signal graphics_changed
 
 var _quality_buttons: Array[Button] = []
+var _scale_buttons: Array[Button] = []
 
 
 func _init(with_sound := true) -> void:
@@ -36,9 +37,26 @@ func _init(with_sound := true) -> void:
 		_quality_buttons.append(qb)
 		qrow.add_child(qb)
 	add_child(qrow)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 6)
+	var sl0 := UiStyle.label("Arayüz", 14, UiStyle.TEXT)
+	sl0.custom_minimum_size = Vector2(70, 0)
+	srow.add_child(sl0)
+	for spec: Array in GraphicsSettings.UI_SCALES:
+		var sb := UiStyle.button(str(spec[0]), 13, "secondary")
+		sb.custom_minimum_size = Vector2(66, 32)
+		sb.set_meta("s", spec[1])
+		sb.pressed.connect(func() -> void:
+			GraphicsSettings.ui_scale = sb.get_meta("s")
+			GraphicsSettings.apply_ui_scale(get_tree())
+			GraphicsSettings.save_cfg()
+			refresh())
+		_scale_buttons.append(sb)
+		srow.add_child(sb)
+	add_child(srow)
 	if with_sound:
 		add_child(UiStyle.title("Ses", 17))
-		for spec: Array in [["Ana ses", "master"], ["Efektler", "sfx"], ["Ortam", "ambience"]]:
+		for spec: Array in [["Ana ses", "master"], ["Müzik", "music"], ["Efektler", "sfx"], ["Ortam", "ambience"]]:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
 			var l := UiStyle.label(str(spec[0]), 14, UiStyle.TEXT)
@@ -63,5 +81,7 @@ func _init(with_sound := true) -> void:
 
 
 func refresh() -> void:
+	for sb in _scale_buttons:
+		UiStyle.style_button(sb, "primary" if is_equal_approx(float(sb.get_meta("s")), GraphicsSettings.ui_scale) else "secondary")
 	for qb in _quality_buttons:
 		UiStyle.style_button(qb, "primary" if qb.get_meta("q") == GraphicsSettings.quality else "secondary")

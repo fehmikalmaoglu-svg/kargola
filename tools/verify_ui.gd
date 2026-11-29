@@ -188,7 +188,7 @@ func _initialize() -> void:
 	for mm: int in [480, 720, 1110, 1185]:
 		st.clock.minute = st.clock.day() * 1440 + mm
 		main._update_daylight()
-		var lit: int = main._building._lights.filter(func(l: OmniLight3D) -> bool: return l.visible).size()
+		var lit: int = main._building._lights.filter(func(l: Light3D) -> bool: return l.visible).size()
 		print("  %02d:%02d sun=%.2f amb=%.2f sky=%s lamps on=%d/%d" % [mm / 60, mm % 60, main._sun.light_energy, main._env.ambient_light_energy, main._env.background_color.to_html(false), lit, main._building._lights.size()])
 	st.clock.minute = m0
 	main._update_daylight()

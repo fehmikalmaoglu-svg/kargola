@@ -34,7 +34,7 @@ var _sides: Array[Dictionary] = []
 var _outside: Node3D
 var _walls: Node3D
 var _night: Node3D                      # lambalar (birleştirilmez)
-var _lights: Array[OmniLight3D] = []
+var _lights: Array[Light3D] = []
 var _glow_mats: Array[StandardMaterial3D] = []
 
 
@@ -89,7 +89,7 @@ func set_night(f: float) -> void:
 			l.visible = f > 0.05
 			l.light_energy = f * 2.2
 		else:
-			l.light_energy = lerpf(1.0, 2.0, f)
+			l.light_energy = lerpf(1.6, 3.4, f)
 	for m in _glow_mats:
 		m.emission_energy_multiplier = lerpf(1.2, 3.0, f)
 
@@ -314,10 +314,14 @@ func _build_lamps() -> void:
 			var b := Props.ball(lamp, 0.13, Color.WHITE, Vector3(0, 3.36, 0), 8)
 			b.material_override = bulb
 			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var l := OmniLight3D.new()
-			l.position = Vector3(0, 3.1, 0)
-			l.omni_range = 6.5
-			l.omni_attenuation = 1.2
+			# Aşağı bakan spot: zeminde yumuşak kenarlı sıcak ışık havuzu bırakır.
+			var l := SpotLight3D.new()
+			l.position = Vector3(0, 3.3, 0)
+			l.rotation_degrees.x = -90.0
+			l.spot_range = 6.0
+			l.spot_angle = 52.0
+			l.spot_angle_attenuation = 1.6
+			l.spot_attenuation = 0.8
 			l.light_color = Color("#FFD9A0")
 			l.shadow_enabled = false
 			lamp.add_child(l)

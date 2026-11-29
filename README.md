@@ -54,7 +54,10 @@ ekran görüntüleri kaydeder.
   Yeni oyun, Oyundan çık (önce kaydeder).
 - **Sesler** (`src/game/sfx.gd`, `assets/sounds/`, kodla sentezlendi): düğme tıkı, sepete ürün,
   kutu, bant, etiket yazıcı, banda gönderme, para, yeni sipariş, seviye atlama, kamyon motoru,
-  geri vites bipi, kabin kapısı ve döngülü depo ortam sesi. Ana ses / efekt / ortam düzeyleri ayarlanır.
+  geri vites bipi, kabin kapısı; yumuşak döngülü ortam sesi ve sakin lo-fi arka plan müziği.
+  Ana ses / müzik / efekt / ortam düzeyleri ayarlanır.
+- **Arayüz boyutu** (Küçük / Orta / Büyük; varsayılan Orta = %85) yalnızca 2B arayüzü ölçekler.
+- **Işık:** AgX ton eşleme, sis yok; salon lambaları aşağı bakan spot ışıklar (zeminde ışık havuzu).
 - **Gün ışığı:** 15:30'dan sonra altın saat, 17:00 gün batımı, 18:00 mavi alacakaranlık; lambalar
   16:00'dan itibaren güçlenir. Gölgeleri yumuşatan dolgu ışığı var.
 - **Otomatik tedarik:** stok + yoldaki 5 adede inince (`auto_supply_at`) 10 adet sipariş verilir.

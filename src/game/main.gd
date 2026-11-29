@@ -156,9 +156,10 @@ func _build_environment() -> void:
 	env.background_color = Color("#9DB8C9")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#FFE4C4")
-	env.ambient_light_energy = 0.4
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
+	env.ambient_light_energy = 0.3
+	# AgX: parlak alanlarda beyaza patlamadan yumuşak geçiş, daha doğal renk
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 1.6
@@ -167,13 +168,15 @@ func _build_environment() -> void:
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.08
 	env.ssr_enabled = true
 	env.ssr_max_steps = 48
 	env.ssr_fade_in = 0.2
 	env.ssr_fade_out = 1.5
 	env.ssr_depth_tolerance = 0.3
-	env.fog_enabled = true
+	# Sis kapalı: ortografik kamera uzakta durduğu için bütün sahneyi beyazlatıyordu.
+	env.fog_enabled = false
 	env.fog_light_color = Color("#9DB8C9")
 	env.fog_density = 0.004
 	_env = env
@@ -194,11 +197,12 @@ func _build_environment() -> void:
 	_fill = DirectionalLight3D.new()
 	_fill.rotation_degrees = Vector3(-55, 150, 0)
 	_fill.light_color = Color("#DCE6FF")
-	_fill.light_energy = 0.32
+	_fill.light_energy = 0.14
 	_fill.shadow_enabled = false
 	add_child(_fill)
 	GraphicsSettings.load_cfg()
 	GraphicsSettings.apply_window()
+	GraphicsSettings.apply_ui_scale(get_tree())
 	GraphicsSettings.apply_quality(get_viewport(), _env, _sun)
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
@@ -479,13 +483,13 @@ func _open_modal(on: bool) -> void:
 ## 16:00'dan itibaren güçlenir, dış lambalar akşam yanar.
 const DAYLIGHT := [
 	# dakika, güneş rengi, güneş gücü, ortam gücü, gök rengi
-	[480, Color("#FFD2A6"), 0.8, 0.5, Color("#B9C9D3")],
-	[600, Color("#FFF1DC"), 1.05, 0.56, Color("#A4C1D3")],
-	[870, Color("#FFF1DC"), 1.05, 0.56, Color("#A4C1D3")],
-	[940, Color("#FFD7A8"), 0.95, 0.52, Color("#B7B9BE")],
-	[1005, Color("#FFA866"), 0.7, 0.44, Color("#D49A7A")],
-	[1050, Color("#DA7250"), 0.32, 0.34, Color("#6A5677")],
-	[1080, Color("#7078B8"), 0.1, 0.27, Color("#252B45")],
+	[480, Color("#FFD2A6"), 0.85, 0.26, Color("#B9C9D3")],
+	[600, Color("#FFF1DC"), 1.1, 0.3, Color("#A4C1D3")],
+	[870, Color("#FFF1DC"), 1.1, 0.3, Color("#A4C1D3")],
+	[940, Color("#FFD7A8"), 1.0, 0.28, Color("#B7B9BE")],
+	[1005, Color("#FFA866"), 0.8, 0.24, Color("#D49A7A")],
+	[1050, Color("#DA7250"), 0.4, 0.2, Color("#6A5677")],
+	[1080, Color("#7078B8"), 0.14, 0.16, Color("#252B45")],
 ]
 
 
@@ -511,7 +515,7 @@ func _update_daylight() -> void:
 	_building.set_night(night)
 	# Dolgu ışığı gölgeleri yumuşatır; akşam azalır, yerini lambalar alır.
 	if _fill != null:
-		_fill.light_energy = lerpf(0.32, 0.1, night)
+		_fill.light_energy = lerpf(0.14, 0.05, night)
 
 
 ## Rafların önü koridor: açık mavi zemin, raf kenarında sarı şerit, koridor başında zemine boyalı harf.
