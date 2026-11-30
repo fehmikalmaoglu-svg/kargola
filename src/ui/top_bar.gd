@@ -20,6 +20,7 @@ var _level: Label
 var _ea: Label
 var _money: Label
 var _stars_box: HBoxContainer
+var _stars_card: PanelContainer
 var _stars: Array[Icon] = []
 var _star_value: Label
 var _time: Label
@@ -81,6 +82,7 @@ func _init(game_state: GameState) -> void:
 
 	_money = _value_card("KASA", Icon.make("coin", 20))
 	var stars_card := _card()
+	_stars_card = stars_card
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", -2)
 	sv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -251,6 +253,10 @@ func refresh() -> void:
 		_stars[i].color = Color("#F2B01E") if state.stars >= i + 0.5 else Color("#DDD5C4")
 		_stars[i].queue_redraw()
 	_star_value.text = " %s" % ("%.1f" % state.stars).replace(".", ",")
+	_stars_card.tooltip_text = Reputation.describe(data, state.stars)
+	(_money.get_parent().get_parent().get_parent() as Control).tooltip_text = ("Kasa eksi: gün sonunda borca %%%d faiz işler (bu akşam ≈ %d ₺)."
+		% [roundi(data.bal_float("debt_interest") * 100.0), ceili((-state.money + data.bal_int("rent_per_day")) * data.bal_float("debt_interest"))]
+		if state.money < 0 else "")
 	_time.text = "Gün %d · %s" % [state.clock.day(), state.clock.time_text()]
 	for s: int in _speed_buttons:
 		var on := state.clock.speed == s

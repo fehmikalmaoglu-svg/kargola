@@ -10,6 +10,8 @@ var _income: VBoxContainer
 var _costs: VBoxContainer
 var _net: Label
 var _summary: Label
+var _goals: VBoxContainer
+var _debt: Label
 
 
 func _init(game_state: GameState) -> void:
@@ -28,6 +30,7 @@ func _init(game_state: GameState) -> void:
 	v.add_child(cols)
 	_income = _col(cols, "TESLİMAT")
 	_costs = _col(cols, "GİDERLER")
+	_goals = _col(v, "GÜNÜN HEDEFLERİ")
 
 	var net_card := PanelContainer.new()
 	net_card.add_theme_stylebox_override("panel", UiStyle.panel(UiStyle.BG_SOFT, 12, 12))
@@ -41,6 +44,10 @@ func _init(game_state: GameState) -> void:
 	v.add_child(net_card)
 	_summary = UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
 	v.add_child(_summary)
+	_debt = UiStyle.label("", 13, UiStyle.BAD, true)
+	_debt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_debt.custom_minimum_size = Vector2(520, 0)
+	v.add_child(_debt)
 
 	var b := UiStyle.button("Yeni güne başla", 15, "primary")
 	b.custom_minimum_size = Vector2(0, 44)
@@ -75,25 +82,44 @@ func _row(parent: VBoxContainer, key: String, value: String, color: Color = UiSt
 func show_report() -> void:
 	var d := state.day_stats
 	var invest: int = d.get("investments", 0)
-	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["rent"] + invest
+	var tips: int = d.get("tips", 0)
+	var rewards: int = d.get("goal_rewards", 0)
+	var interest: int = d.get("interest", 0)
+	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["rent"] + invest + interest
 	var open_late := 0
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
 			open_late += 1
 	_title.text = "Gün %d bitti" % state.clock.day()
-	for c in _income.get_children() + _costs.get_children():
+	for c in _income.get_children() + _costs.get_children() + _goals.get_children():
 		c.queue_free()
 	_row(_income, "Kazanç", "%s ₺" % TopBar._thousands(d["income"]), UiStyle.OK)
+	if tips > 0:
+		_row(_income, "Bahşiş", "%s ₺" % TopBar._thousands(tips), UiStyle.OK)
+	if rewards > 0:
+		_row(_income, "Hedef ödülü", "%s ₺" % TopBar._thousands(rewards), UiStyle.OK)
 	_row(_income, "Teslim edilen", str(d["delivered"]))
 	_row(_income, "Geç teslim", str(d["late"]), UiStyle.WARN if d["late"] > 0 else UiStyle.TEXT)
 	_row(_income, "Bekleyen geciken", str(open_late), UiStyle.BAD if open_late > 0 else UiStyle.TEXT)
 	for spec: Array in [["Kutu", d["box_costs"]], ["Kurye", d["courier_costs"]], ["Tedarik", d["supply_costs"]],
 			["Kira", d["rent"]], ["Yatırım", invest]]:
 		_row(_costs, spec[0], "%s ₺" % TopBar._thousands(spec[1]))
-	var net: int = d["income"] - expenses
+	if interest > 0:
+		_row(_costs, "Borç faizi", "%s ₺" % TopBar._thousands(interest), UiStyle.BAD)
+	for g: Dictionary in state.goals:
+		var res := "✓ " + DailyGoals.reward_text(g) if g["done"] else "✗ " + DailyGoals.progress_text(d, g)
+		_row(_goals, DailyGoals.title(g), res, UiStyle.OK if g["done"] else UiStyle.TEXT_DIM)
+	(_goals.get_parent().get_parent() as Control).visible = not state.goals.is_empty()
+	var net: int = d["income"] + tips + rewards - expenses
 	_net.text = "%s%s ₺" % ["+" if net >= 0 else "−", TopBar._thousands(absi(net))]
 	_net.add_theme_color_override("font_color", UiStyle.OK if net >= 0 else UiStyle.BAD)
 	_summary.text = "Kasa %s ₺ · Memnuniyet %.1f · Seviye %d" % [TopBar._thousands(state.money), state.stars, state.level]
+	var flow := Reputation.flow_percent(state.data, state.stars)
+	if flow != 0:
+		_summary.text += " · Sipariş akışı %%%d daha %s" % [absi(flow), "sık" if flow > 0 else "seyrek"]
+	_debt.visible = state.money < 0
+	_debt.text = ("Kasa eksi: borca her gün sonunda %%%d faiz işler. Siparişleri zamanında göndererek borcu kapat; "
+		+ "borçluyken tedarik ve yatırım yapılamaz.") % roundi(state.data.bal_float("debt_interest") * 100.0)
 	visible = true
 	reset_size()
 

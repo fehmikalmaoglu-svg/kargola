@@ -57,6 +57,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
 		"profile": gs.profile.to_dict(), "tutorial": gs.tutorial_step,
+		"goals": gs.goals.duplicate(true),
 	}
 
 
@@ -373,6 +374,14 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.day_stats = {}
 	for k: String in d["day_stats"]:
 		gs.day_stats[k] = int(d["day_stats"][k])
+	# Eski kayıtlarda bahşiş, hedef ödülü ve faiz satırları yok.
+	for k: String in ["tips", "goal_rewards", "interest"]:
+		if not gs.day_stats.has(k):
+			gs.day_stats[k] = 0
+	# Günlük hedefler: eski ya da bozuk kayıtta günün hedefleri yeniden üretilir.
+	gs.goals = DailyGoals.from_save(d.get("goals"))
+	if gs.goals.is_empty():
+		gs.goals = DailyGoals.make(data, gs.clock.day(), gs.level)
 	for a: Variant in d.get("automation", []):
 		gs.automation.append(str(a))
 	var rb: Dictionary = d.get("robots", {})

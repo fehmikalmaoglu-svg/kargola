@@ -115,6 +115,25 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   `installer/kargola.ico` (16–256 px) üretir; exe, kısayollar ve kurulum bu simgeyi kullanır.
 - Görsel kontrol: `godot --path . --script res://tools/profile_shots.gd -- <klasör>` (oyuncu kaydına dokunmaz).
 
+## Memnuniyet, günlük hedefler ve borç
+
+- **Memnuniyet etkisi** (`src/core/reputation.gd`): yıldız sipariş aralığını ölçekler. 3 yıldız nötr;
+  5 yıldızda aralık ×0,8 (%25 daha sık sipariş), 0 yıldızda ×1,6. Zamanında teslimde 4 yıldızdan itibaren
+  %5, 4,5'tan itibaren %10 bahşiş (bedele eklenir, gün raporunda ayrı satır). Üst bardaki memnuniyet
+  kartının ipucu güncel etkiyi yazar. Çevrimdışı hesap da aynı çarpanı ve bahşişi kullanır.
+- **Günlük hedefler** (`src/core/daily_goals.gd`, kart `src/ui/goals_card.gd`): her gün iki hedef
+  (N siparişi zamanında teslim et · teslimattan ₺N kazan · en az N teslim ve hiç gecikme yok), üç günde bir döner.
+  Hedef ve ödül (para + XP) seviyeyle büyür; rastgelelik kullanmaz, sipariş akışını değiştirmez.
+  Tutunca ödül hemen verilir; gecikmesizlik gün sonunda kesinleşir. Kart sağ üstte (öğretici sürerken gizli),
+  sonuçlar gün raporunda. Kayıtta `goals` alanı; eski kayıtlarda günün hedefleri yeniden üretilir.
+- **Borç:** kasa gün sonunda eksideyse (kiradan sonra) borca %5 faiz işler (`debt_interest`); gün raporunda
+  "Borç faizi" satırı ve uyarı, üst barda kasa kartının ipucu.
+- **Kilitlenme önleme:** yeni gün başlarken açık sipariş, yolda tedarik ve serbest stok yoksa ve kasa bir koliye
+  yetmiyorsa tedarikçi rafı olan en ucuz 3 üründen 10'ar adet veresiye gönderir (`rescue_units`,
+  `rescue_products`); bedel kasadan düşer.
+- **Son seviyeler:** 9. seviyede Akıllı Saat, 10. seviyede Kahve Makinesi açılır.
+- Görsel kontrol: `godot --path . --script res://tools/goals_shots.gd -- <klasör>` (oyuncu kaydına dokunmaz).
+
 ## Seviye ve kayıt
 
 - **Seviye:** 10 depo seviyesi; XP eşikleri, ürün/firma açılışları ve raf fiyatları (`rack_price`,

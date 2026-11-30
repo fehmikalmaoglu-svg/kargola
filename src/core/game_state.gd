@@ -56,6 +56,7 @@ var recent: Array[Dictionary] = []               # son teslim edilenler (yeniden
 var day_seq := 0                                 # günün sipariş sırası (K-gün-sıra)
 var profile := Profile.new()                     # oyuncu adı, karakter, depo adı
 var tutorial_step := -1                          # öğretici adımı (Tutorial); -1: yok/bitti
+var goals: Array[Dictionary] = []                # günün hedefleri (DailyGoals)
 ## Sahnenin göstereceği olaylar: {"type": String, ...}. Sahne okuyup boşaltır.
 var events: Array[Dictionary] = []
 
@@ -205,9 +206,14 @@ func _close_day() -> void:
 		var slot: int = truck_wait[cid]
 		truck_wait.erase(cid)
 		truck_pickup(cid, clock.minute, slot)
+	DailyGoals.check(self, true)
 	var rent := data.bal_int("rent_per_day")
 	money -= rent
 	day_stats["rent"] = rent
+	# Kasa eksideyse borca günlük faiz işler.
+	var interest := debt_interest()
+	money -= interest
+	day_stats["interest"] = interest
 	events.append({"type": "day_over", "day": clock.day()})
 
 
@@ -225,7 +231,8 @@ func tick(minute: int) -> void:
 			o.code = "K-%d-%02d" % [clock.day(), day_seq]
 			orders[o.id] = o
 			events.append({"type": "order_new", "order_id": o.id})
-			next_order_at = minute + generator.next_interval(rng)
+			# Memnuniyet yüksekse siparişler sıklaşır, düşükse seyrekleşir.
+			next_order_at = minute + maxi(1, roundi(generator.next_interval(rng) * Reputation.interval_factor(data, stars)))
 	_advance_conveyor(minute)
 	_advance_supply(minute)
 	if auto_supply:
@@ -256,13 +263,62 @@ func start_next_day() -> void:
 		if orders[id].status == Order.Status.DELIVERED:
 			orders.erase(id)
 	_reset_day()
+	rescue_if_stuck()
 
 
 func _reset_day() -> void:
 	next_order_at = clock.minute + 5
 	day_seq = 0
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
-		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0}
+		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0,
+		"tips": 0, "goal_rewards": 0, "interest": 0}
+	goals = DailyGoals.make(data, clock.day(), level)
+
+
+## Gün sonunda kasa eksideyse işleyecek faiz.
+func debt_interest() -> int:
+	return ceili(-money * data.bal_float("debt_interest")) if money < 0 else 0
+
+
+## Oyun kilitlendi mi: açık sipariş, yolda tedarik ve serbest stok yok, para da bir koli
+## almaya yetmiyor. Bu durumda müşteri sipariş veremez, para hiç gelmez.
+func is_stuck() -> bool:
+	if open_order_count() > 0 or not supply.is_empty():
+		return false
+	var free := free_stock()
+	for pid: String in free:
+		if int(free[pid]) > 0:
+			return false
+	var cheapest := -1
+	for pid in data.products_unlocked_at(level):
+		var c := carton_price(pid)
+		if cheapest < 0 or c < cheapest:
+			cheapest = c
+	return money < cheapest
+
+
+## Kilitlenmede tedarikçi veresiye mal gönderir: rafı olan en ucuz birkaç üründen;
+## bedel kasadan düşer (eksiye inebilir), borca faiz işler. Gönderildiyse true.
+func rescue_if_stuck() -> bool:
+	if not is_stuck():
+		return false
+	var pids: Array[String] = []
+	for pid in data.products_unlocked_at(level):
+		if not shelves_for(pid).is_empty():
+			pids.append(pid)
+	if pids.is_empty():
+		pids = data.products_unlocked_at(level)
+	pids.sort_custom(func(a: String, b: String) -> bool: return unit_cost(a) < unit_cost(b))
+	pids = pids.slice(0, data.bal_int("rescue_products"))
+	var units := data.bal_int("rescue_units")
+	var cost := 0
+	for pid in pids:
+		cost += unit_cost(pid) * units
+		_add_supply(pid, units)
+	money -= cost
+	day_stats["supply_costs"] += cost
+	events.append({"type": "rescue_supply", "products": pids, "units": units, "cost": cost})
+	return true
 
 
 # --- Sorgular ---------------------------------------------------------------------
@@ -688,6 +744,12 @@ func order_supply_units(pid: String, units: int) -> bool:
 		return false
 	money -= cost
 	day_stats["supply_costs"] += cost
+	_add_supply(pid, units)
+	return true
+
+
+## Tedarik tırına adet ekler (bedel çağıranda).
+func _add_supply(pid: String, units: int) -> void:
 	var cu := data.bal_int("carton_units")
 	# Tek tedarik tırı: yolda tır varsa yeni sipariş aynı tıra yüklenir, birlikte gelir.
 	var at := clock.minute + data.bal_int("supply_delay_minutes")
@@ -698,9 +760,8 @@ func order_supply_units(pid: String, units: int) -> bool:
 		if s["product_id"] == pid and int(s["arrive_at"]) == at:
 			s["units"] = _supply_units(s) + units
 			s["cartons"] = ceili(float(s["units"]) / cu)
-			return true
+			return
 	supply.append({"product_id": pid, "cartons": ceili(float(units) / cu), "units": units, "arrive_at": at})
-	return true
 
 
 ## Siparişin teslim saati = firmasının alımı: sipariş geldikten en az hazırlık süresi
@@ -912,7 +973,9 @@ func truck_pickup(cid: String, minute: int, slot := -1) -> void:
 
 
 func _deliver(o: Order, minute: int) -> int:
-	var paid := Delivery.payout(data, o, minute)
+	# Bahşiş teslimden önceki memnuniyete göre.
+	var tip := Reputation.tip(data, o, minute, stars)
+	var paid := Delivery.payout(data, o, minute) + tip
 	var late := minute > o.deadline
 	o.status = Order.Status.DELIVERED
 	o.delivered_at = minute
@@ -924,10 +987,12 @@ func _deliver(o: Order, minute: int) -> int:
 	while recent.size() > data.bal_int("recent_shipments"):
 		recent.pop_back()
 	add_xp(data.bal_int("xp_late" if late else "xp_on_time"))
-	day_stats["income"] += paid
+	day_stats["income"] += paid - tip
+	day_stats["tips"] = int(day_stats.get("tips", 0)) + tip
 	day_stats["delivered"] += 1
 	if late:
 		day_stats["late"] += 1
+	DailyGoals.check(self)
 	return paid
 
 
@@ -942,4 +1007,4 @@ func snapshot() -> Dictionary:
 		"orders": os, "ramps": ramps.duplicate(true), "truck_wait": truck_wait.duplicate(), "next_order_at": next_order_at,
 		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
 		"automation": automation.duplicate(), "robots": robots.duplicate(true),
-		"next_id": generator.next_id, "day_stats": day_stats.duplicate()}
+		"next_id": generator.next_id, "day_stats": day_stats.duplicate(), "goals": goals.duplicate(true)}

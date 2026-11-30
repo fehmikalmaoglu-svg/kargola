@@ -80,6 +80,7 @@ var _autosave_timer := AUTOSAVE_SECONDS
 var _startup_message := ""
 var _profile_screen: ProfileScreen
 var _tutorial_card: TutorialCard
+var _goals_card: GoalsCard
 var _profile_speed := -1       # profil ekranı açılırken durdurulan hız
 
 
@@ -368,6 +369,9 @@ func _build_ui() -> void:
 	_orders.table_requested.connect(_go_to_table)
 	root.add_child(_orders)
 
+	_goals_card = GoalsCard.new(state)
+	root.add_child(_goals_card)
+
 	_stock = StockPanel.new(state)
 	_stock.message.connect(_show_message)
 	_automation_panel = AutomationPanel.new(state)
@@ -492,6 +496,7 @@ func _close_pause() -> void:
 
 func _refresh_ui() -> void:
 	_top_bar.refresh()
+	_goals_card.refresh()
 	_top_bar.settings_button.set_pressed_no_signal(_settings.visible)
 	_management.refresh()
 	_orders.refresh()
@@ -1324,6 +1329,20 @@ func _handle_events() -> void:
 				Sfx.play("cash", -2.0, 0.0)
 				var co: Order = state.orders.get(e["order_id"])
 				_show_message("Acil kurye %s siparişini götürdü: +%d ₺, ücret %d ₺" % [co.display_code() if co != null else "", e["paid"], e["fee"]], 4.0)
+			"goal_done":
+				Sfx.play("cash", -2.0, 0.0)
+				_show_message("Günün hedefi tamam: %s — %s" % [DailyGoals.title(e["goal"]), DailyGoals.reward_text(e["goal"])], 4.5)
+			"rescue_supply":
+				var names: PackedStringArray = []
+				for pid: String in e["products"]:
+					names.append(data.products[pid]["name"])
+				_queue_info("Tedarikçi desteği", ("Depoda satılacak ürün kalmadı ve kasa tedarike yetmiyordu.
+
+"
+					+ "Tedarikçi veresiye gönderiyor: %d'er adet %s.
+Bedel (%d ₺) kasadan düştü; kasa eksideyse "
+					+ "gün sonunda borca %%%d faiz işler.") % [int(e["units"]), ", ".join(names), int(e["cost"]),
+					roundi(data.bal_float("debt_interest") * 100.0)])
 			"auto_supply":
 				_show_message("Otomatik tedarik: %d adet %s" % [e["units"], data.products[e["product_id"]]["name"]], 3.0)
 			"day_over":

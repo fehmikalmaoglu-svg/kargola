@@ -76,7 +76,9 @@ func test_full_flow_pays_at_truck() -> bool:
 	_run_minutes(s, pickup - s.clock.minute)
 	assert_eq(o.status, Order.Status.DELIVERED, "kamyon yükledi")
 	assert_eq(s.ramps["marti"].size(), 0, "rampa boşaldı")
-	assert_eq(s.money - before, Delivery.payout(data, o, pickup), "bedel kamyon anında kasaya girdi")
+	# 5 yıldızla zamanında teslim: bedel + bahşiş.
+	assert_eq(s.money - before, Delivery.payout(data, o, pickup) + Reputation.tip(data, o, pickup, 5.0), "bedel kamyon anında kasaya girdi")
+	assert_true(s.day_stats["tips"] > 0, "bahşiş sayıldı")
 	assert_true(s.xp > 0, "deneyim kazanıldı")
 	return true
 
@@ -106,9 +108,10 @@ func test_courier_delivers_now_for_fee() -> bool:
 	assert_false(s.call_courier(o.id), "bantta iken kurye çağrılamaz")
 	_run_minutes(s, data.bal_int("conveyor_minutes"))
 	var before := s.money
+	var tip := Reputation.tip(data, o, s.clock.minute, s.stars)
 	assert_true(s.call_courier(o.id), "rampadan kurye")
 	assert_eq(o.status, Order.Status.DELIVERED, "hemen teslim")
-	assert_eq(s.money - before, Delivery.payout(data, o, s.clock.minute) - data.bal_int("courier_fee"), "ücret düştü, bedel girdi")
+	assert_eq(s.money - before, Delivery.payout(data, o, s.clock.minute) + tip - data.bal_int("courier_fee"), "ücret düştü, bedel girdi")
 	assert_eq(s.ramps["marti"].size(), 0, "rampadan çıktı")
 	return true
 

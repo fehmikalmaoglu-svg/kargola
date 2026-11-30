@@ -58,7 +58,7 @@ static func apply(gs: GameState, elapsed_seconds: int) -> Dictionary:
 	if not Automation.PACKER in gs.automation:
 		r["level_after"] = gs.level
 		return r
-	var avg_interval := (gs.data.bal_int("order_interval_min") + gs.data.bal_int("order_interval_max")) / 2.0
+	var avg_interval := (gs.data.bal_int("order_interval_min") + gs.data.bal_int("order_interval_max")) / 2.0 		* Reputation.interval_factor(gs.data, gs.stars)
 	var by_arrival := int(minutes / avg_interval)
 	var per_order := maxi(gs.data.bal_int("picker_minutes"), gs.data.bal_int("packer_minutes"))
 	var by_staff := int(minutes / per_order)
@@ -77,7 +77,7 @@ static func apply(gs: GameState, elapsed_seconds: int) -> Dictionary:
 			gs.take_stock(pid, o.items[pid])
 		var box := Packing.recommended_box(gs.data, o.volume(gs.data))
 		var cost := Packing.box_cost(gs.data, box)
-		var paid := Delivery.payout(gs.data, o, now)
+		var paid := Delivery.payout(gs.data, o, now) + Reputation.tip(gs.data, o, now, gs.stars)
 		gs.money += paid - cost
 		gs.stars = Delivery.apply_star(gs.stars, Delivery.star_delta(gs.data, o, now))
 		var gained := gs.data.bal_int("xp_on_time")
