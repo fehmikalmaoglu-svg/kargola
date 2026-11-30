@@ -18,6 +18,24 @@ const SKIN := Color("#E8B58C")
 
 static var _mats: Dictionary = {}
 
+## Bilinen renklerin yüzey özelliği: [pürüzlülük, metaliklik, yansıma (specular)].
+## Metal parçalar gök ışığını hafifçe yansıtır, boyalı kirişler yarı mat, kauçuk ve karton mat.
+## Listede olmayan renkler: yarı mat boya.
+const SURFACES := {
+	"8e959e": [0.38, 0.75, 0.5],   # METAL
+	"4a5059": [0.45, 0.7, 0.5],    # METAL_DARK
+	"2a2d33": [0.5, 0.55, 0.5],    # RACK_UPRIGHT
+	"e9731c": [0.55, 0.0, 0.5],    # RACK_BEAM (boyalı çelik)
+	"f2c230": [0.6, 0.0, 0.5],     # HAZARD
+	"22252a": [0.7, 0.0, 0.4],     # HAZARD_DARK
+	"1e2024": [0.95, 0.0, 0.25],   # RUBBER
+	"c8a06a": [0.92, 0.0, 0.3],    # CARTON
+	"e9d9a8": [0.45, 0.0, 0.5],    # TAPE (bant hafif parlak)
+	"c89a62": [0.78, 0.0, 0.4],    # WOOD
+	"9c7246": [0.8, 0.0, 0.4],     # WOOD_DARK
+	"e8b58c": [0.7, 0.0, 0.45],    # SKIN
+}
+
 
 static func mat(c: Color, unshaded := false, emissive := 0.0) -> StandardMaterial3D:
 	var key := "%s|%s|%s" % [c.to_html(), unshaded, emissive]
@@ -25,7 +43,10 @@ static func mat(c: Color, unshaded := false, emissive := 0.0) -> StandardMateria
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
-	m.roughness = 0.85
+	var surf: Array = SURFACES.get(c.to_html(false), [0.72, 0.0, 0.45])
+	m.roughness = surf[0]
+	m.metallic = surf[1]
+	m.metallic_specular = surf[2]
 	if c.a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if unshaded:

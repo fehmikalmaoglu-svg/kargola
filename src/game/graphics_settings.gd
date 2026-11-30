@@ -1,6 +1,7 @@
 ## Görüntü ayarları: tam ekran ve grafik kalitesi. user://settings.cfg dosyasında saklanır.
 ## Dengeli: FXAA, 4K gölge, ekran uzayı yansıması kapalı. HD: 4x MSAA, 8K yumuşak gölge,
-## yansıma ve yüksek kaliteli ortam gölgelemesi (SSAO), 16x doku süzme.
+## yansıma ve yüksek kaliteli ortam gölgelemesi (SSAO), 16x doku süzme. Dolaylı ışık (SSIL)
+## ikisinde de açık: Dengeli'de düşük, HD'de orta kalite (yarım çözünürlük).
 class_name GraphicsSettings
 extends RefCounted
 
@@ -52,6 +53,9 @@ static func apply_quality(vp: Viewport, env: Environment, sun: DirectionalLight3
 		env.ssr_enabled = hd
 		env.ssao_enabled = true
 		env.glow_enabled = true
+		env.ssil_enabled = true   # dolaylı ışık: renkli yüzeyler çevresine hafif renk sektirir
+	RenderingServer.environment_set_ssil_quality(
+		RenderingServer.ENV_SSIL_QUALITY_MEDIUM if hd else RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 2, 50, 300)
 	RenderingServer.directional_shadow_atlas_set_size(8192 if hd else 4096, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if hd else RenderingServer.SHADOW_QUALITY_SOFT_LOW)

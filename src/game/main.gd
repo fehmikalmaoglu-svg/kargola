@@ -36,6 +36,9 @@ var _hover: MeshInstance3D
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _env: Environment
+var _sky_mat: ProceduralSkyMaterial
+var _sky_minute := -1          # gök renkleri en son hangi oyun dakikasında güncellendi
+var _shadow_view := -1.0       # gölge mesafesi en son hangi kamera yakınlığına göre ayarlandı
 var _aisles: Node3D
 var _aisles_dirty := true
 var _outlined := -1                  # fare altında dış çizgisi çizilen nesne
@@ -158,9 +161,26 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#9DB8C9")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# Ortam ışığı gökten gelir (gölgede kalan yerler gökyüzü tonunu alır, metaller gökü yansıtır);
+	# arka plan düz renk kalır. Gök renkleri gün ışığıyla birlikte değişir (_update_daylight).
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.ground_bottom_color = Color("#6E6358")
+	_sky_mat.sun_angle_max = 20.0
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color("#FFE4C4")
+	env.ambient_light_sky_contribution = 0.65   # kalan %35 sıcak düz renk: iç mekân soğumasın
 	env.ambient_light_energy = 0.3
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.9
+	env.ssil_sharpness = 0.98
+	env.ssil_normal_rejection = 1.0
 	# AgX: parlak alanlarda beyaza patlamadan yumuşak geçiş, daha doğal renk
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.0
@@ -517,6 +537,15 @@ func _update_daylight() -> void:
 	var sky := (a[4] as Color).lerp(b[4], t)
 	_env.background_color = sky
 	_env.fog_light_color = sky
+	# Gök ışığı (ortam + yansıma): her karede değil, oyun dakikası değişince; ışıma haritası
+	# birkaç karede yenilenir, bu yüzden geçiş fark edilmez.
+	if _sky_mat != null and int(m) != _sky_minute:
+		_sky_minute = int(m)
+		var sun_c := _sun.light_color
+		_sky_mat.sky_top_color = sky.darkened(0.12)
+		_sky_mat.sky_horizon_color = sky.lerp(sun_c, 0.35).lightened(0.1)
+		_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color.darkened(0.15)
+		_sky_mat.sky_energy_multiplier = lerpf(0.35, 1.0, clampf(_sun.light_energy / 1.1, 0.0, 1.0))
 	var dayf := clampf((m - 480.0) / 600.0, 0.0, 1.0)
 	_sun.rotation_degrees = Vector3(-16.0 - 40.0 * sin(dayf * PI), -80.0 + 110.0 * dayf, 0)
 	var night := clampf((m - 960.0) / 110.0, 0.0, 1.0)
@@ -524,6 +553,16 @@ func _update_daylight() -> void:
 	# Dolgu ışığı gölgeleri yumuşatır; akşam azalır, yerini lambalar alır.
 	if _fill != null:
 		_fill.light_energy = lerpf(0.14, 0.05, night)
+
+
+## Güneş gölgesinin mesafesi kameraya göre: yakınken gölge haritası küçük alana yayılır, gölgeler
+## keskinleşir; uzaklaşınca tüm görünen alanı kapsar. Kamera merkeze uzaklık + görüş payı.
+func _update_shadow_distance() -> void:
+	if _sun == null or _cam == null or is_equal_approx(_cam.view_size, _shadow_view):
+		return
+	_shadow_view = _cam.view_size
+	var cam_dist := _cam.view_size * 0.5 / tan(deg_to_rad(IsoCamera.FOV_DEG * 0.5))
+	_sun.directional_shadow_max_distance = clampf(cam_dist + _cam.view_size * 1.3, 22.0, 75.0)
 
 
 ## Rafların önü koridor: açık mavi zemin, raf kenarında sarı şerit, koridor başında zemine boyalı harf.
@@ -1184,6 +1223,7 @@ func _process(delta: float) -> void:
 	_sync_robots(delta)
 	_building.update_walls(_cam.yaw_deg, delta)
 	_update_daylight()
+	_update_shadow_distance()
 	if _aisles_dirty:
 		_aisles_dirty = false
 		_rebuild_aisles()

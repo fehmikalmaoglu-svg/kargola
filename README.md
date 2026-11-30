@@ -1,6 +1,6 @@
 # Kargola
 
-İzometrik 3D depo ve kargo yönetim simülasyonu. Godot 4.7 + GDScript, Forward+ (masaüstü; SSAO, ışıma, ACES ton eşleme).
+İzometrik 3D depo ve kargo yönetim simülasyonu. Godot 4.7 + GDScript, Forward+ (masaüstü; gök ortam ışığı, SSAO, SSIL, ışıma, AgX ton eşleme).
 Arayüz 1920x1080 tabanlıdır, pencere boyuna göre ölçeklenir.
 
 ## Yapı
@@ -108,6 +108,8 @@ ekran görüntüleri kaydeder.
   ondalıklar `f64:<bitler>` olarak saklanır; böylece yüklenen oyun birebir aynı devam eder.
 - **Otomatik kayıt:** `user://kargola_save.json` — gün sonunda, yeni
   günde, 2 dakikada bir, pencere odaktan çıkınca. Önceki kayıt `.bak.json` olarak saklanır.
+  Yayınlanan oyun `%APPDATA%\Godot\app_userdata\Kargola`, editörden/komut satırından çalışan geliştirme
+  sürümü `%APPDATA%\Kargola-Gelistirme` klasörünü kullanır (`project.godot` içinde `.editor` ayarı); testler gerçek kayda dokunmaz.
   Dişli (ayarlar) menüsünden dosyaya indirilir ve dosyadan yüklenir.
 - **Çevrimdışı:** `src/core/offline.gd`. En fazla 12 saat sayılır; 12 saat bir mesai kadar
   iş eder. Toplayıcı robot varsa koliler dizilir; paketleme robotu da varsa stok yettiği kadar sipariş
@@ -127,7 +129,7 @@ Yeni test: `tests/test_<konu>.gd` oluştur, `extends TestCase`, metotlar `func t
 ## Erken Erişim sürümü (Windows kurulum dosyası)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File toolsuild_release.ps1
+powershell -ExecutionPolicy Bypass -File tools\build_release.ps1
 ```
 
 Testleri çalıştırır, oyunu `build/windows/Kargola.exe` (tek dosya, veri içinde) olarak dışa aktarır ve
@@ -137,5 +139,5 @@ masaüstü kısayolu ekler, Program Ekle/Kaldır'dan kaldırılır, başta erken
 (`installer/erken_erisim.txt`) gösterir. Sürüm `project.godot` içindeki `config/version`'dan okunur;
 oyunda üst barda "ERKEN ERİŞİM" etiketi, pencere başlığında ve Esc menüsünde sürüm yazar
 (`src/core/build_info.gd`). Gerekenler: Godot 4.7.2 Windows dışa aktarım şablonları, Inno Setup 6.
-Not: exe dosyasının kendi simgesi için Godot'ta rcedit ayarlanmadığından Godot simgesi kalır;
-kısayollar ve kurulum dosyası Kargola simgesini (`installer/kargola.ico`) kullanır.
+Exe simgesi ve dosya bilgileri dışa aktarırken Godot'un kendisi tarafından yazılır (`application/modify_resources`,
+rcedit gerekmez); exe, kısayollar ve kurulum dosyası Kargola simgesini (`installer/kargola.ico`) kullanır.

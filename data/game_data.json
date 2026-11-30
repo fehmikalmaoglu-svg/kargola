@@ -1,5 +1,5 @@
 {
-	"_note": "YER TUTUCU veri. Ürün listesi, 3. kargo firması ve ekonomi dengesi PRD'de açık soru.",
+	"_note": "YER TUTUCU veri. Ürün listesi ve ekonomi dengesi PRD'de açık soru.",
 	"balance": {
 		"real_seconds_per_game_minute": 1.0,
 		"day_start_minute": 480,
@@ -64,7 +64,7 @@
 	"carriers": [
 		{ "id": "marti", "name": "Martı Kargo", "level": 1, "pickups": [660, 840, 1050], "ramp_capacity": 12 },
 		{ "id": "cinar", "name": "Çınar Lojistik", "level": 2, "pickups": [720, 1020], "ramp_capacity": 16 },
-		{ "id": "yeni", "name": "Üçüncü Firma (TBD)", "level": 5, "pickups": [600, 900, 1060], "ramp_capacity": 20 }
+		{ "id": "yeni", "name": "Şimşek Ekspres", "level": 5, "pickups": [600, 900, 1060], "ramp_capacity": 20 }
 	],
 	"categories": [
 		{ "id": "electronics", "name": "Elektronik" },
