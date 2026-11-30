@@ -1,4 +1,4 @@
-KARGOLA — ERKEN ERİŞİM (v0.1.0)
+KARGOLA — ERKEN ERİŞİM (v0.2.0)
 
 Kargola, izometrik 3D bir depo ve kargo yönetim oyunudur: siparişleri raflardan topla,
 masada paketle, banda koy ve kargo kamyonuna yetiştir. Deponu büyüt, robot ve çalışan al.

@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Kargola"
 config/description="İzometrik 3D depo ve kargo yönetim simülasyonu"
-config/version="0.1.0"
+config/version="0.2.0"
 config/icon="res://icon.png"
 config/use_custom_user_dir.editor=true
 config/custom_user_dir_name.editor="Kargola-Gelistirme"
