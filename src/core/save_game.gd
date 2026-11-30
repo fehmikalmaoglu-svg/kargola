@@ -56,6 +56,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
 		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
+		"profile": gs.profile.to_dict(), "tutorial": gs.tutorial_step,
 	}
 
 
@@ -356,6 +357,9 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.receiving_object = int(d["receiving_object"])
 	gs.auto_supply = bool(d.get("auto_supply", false))
 	gs.day_seq = int(d.get("day_seq", 0))
+	gs.profile = Profile.from_dict(d.get("profile", {}))
+	# Öğretici yalnızca kayıtta süren bir adım varsa devam eder; eski kayıtlarda yoktur.
+	gs.tutorial_step = clampi(int(d.get("tutorial", -1)), -1, Tutorial.step_count() - 1) if _is_num(d.get("tutorial", -1)) else -1
 	for r: Variant in d.get("recent", []):
 		if r is Dictionary:
 			var rd: Dictionary = r

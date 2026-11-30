@@ -36,6 +36,9 @@ var _walls: Node3D
 var _night: Node3D                      # lambalar (birleştirilmez)
 var _lights: Array[Light3D] = []
 var _glow_mats: Array[StandardMaterial3D] = []
+var _sign_main: Label3D                 # kuzey duvarı tabelası: depo adı
+var _sign_sub: Label3D                  # altındaki küçük "DEPO" yazısı (yalnızca varsayılan adda)
+const SIGN_TEXT_W := 3.1                # tabelada yazıya ayrılan genişlik (m)
 
 
 func setup(game_state: GameState) -> void:
@@ -485,6 +488,9 @@ func _build_side(d: String, off: Vector2i, cells: Array, doors: Dictionary) -> v
 		l2.position = Vector3(sign_mid + 1.5, 2.02, fixed + 0.11)
 		side.add_child(l2)
 		labels.append(l2)
+		_sign_main = l
+		_sign_sub = l2
+		set_sign_name(state.profile.warehouse if state != null else "")
 	side.set_meta("labels", labels)
 	_sides.append({"node": side, "normal": nrm})
 
@@ -511,3 +517,19 @@ func _door_cell(side: Node3D, base: Vector3, horizontal: bool, jamb_lo := true, 
 		Props.box(side, rib, Color("#5F666F"), base + Vector3(0, h - 0.95 + k * 0.17, 0))
 	var plate := Vector3(1.0, 0.04, 0.6) if horizontal else Vector3(0.6, 0.04, 1.0)
 	Props.box(side, plate, Color("#5B6068"), base + Vector3(0, 0.02, 0))
+
+
+## Tabelaya deponun adını yazar (büyük harf, Türkçe i/ı doğru). Boş ya da varsayılan adda
+## "KARGOLA / DEPO" kalır. Uzun adlar levhaya sığacak kadar küçülür ve ortalanır.
+func set_sign_name(warehouse: String) -> void:
+	if _sign_main == null:
+		return
+	var custom := not warehouse.is_empty() and warehouse != Profile.DEFAULT_WAREHOUSE
+	_sign_main.text = tr_upper(warehouse) if custom else "KARGOLA"
+	_sign_sub.text = "" if custom else "DEPO"   # duvar alçalınca yazılar yeniden görünür yapılıyor; gizlemek yetmez
+	_sign_main.position.y = 2.3 if custom else 2.4   # alt yazı yoksa levhada ortalanır
+	Props.fit_text(_sign_main, SIGN_TEXT_W if custom else 2.4)
+
+
+static func tr_upper(s: String) -> String:
+	return s.replace("i", "İ").replace("ı", "I").to_upper()

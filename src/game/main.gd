@@ -78,6 +78,9 @@ var _info_speed := -1          # bilgi penceresi açılırken durdurulan hız
 var _save_io: SaveIO
 var _autosave_timer := AUTOSAVE_SECONDS
 var _startup_message := ""
+var _profile_screen: ProfileScreen
+var _tutorial_card: TutorialCard
+var _profile_speed := -1       # profil ekranı açılırken durdurulan hız
 
 
 func _ready() -> void:
@@ -120,6 +123,10 @@ func _ready() -> void:
 	# Soldaki sipariş paneli depoyu örtmesin: depoyu ekranın sağına al.
 	_cam.pan_pixels(Vector2(120, 0))
 	_show_message(_startup_message, 6.0)
+	if not state.profile.is_set():
+		_open_profile()
+	else:
+		_tutorial_card.show_step(state)
 	if not away.is_empty():
 		_queue_info("Sen yokken", Offline.report_text(state, away))
 	if state.clock.day_over:
@@ -135,7 +142,7 @@ func _create_state() -> Dictionary:
 	if SaveIO.pending_new_game:
 		SaveIO.pending_new_game = false
 		state = GameState.new_game(data, seed_value)
-		_startup_message = "Yeni oyun başladı. " + TUTORIAL
+		_startup_message = "Yeni oyun başladı"
 		return {}
 	if SaveIO.pending_text != "":
 		var imp := SaveGame.parse(data, SaveIO.pending_text)
@@ -151,7 +158,7 @@ func _create_state() -> Dictionary:
 		var rep := Offline.apply(state, SaveIO.now() - int(r["saved_at"]))
 		return rep if int(rep["seconds"]) >= Offline.MIN_SECONDS else {}
 	state = GameState.new_game(data, seed_value)
-	_startup_message = TUTORIAL if r.get("missing", false) else "Kayıt okunamadı, yeni oyun başladı (%s)" % r["error"]
+	_startup_message = "" if r.get("missing", false) else "Kayıt okunamadı, yeni oyun başladı (%s)" % r["error"]
 	return {}
 
 
@@ -307,7 +314,7 @@ func _label3d(text: String, size: int = 40) -> Label3D:
 
 func _build_player() -> void:
 	_player_node = Node3D.new()
-	_player_body = Props.person(Color("#F28C28"))
+	_player_body = Props.person(Color("#F28C28"), Props.HAZARD, state.profile.gender == "female")
 	_player_node.add_child(_player_body)
 	_cart_node = Props.cart()
 	_cart_node.position = Vector3(0, 0, -0.62)
@@ -428,6 +435,16 @@ func _build_ui() -> void:
 
 	root.add_child(_management)
 
+	_tutorial_card = TutorialCard.new()
+	_tutorial_card.next_pressed.connect(func() -> void:
+		Tutorial.next(state)
+		_tutorial_card.show_step(state))
+	_tutorial_card.skip_pressed.connect(func() -> void:
+		Tutorial.skip(state)
+		_tutorial_card.show_step(state)
+		_show_message("Öğretici kapatıldı. " + TUTORIAL, 6.0))
+	root.add_child(_tutorial_card)
+
 	_modal = ColorRect.new()
 	_modal.color = Color(0, 0, 0, 0.35)
 	_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -454,6 +471,10 @@ func _build_ui() -> void:
 		get_tree().quit())
 	_pause.graphics_changed.connect(func() -> void: GraphicsSettings.apply_quality(get_viewport(), _env, _sun))
 	root.add_child(_pause)
+	_profile_screen = ProfileScreen.new()
+	_profile_screen.visible = false
+	_profile_screen.done.connect(_on_profile_done)
+	root.add_child(_profile_screen)
 
 
 func _open_pause() -> void:
@@ -1237,6 +1258,8 @@ func _process(delta: float) -> void:
 	if _ui_timer <= 0.0:
 		_ui_timer = 0.2
 		_refresh_ui()
+		if Tutorial.update(state):
+			_tutorial_card.show_step(state)
 	if _message_timer > 0.0:
 		_message_timer -= delta
 		_message.modulate.a = clampf(_message_timer, 0.0, 1.0)
@@ -1801,6 +1824,37 @@ func _on_imported(text: String) -> void:
 		return
 	SaveIO.pending_text = text
 	get_tree().reload_current_scene()
+
+
+## Yeni oyuncu: ad, karakter ve depo adı sorulur. Açıkken oyun durur, dünyaya tıklanmaz.
+func _open_profile() -> void:
+	_profile_speed = state.clock.speed
+	state.clock.set_speed(0)
+	_open_modal(true)
+	_modal.color.a = 0.0          # profil ekranının kendi karartması var
+	_profile_screen.open()
+
+
+func _on_profile_done(player_name: String, gender: String, warehouse: String) -> void:
+	state.profile.apply(player_name, gender, warehouse)
+	_modal.color.a = 0.35
+	_open_modal(false)
+	# Karakter modeli seçilen karaktere göre yeniden kurulur.
+	var t := _player_body.transform
+	_player_body.queue_free()
+	_player_body = Props.person(Color("#F28C28"), Props.HAZARD, state.profile.gender == "female")
+	_player_body.transform = t
+	_player_node.add_child(_player_body)
+	_building.set_sign_name(state.profile.warehouse)
+	if Tutorial.is_active(state):
+		# Öğreticide ilk sipariş beklemeden gelsin.
+		state.next_order_at = mini(state.next_order_at, state.clock.minute + 2)
+	state.clock.set_speed(maxi(_profile_speed, 1))
+	_profile_speed = -1
+	_tutorial_card.show_step(state)
+	_show_message("%s açıldı. Kolay gelsin, %s!" % [state.profile.warehouse, state.profile.display_name()], 5.0)
+	_refresh_ui()
+	_save_now()
 
 
 func _on_new_game_requested() -> void:

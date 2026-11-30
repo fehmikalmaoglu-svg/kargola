@@ -623,7 +623,8 @@ static func conveyor(length: float, trim: Dictionary = {}) -> Node3D:
 # --- Karakterler ve araçlar ------------------------------------------------------------
 
 ## Baretli, yelekli çalışan. Kol ve bacaklar adlandırılır (yürüme salınımı için). Önü -z.
-static func person(vest: Color, helmet: Color = HAZARD) -> Node3D:
+## female: at kuyruğu saç, yanlarda saç tutamları ve biraz daha dar omuzlar.
+static func person(vest: Color, helmet: Color = HAZARD, female := false) -> Node3D:
 	var root := Node3D.new()
 	var pants := Color("#34495E")
 	for sx in [-0.09, 0.09]:
@@ -636,7 +637,7 @@ static func person(vest: Color, helmet: Color = HAZARD) -> Node3D:
 	box(root, Vector3(0.36, 0.5, 0.22), Color("#ECECEC"), Vector3(0, 0.88, 0))
 	box(root, Vector3(0.38, 0.4, 0.24), vest, Vector3(0, 0.9, 0))
 	box(root, Vector3(0.385, 0.05, 0.245), Color("#DDE3E8"), Vector3(0, 0.84, 0))
-	for sx in [-0.235, 0.235]:
+	for sx in ([-0.225, 0.225] if female else [-0.235, 0.235]):
 		var arm := Node3D.new()
 		arm.name = "ArmL" if sx < 0 else "ArmR"
 		arm.position = Vector3(sx, 1.08, 0)
@@ -647,6 +648,13 @@ static func person(vest: Color, helmet: Color = HAZARD) -> Node3D:
 	var hat := ball(root, 0.165, helmet, Vector3(0, 1.36, 0), 10)
 	hat.scale = Vector3(1, 0.62, 1)
 	box(root, Vector3(0.3, 0.025, 0.12), helmet, Vector3(0, 1.36, -0.15))
+	if female:
+		var hair := Color("#5A3420")
+		# Baretin altından taşan saç: yanlarda ve ensede, arkada at kuyruğu
+		box(root, Vector3(0.32, 0.16, 0.2), hair, Vector3(0, 1.28, 0.05))
+		var tail := ball(root, 0.075, hair, Vector3(0, 1.2, 0.2), 8)
+		tail.scale = Vector3(0.9, 1.9, 0.9)
+		box(root, Vector3(0.05, 0.05, 0.05), helmet, Vector3(0, 1.3, 0.17))
 	return root
 
 

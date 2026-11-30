@@ -99,6 +99,19 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   Süreler `balance` içinde; eski kayıtlardaki çalışanlar yüklenirken kaldırılır.
 - Arayüz akışı doğrulaması: `godot --headless --path . --script res://tools/verify_ui.gd`
 
+## Yeni oyuncu: profil ve öğretici
+
+- **Profil** (`src/core/profile.gd`, ekran `src/ui/profile_screen.gd`): yeni oyunda (ve profili olmayan
+  eski kayıtlarda) ad, karakter (erkek/kadın, döner 3B önizleme) ve depo adı sorulur; oyun bu sırada durur.
+  Depo adı boş bırakılırsa addan öneri ("Ayşe Kargo") kullanılır. Kayıtta `profile` alanında saklanır.
+- **Depo adı** kuzey duvarındaki tabelada (Türkçe büyük harf, levhaya sığdırılır) ve üst barda yazar.
+- **Kadın karakter:** `Props.person(..., female = true)` — saç, at kuyruğu, biraz dar omuz.
+- **Öğretici** (`src/core/tutorial.gd`, kart `src/ui/tutorial_card.gd`): 7 adım; karşılama ve kamera
+  "Devam" ile, sipariş seçme → toplama → masa → paketleyip banda verme oyuncu yaptıkça kendiliğinden geçer.
+  İlk sipariş 2 dakikada gelir. Atlanabilir; adım kayıtta `tutorial` alanında saklanır.
+- **Logo:** `assets/logo/kargola_mark.svg` (Claude Design'da tasarlanan "Hızlı kutu"); profil ekranında.
+- Görsel kontrol: `godot --path . --script res://tools/profile_shots.gd -- <klasör>` (oyuncu kaydına dokunmaz).
+
 ## Seviye ve kayıt
 
 - **Seviye:** 10 depo seviyesi; XP eşikleri, ürün/firma açılışları ve raf fiyatları (`rack_price`,

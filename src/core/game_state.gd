@@ -54,6 +54,8 @@ var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işl
 var auto_supply := false                         # stok azalınca kendiliğinden tedarik
 var recent: Array[Dictionary] = []               # son teslim edilenler (yeniden eskiye)
 var day_seq := 0                                 # günün sipariş sırası (K-gün-sıra)
+var profile := Profile.new()                     # oyuncu adı, karakter, depo adı
+var tutorial_step := -1                          # öğretici adımı (Tutorial); -1: yok/bitti
 ## Sahnenin göstereceği olaylar: {"type": String, ...}. Sahne okuyup boşaltır.
 var events: Array[Dictionary] = []
 
@@ -86,6 +88,7 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	s.player = Agent.new(START_PLAYER)
 	s.player.speed = game_data.bal_float("walk_cells_per_minute")
 	s.player.capacity = game_data.bal_int("cart_capacity")
+	s.tutorial_step = 0
 	s._reset_day()
 	return s
 

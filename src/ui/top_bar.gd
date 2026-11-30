@@ -62,6 +62,8 @@ func _init(game_state: GameState) -> void:
 	bv.add_theme_constant_override("separation", -4)
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
 	_brand = UiStyle.label("Kargola", 19, UiStyle.TEXT, true)
+	_brand.mouse_filter = Control.MOUSE_FILTER_PASS
+	_brand.tooltip_text = "Deponun adı"
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 6)
 	brow.add_child(_brand)
@@ -240,6 +242,7 @@ func refresh() -> void:
 	var data := state.data
 	var lo := Progression.xp_for_level(data, state.level)
 	var hi := Progression.xp_for_level(data, state.level + 1)
+	_brand.text = state.profile.warehouse if state.profile.is_set() else "Kargola"
 	_level.text = "Seviye %d" % state.level + (" · %%%d" % int(100.0 * (state.xp - lo) / maxi(1, hi - lo)) if hi > 0 else "")
 	_level.tooltip_text = "XP %d" % state.xp + (" / %d" % hi if hi > 0 else "")
 	_money.text = "%s ₺" % _thousands(state.money)
