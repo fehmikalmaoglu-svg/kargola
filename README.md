@@ -110,6 +110,9 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   "Devam" ile, sipariş seçme → toplama → masa → paketleyip banda verme oyuncu yaptıkça kendiliğinden geçer.
   İlk sipariş 2 dakikada gelir. Atlanabilir; adım kayıtta `tutorial` alanında saklanır.
 - **Logo:** `assets/logo/kargola_mark.svg` (Claude Design'da tasarlanan "Hızlı kutu"); profil ekranında.
+- **Uygulama simgesi:** `assets/logo/kargola_icon.svg` (32 px ve altı için `kargola_icon_small.svg`).
+  `godot --headless --path . --script res://tools/make_icons.gd` bunlardan `icon.png` ve
+  `installer/kargola.ico` (16–256 px) üretir; exe, kısayollar ve kurulum bu simgeyi kullanır.
 - Görsel kontrol: `godot --path . --script res://tools/profile_shots.gd -- <klasör>` (oyuncu kaydına dokunmaz).
 
 ## Seviye ve kayıt
