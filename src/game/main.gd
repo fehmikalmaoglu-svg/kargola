@@ -512,10 +512,11 @@ const DAYLIGHT := [
 	[480, Color("#FFD2A6"), 0.85, 0.26, Color("#B9C9D3")],
 	[600, Color("#FFF1DC"), 1.1, 0.3, Color("#A4C1D3")],
 	[870, Color("#FFF1DC"), 1.1, 0.3, Color("#A4C1D3")],
-	[940, Color("#FFD7A8"), 1.0, 0.28, Color("#B7B9BE")],
-	[1005, Color("#FFA866"), 0.8, 0.24, Color("#D49A7A")],
-	[1050, Color("#DA7250"), 0.4, 0.2, Color("#6A5677")],
-	[1080, Color("#7078B8"), 0.14, 0.16, Color("#252B45")],
+	# Akşam ortam ışığı fazla düşmez: salon içi lambalarla aydınlık kalır, yalnızca dışarısı kararır.
+	[940, Color("#FFD7A8"), 1.0, 0.29, Color("#B7B9BE")],
+	[1005, Color("#FFA866"), 0.8, 0.28, Color("#D49A7A")],
+	[1050, Color("#DA7250"), 0.4, 0.27, Color("#6A5677")],
+	[1080, Color("#7078B8"), 0.14, 0.26, Color("#252B45")],
 ]
 
 
@@ -545,11 +546,14 @@ func _update_daylight() -> void:
 		_sky_mat.sky_top_color = sky.darkened(0.12)
 		_sky_mat.sky_horizon_color = sky.lerp(sun_c, 0.35).lightened(0.1)
 		_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color.darkened(0.15)
-		_sky_mat.sky_energy_multiplier = lerpf(0.35, 1.0, clampf(_sun.light_energy / 1.1, 0.0, 1.0))
+		_sky_mat.sky_energy_multiplier = lerpf(0.5, 1.0, clampf(_sun.light_energy / 1.1, 0.0, 1.0))
 	var dayf := clampf((m - 480.0) / 600.0, 0.0, 1.0)
 	_sun.rotation_degrees = Vector3(-16.0 - 40.0 * sin(dayf * PI), -80.0 + 110.0 * dayf, 0)
 	var night := clampf((m - 960.0) / 110.0, 0.0, 1.0)
 	_building.set_night(night)
+	# Akşam gök kararıp maviye döner; ortam ışığında gökün payı azalır, sıcak düz renk (lamba
+	# ışığı tonu) ağır basar. Böylece iç mekân çamurlaşmaz, soğuk griye de dönmez.
+	_env.ambient_light_sky_contribution = lerpf(0.65, 0.3, night)
 	# Dolgu ışığı gölgeleri yumuşatır; akşam azalır, yerini lambalar alır.
 	if _fill != null:
 		_fill.light_energy = lerpf(0.14, 0.05, night)

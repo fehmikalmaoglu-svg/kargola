@@ -30,7 +30,8 @@ döndür (bırakılan açıda kalır) · tekerlek yakınlaştır. Sol tık: yür
 Boşluk: duraklat · 1/2/3: 1x/2x/4x.
 
 Görsel kontrol: `godot --path . --script res://tools/screenshot.gd -- <klasör>` sahneyi açıp
-ekran görüntüleri kaydeder.
+ekran görüntüleri kaydeder. `tools/daylight_shots.gd` aynı şekilde HD kalitede gün içindeki
+saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşılaştırmak için.
 
 ## Görünüm ve arayüz
 
