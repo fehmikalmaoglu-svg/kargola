@@ -1401,14 +1401,15 @@ func _move_picker(robot: Node3D, home: Vector3, delta: float) -> void:
 				var ac := Agent.center(grid.access_cell(tgt))
 				stops.append(Vector3(ac.x, 0, ac.y))
 		stops.append(home)
-		var t := clampf(Automation.progress(state, "picker"), 0.0, 1.0) * float(stops.size() - 1)
+		# Kesirli ilerleme: hedef her karede biraz ilerler, robot dakikada bir sıçrayıp durmaz.
+		var t := Automation.progress_smooth(state, "picker") * float(stops.size() - 1)
 		var seg := mini(int(t), stops.size() - 2)
 		target = stops[seg].lerp(stops[seg + 1], t - seg)
 		carrying = clampi(int(t), 0, 3) if str(j["type"]) == "pick" else 1
 	var dir := target - robot.position
 	if dir.length() > 0.02:
 		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 8.0))
-	robot.position = robot.position.lerp(target, minf(1.0, delta * 5.0))
+	robot.position = robot.position.lerp(target, minf(1.0, delta * 10.0))
 	var stack: Node3D = robot.get_node("Body/Stack")
 	if stack.get_child_count() != carrying:
 		for c in stack.get_children():
@@ -1654,7 +1655,11 @@ func _open_pack_view(p: Packing) -> void:
 	# İşçi masanın kamera tarafında (güney), masaya dönük; kamera güneydoğudan, işçinin sağ
 	# omzunun üstünden bakar (işçi kutuyu kapatmaz). Yazılar ve tabelalar gizlenir.
 	_player_node.rotation.y = float(grid.objects[tables[0]]["rot"]) * -PI * 0.5
-	_cam.focus(_pack_view.focus_point(), 2.6, 0.6, 25.0, -48.0)
+	# Odak kutu ile masa ekranının arasında: ikisi de üst bar ile alt paket panelinin arasında tam görünür.
+	var fp := _pack_view.focus_point()
+	if _table_screen != null and is_instance_valid(_table_screen):
+		fp = fp.lerp(_table_screen.global_position, 0.45)
+	_cam.focus(fp, 3.0, 0.6, 25.0, -48.0)
 	_set_world_labels(false)
 
 

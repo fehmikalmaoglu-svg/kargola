@@ -276,6 +276,28 @@ func open_order_count() -> int:
 	return n
 
 
+## Sipariş panelinin sırası: önce üzerinde çalışılan (toplanan/paketlenen), sonra iş bekleyen
+## yeniler, sonra rampada kamyon bekleyenler, en sonda teslim edilenler; her grup kalan süreye göre.
+func panel_orders() -> Array[Order]:
+	var out := sorted_orders()
+	var rank := func(o: Order) -> int:
+		if o.id == active_order_id or o.status == Order.Status.PACKING:
+			return 0
+		match o.status:
+			Order.Status.NEW, Order.Status.PICKING:
+				return 1
+			Order.Status.AT_RAMP:
+				return 2
+		return 3
+	out.sort_custom(func(a: Order, b: Order) -> bool:
+		var ra: int = rank.call(a)
+		var rb: int = rank.call(b)
+		if ra != rb:
+			return ra < rb
+		return a.deadline < b.deadline if a.deadline != b.deadline else a.id < b.id)
+	return out
+
+
 ## Panelde gösterilecek sıra: açık siparişler kalan süreye göre, teslim edilenler sonda.
 func sorted_orders() -> Array[Order]:
 	var out: Array[Order] = []
@@ -413,7 +435,7 @@ func cart_excess() -> Dictionary:
 	var out := {}
 	for pid: String in player.cart:
 		var need := 0
-		if o != null and o.status == Order.Status.PICKING:
+		if o != null and (o.status == Order.Status.PICKING or o.status == Order.Status.PACKING):
 			need = maxi(0, int(o.items.get(pid, 0)) - int(o.staged.get(pid, 0)))
 		var extra := int(player.cart[pid]) - need
 		if extra > 0:

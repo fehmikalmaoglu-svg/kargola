@@ -104,6 +104,19 @@ func _initialize() -> void:
 	await _frames(1)
 	var ps: PackingScreen = main._packing
 	print("packing visible=", ps.visible, " sub='", ps._sub.text, "' step0='", ps._steps[0].text, "'")
+	await create_timer(1.0).timeout
+	var cam: Camera3D = main._cam.camera
+	var scr: Node3D = main._table_screen
+	var vp := main.get_viewport().get_visible_rect().size
+	var top_h: float = main._top_bar.get_global_rect().end.y * main.get_tree().root.content_scale_factor
+	var ys: Array[float] = []
+	for c in [Vector3(-0.31, 0.25, 0), Vector3(0.31, 0.25, 0), Vector3(-0.31, -0.25, 0), Vector3(0.31, -0.25, 0)]:
+		ys.append(cam.unproject_position(scr.to_global(c)).y)
+	var box_y := cam.unproject_position(main._pack_view.focus_point()).y
+	print("pack box screen y=%.0f (%.0f%% of height)" % [box_y, 100.0 * box_y / vp.y])
+	var pr := ps.get_global_rect()
+	print("pack monitor screen y=%.0f..%.0f  top bar ends=%.0f  viewport h=%.0f  packing panel=%s  monitor fully visible=%s" % [
+		ys.min(), ys.max(), top_h, vp.y, pr, ys.min() >= top_h and ys.max() <= vp.y])
 	var pv: PackView = main._pack_view
 	print("  close-up: cam focused=", main._cam.focused, " view=", snappedf(main._cam.view_size, 0.1), " items=", pv._items.size(), " box=", pv._box != null, " modal a=", main._modal.color.a, " dock bottom=", ps.anchor_top)
 	ps._choose_box(ps.packing.recommended())

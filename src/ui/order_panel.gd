@@ -75,7 +75,7 @@ func _hours_text() -> String:
 func refresh() -> void:
 	var now := state.clock.minute
 	var ordered: Array[Order] = []
-	for o in state.sorted_orders():
+	for o in state.panel_orders():
 		if o.status != Order.Status.DELIVERED:
 			ordered.append(o)
 	var alive: Dictionary[int, bool] = {}

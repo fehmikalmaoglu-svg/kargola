@@ -242,3 +242,46 @@ func test_next_supply_is_soonest() -> bool:
 	assert_true(s.next_supply().is_empty(), "hepsi geldi")
 	assert_eq(s.receiving_units("mug") >= 5 and s.receiving_units("pen_set") >= 5, true, "iki tedarik de mal kabulde")
 	return true
+
+
+func test_panel_orders_put_work_first_and_ramp_last() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.orders.clear()
+	var mk := func(id: int, st: Order.Status, dl: int) -> Order:
+		var o := Order.new()
+		o.id = id
+		o.carrier_id = "marti"
+		o.status = st
+		o.deadline = dl
+		o.items = {"mug": 1}
+		s.orders[id] = o
+		return o
+	mk.call(1, Order.Status.AT_RAMP, 100)
+	mk.call(2, Order.Status.NEW, 300)
+	mk.call(3, Order.Status.NEW, 200)
+	mk.call(4, Order.Status.PICKING, 400)
+	s.active_order_id = 4
+	var ids: Array = s.panel_orders().map(func(o: Order) -> int: return o.id)
+	assert_eq(ids, [4, 3, 2, 1], "etkin, sonra yeniler (süreye göre), rampada en sonda")
+	return true
+
+
+func test_no_excess_while_packing() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack := _empty_rack(s)
+	s.assign_shelf(rack, "mug")
+	s.shelves[rack].count = 5
+	var o := Order.new()
+	o.id = 999
+	o.carrier_id = "marti"
+	o.items = {"mug": 2}
+	o.deadline = s.clock.minute + 300
+	s.orders[o.id] = o
+	s.select_order(o.id)
+	s.pick_from(rack)
+	s.pick_from(rack)
+	s.pick_from(rack)
+	assert_eq(int(s.cart_excess().get("mug", 0)), 1, "toplarken 1 fazla")
+	o.status = Order.Status.PACKING
+	assert_eq(int(s.cart_excess().get("mug", 0)), 1, "paketlerken de yalnızca gerçek fazla")
+	return true

@@ -70,6 +70,15 @@ static func progress(gs: GameState, robot: String) -> float:
 	return 1.0 - float(j["left"]) / maxf(1.0, float(j["total"]))
 
 
+## Kesirli ilerleme: dakika içindeki geçen kısmı da sayar (görsel akıcı yürüsün diye).
+static func progress_smooth(gs: GameState, robot: String) -> float:
+	var j: Dictionary = gs.robots.get(robot, {})
+	if j.is_empty():
+		return -1.0
+	var frac := clampf(gs.clock.minute_f() - float(gs.clock.minute), 0.0, 1.0)
+	return clampf(1.0 - (float(j["left"]) - frac) / maxf(1.0, float(j["total"])), 0.0, 1.0)
+
+
 static func _tick_picker(gs: GameState) -> void:
 	var j: Dictionary = gs.robots.get("picker", {})
 	if j.is_empty():
