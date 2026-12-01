@@ -162,6 +162,21 @@ $env:GODOT = "C:\yol\Godot_v4.7.2-stable_win64_console.exe"
 
 Yeni test: `tests/test_<konu>.gd` oluştur, `extends TestCase`, metotlar `func test_x() -> bool:` ve son satır `return true`.
 
+### Denge simülatörü
+
+```powershell
+& $env:GODOT --headless --path . --script res://tools/balance_sim.gd -- 15 1 2 3
+& $env:GODOT --headless --path . --script res://tools/balance_sim.gd -- 15 1 2 3 --sloppy=0.3 --csv sim.csv
+```
+
+`tools/balance_sim.gd` oyunu sahnesiz, bir botla N gün (varsayılan 15; ardından tohumlar, varsayılan 1 2 3)
+oynatır: alım saati en yakın siparişi toplar ve paketler (yürüyüş ve paketleme süresi sayılır), stok
+azalınca tedarik verir, parası yettikçe yeni ürünlere raf ve sırayla otomasyon alır. Tohum başına gün gün
+tablo (sipariş, geç, kazanç, bahşiş, hedef ödülü, gider, kasa, seviye, ★, hedefler Z/K/G ✓✗) ve özet
+(seviye 2/5/10 günü, en düşük kasa, borçlu gün, hedef tutma oranı) yazar. `--sloppy[=oran]` siparişlerin
+bir kısmını bilerek geciktiren yavaş oyuncuyu, `--csv <yol>` gün satırlarını CSV olarak yazar.
+Kayıt dosyalarına dokunmaz; `data/game_data.json`'daki değerleri değiştirip yeniden çalıştırarak karşılaştır.
+
 ## Erken Erişim sürümü (Windows kurulum dosyası)
 
 ```powershell
