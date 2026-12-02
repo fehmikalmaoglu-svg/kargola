@@ -33,6 +33,36 @@ func test_new_game_layout() -> bool:
 	return true
 
 
+func test_packing_upgrade_improves_time_capacity_and_costs() -> bool:
+	var s := GameState.new_game(data, 82)
+	s.money = 10000
+	var cash := s.money
+	assert_eq(s.packing_minutes(), data.bal_int("packer_minutes"), "temel paketleme süresi")
+	assert_eq(s.buy_packing_upgrade(), "ok", "ilk yükseltme alınır")
+	assert_eq(s.money, cash - data.bal_int("packing_upgrade_base_cost"), "bedel kasadan düşer")
+	assert_eq(s.day_stats["investments"], data.bal_int("packing_upgrade_base_cost"), "yatırım rapora yazılır")
+	assert_true(s.packing_minutes() < data.bal_int("packer_minutes"), "paketleme hızlanır")
+	assert_eq(s.player.capacity, data.bal_int("cart_capacity") + 1, "el arabası kapasitesi artar")
+	for i in 2:
+		assert_eq(s.buy_packing_upgrade(), "ok", "sonraki yükseltme alınır")
+	assert_eq(s.buy_packing_upgrade(), "max", "seviye sınırı uygulanır")
+	return true
+
+
+func test_ramp_expansion_increases_queue_capacity_and_costs() -> bool:
+	var s := GameState.new_game(data, 83)
+	var cid := "marti"
+	var base := s.ramp_capacity(cid)
+	s.money = 10000
+	assert_eq(s.buy_ramp_expansion(cid), "ok", "rampa genişler")
+	assert_eq(s.ramp_capacity(cid), base + data.bal_int("ramp_upgrade_capacity_bonus"), "dört paketlik yer açılır")
+	assert_eq(s.day_stats["investments"], data.bal_int("ramp_upgrade_base_cost"), "yatırım gideri kaydedilir")
+	for i in 2:
+		assert_eq(s.buy_ramp_expansion(cid), "ok", "sonraki kapasite yatırımı alınır")
+	assert_eq(s.buy_ramp_expansion(cid), "max", "rampa yükseltme sınırı uygulanır")
+	return true
+
+
 func test_expandable_warehouse_zone_unlocks_build_space() -> bool:
 	var s := GameState.new_game(data, 81)
 	assert_true(s.grid.size.y > WarehouseGrid.HALL_SIZE.y, "gridi genişleme alanlarını içerir")

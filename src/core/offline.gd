@@ -60,7 +60,7 @@ static func apply(gs: GameState, elapsed_seconds: int) -> Dictionary:
 		return r
 	var avg_interval := (gs.data.bal_int("order_interval_min") + gs.data.bal_int("order_interval_max")) / 2.0 		* Reputation.interval_factor(gs.data, gs.stars)
 	var by_arrival := int(minutes / avg_interval)
-	var per_order := maxi(gs.data.bal_int("picker_minutes"), gs.data.bal_int("packer_minutes"))
+	var per_order := maxi(gs.data.bal_int("picker_minutes"), gs.packing_minutes())
 	var by_staff := int(minutes / per_order)
 	var count := mini(by_arrival, by_staff)
 	var now := gs.clock.minute

@@ -38,8 +38,8 @@ Bu plan, `oyun_yapilacaklar (1).xlsx` dosyasındaki 30 maddeyi mevcut proje yap�
 
 20. **Depo genişletme (#11).** `WarehouseGrid` bölge açmayı destekliyor ancak `game_data.json` içindeki `zones` boş. Satın alınabilir genişleme alanları, seviye/fiyat koşulları, yeni raf yerleri ve kayıt uyumluluğu ekle.
 21. **Robot şarjı (#12).** Robot başına 100 birimlik enerji eklendi; çalışırken azalıyor, boşta doluyor. Satın alınan istasyon bekleme alanı yanına yerleşiyor ve şarj hızını artırıyor. Pil bittiğinde işin kalan süresi ve sipariş sahipliği korunuyor. İstasyon yeri sabit ve tek robot kapasitelidir; görsel/sahne kontrolü bekliyor.
-22. **Paketleme sistemi yükseltmeleri (#13).** Paketleme hızı/kapasitesi için yükseltmeleri otomasyon zincirine ve ekonomi verisine ekle. Oyuncu, makineler ve robotlar için aynı iş süresi kurallarını kullan.
-23. **Stand/rampa yerleri (#14).** Rampa kapasitesi ve görsel bekleme alanlarını genişletilebilir yap. Firma başına kuyruk, kapasite aşımı ve satın alma maliyeti arayüzde gösterilsin.
+22. **Paketleme sistemi yükseltmeleri (#13).** Yönetim ekranından üç seviyeli yatırım alınıyor; her seviye çalışan ve robot için aynı paketleme süresi hesabını kullanıyor ve oyuncunun el arabası kapasitesini artırıyor. Kayıt/yükleme, gider raporu ve seviye sınırı eklendi. El ile paketleme ekranında iş süresi ayrı modellenmiyor.
+23. **Stand/rampa yerleri (#14).** Depo yönetiminde her firma rampası için seviye koşullu, üç kademeli kapasite yatırımı var; her kademe dört paket daha tutuyor ve maliyeti günün yatırım giderine yazılıyor. Kapasite ve alım saati rampadaki tabelada gösteriliyor; sahne üzerinden ölçüm bekliyor.
 
 ## Faz 5 — Görsel sunum ve tam oyun turu (P2/P3)
 
@@ -61,6 +61,7 @@ Bu plan, `oyun_yapilacaklar (1).xlsx` dosyasındaki 30 maddeyi mevcut proje yap�
 - #19 reklam planlarının veri tanımları, satın alma, süre, sipariş sıklığı etkisi ve yönetim sekmesi eklendi. Gün sonu raporu ve kayıt/yükleme dahil; sayısal denge ölçümü ayrıca yapılacak.
 - #20 iki seviye kilitli ek depo bölgesi ve ek raf konumları tanımlandı. Satın alma güncel bina zeminini/duvarlarını/kamerayı yeniliyor; eski salon kayıtları yüklenirken kilitli bölgeler ekleniyor.
 - #21 robot enerjisi ve satın alınabilir şarj istasyonu eklendi; enerji tükendiğinde robotun işi ve sipariş sahipliği korunuyor.
+- #22 üç kademeli paketleme yükseltmesi eklendi. Her kademe paketleme robotu ve çalışanlarda ortak süre hesabını kısaltıyor, oyuncunun el arabası kapasitesini artırıyor; yatırımlar ve kayıtlar güncelleniyor.
 - Son denge ölçümü (15 gün, tohum 1–3; reklam/kampanya/çalışan/şarj sistemleri etkin): iyi bot 674 teslimatın 0'ını geciktirdi, 3/30 hedef kaçtı; son seviyeler 8, 8, 7, en düşük kasalar −101, −9, −34 ve toplam 3 borçlu gün. Dikkatsiz bot 473 teslimatın 145'ini (%30,7) geciktirdi; zamanında hedefi 11/30, kazanç hedefi 19/30, gecikmesiz hedefi 0/30; en düşük kasalar −48, −79, −116 ve 4 borçlu gün. İki profilde de kurtarma tedariki gerekmedi.
 - Son kontrol: 120 test / 4.220 doğrulama geçti; sahne başsız başlangıç kontrolünde GDScript hatası üretmedi. Windows kurulum dosyası yeniden derlendi.
 

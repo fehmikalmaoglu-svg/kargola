@@ -131,7 +131,7 @@ static func _start_job(gs: GameState, worker: Dictionary) -> Dictionary:
 			order.status = Order.Status.PACKING
 			var skill := int(worker.get("packer_skill", 1))
 			var speed := clampf(1.0 - ((skill - 1) + int(worker.get("mastery", 0))) * gs.data.bal_float("mastery_speed_bonus"), 0.45, 1.0)
-			var minutes := maxi(1, roundi(gs.data.bal_int("packer_minutes") * speed))
+			var minutes := maxi(1, roundi(gs.packing_minutes() * speed))
 			return {"type": PACKER, "order": order.id, "left": minutes, "total": minutes}
 	return {}
 

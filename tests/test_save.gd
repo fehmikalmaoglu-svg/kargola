@@ -128,6 +128,25 @@ func test_robot_battery_round_trip() -> bool:
 	return true
 
 
+func test_packing_upgrade_round_trip() -> bool:
+	var s := GameState.new_game(data, 93)
+	s.money = 5000
+	assert_eq(s.buy_packing_upgrade(), "ok", "yükseltme alındı")
+	var loaded := _round_trip(s)
+	assert_eq(loaded.packing_upgrade_level, 1, "yükseltme seviyesi kaydedildi")
+	assert_eq(loaded.player.capacity, s.player.capacity, "gelişmiş kapasite yüklendi")
+	return true
+
+
+func test_ramp_expansion_round_trip() -> bool:
+	var s := GameState.new_game(data, 94)
+	s.money = 5000
+	assert_eq(s.buy_ramp_expansion("marti"), "ok", "rampa genişletildi")
+	var loaded := _round_trip(s)
+	assert_eq(loaded.ramp_capacity("marti"), s.ramp_capacity("marti"), "rampa kapasitesi kaydedildi")
+	return true
+
+
 func test_migrate_v0() -> bool:
 	var d: Dictionary = JSON.parse_string(SaveGame.to_json(GameState.new_game(data, 9), 50))
 	# Eski biçim: sürüm, çalışan, tedarik ve seviye alanları yok.

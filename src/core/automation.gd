@@ -249,7 +249,7 @@ static func _tick_packer(gs: GameState) -> void:
 			return
 		o.packer = ROBOT
 		o.status = Order.Status.PACKING
-		var m := gs.data.bal_int("packer_minutes")
+		var m := gs.packing_minutes()
 		j = {"type": "pack", "order": o.id, "left": m, "total": m}
 		gs.robots["packer"] = j
 	j["left"] = int(j["left"]) - 1

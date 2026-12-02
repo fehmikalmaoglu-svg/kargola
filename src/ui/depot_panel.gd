@@ -12,6 +12,7 @@ var _xp_text: Label
 var _next_title: Label
 var _next_body: Label
 var _zone_rows: Dictionary[String, Dictionary] = {}
+var _ramp_rows: Dictionary[String, Dictionary] = {}
 
 
 func _init(game_state: GameState) -> void:
@@ -63,6 +64,10 @@ func _init(game_state: GameState) -> void:
 	z.add_child(UiStyle.label("Yeni bölge raf ve masa için yer açar.", 12, UiStyle.TEXT_DIM, true))
 	for id in state.data.zone_order:
 		z.add_child(_make_zone_row(id))
+	z.add_child(UiStyle.title("Rampa kapasitesi", 16))
+	z.add_child(UiStyle.label("Genişletme, firmaya özel dört paketlik alan ekler.", 12, UiStyle.TEXT_DIM, true))
+	for cid: String in state.data.carrier_order:
+		z.add_child(_make_ramp_row(cid))
 
 
 func _make_zone_row(id: String) -> PanelContainer:
@@ -84,6 +89,22 @@ func _make_zone_row(id: String) -> PanelContainer:
 	b.pressed.connect(_on_buy.bind(id))
 	row.add_child(b)
 	_zone_rows[id] = {"status": status, "button": b}
+	return card
+
+
+func _make_ramp_row(cid: String) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiStyle.card(11, 8))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	var status := UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(status)
+	var button := UiStyle.button("", 12, "primary")
+	button.pressed.connect(_on_expand_ramp.bind(cid))
+	row.add_child(button)
+	_ramp_rows[cid] = {"status": status, "button": button}
 	return card
 
 
@@ -135,6 +156,25 @@ func refresh() -> void:
 				status.add_theme_color_override("font_color", UiStyle.OK)
 				b.visible = true
 				b.disabled = false
+	for cid: String in _ramp_rows:
+		var r: Dictionary = _ramp_rows[cid]
+		var status: Label = r["status"]
+		var button: Button = r["button"]
+		var level := int(state.ramp_expansion_levels.get(cid, 0))
+		status.text = "%s · %d koli kapasiteli · genişletme %d/%d" % [str(data.carriers[cid]["name"]), state.ramp_capacity(cid), level, data.bal_int("ramp_upgrade_max")]
+		match state.can_buy_ramp_expansion(cid):
+			"max":
+				button.text = "En büyük"
+				button.disabled = true
+			"level":
+				button.text = "Seviye %d gerekli" % int(data.carriers[cid]["level"])
+				button.disabled = true
+			"money":
+				button.text = "₺%s" % TopBar._thousands(state.ramp_upgrade_price(cid))
+				button.disabled = true
+			_:
+				button.text = "Genişlet · ₺%s" % TopBar._thousands(state.ramp_upgrade_price(cid))
+				button.disabled = false
 
 
 func _on_buy(id: String) -> void:
@@ -146,4 +186,13 @@ func _on_buy(id: String) -> void:
 			message.emit("Önce seviye %d olmalı" % int(state.data.zones[id]["level"]))
 		"money":
 			message.emit("Kasada yeterli para yok")
+	refresh()
+
+
+func _on_expand_ramp(cid: String) -> void:
+	match state.buy_ramp_expansion(cid):
+		"ok": message.emit("%s rampasının kapasitesi %d oldu" % [str(state.data.carriers[cid]["name"]), state.ramp_capacity(cid)])
+		"money": message.emit("Rampa genişletmesi için para yetmiyor")
+		"max": message.emit("Bu rampa en yüksek kapasitede")
+		"level": message.emit("Bu kargo firmasını açmak için seviye %d gerekli" % int(state.data.carriers[cid]["level"]))
 	refresh()

@@ -9,6 +9,8 @@ signal bought(id: String)
 var state: GameState
 var _rows: Dictionary[String, Dictionary] = {}
 var _status: Label
+var _upgrade_summary: Label
+var _upgrade_button: Button
 
 
 func _init(game_state: GameState) -> void:
@@ -28,6 +30,14 @@ func _init(game_state: GameState) -> void:
 	var hint := UiStyle.label("Satın alma sırası: bant makinesi → etiket otomatı → toplayıcı robot → paketleme robotu. Kilitli kart, önce gereken adımı gösterir.", 13, UiStyle.TEXT_DIM, true)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
+	var upgrade_row := HBoxContainer.new()
+	_upgrade_summary = UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
+	_upgrade_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade_row.add_child(_upgrade_summary)
+	_upgrade_button = UiStyle.button("", 13, "primary")
+	_upgrade_button.pressed.connect(_buy_packing_upgrade)
+	upgrade_row.add_child(_upgrade_button)
+	v.add_child(upgrade_row)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
@@ -93,6 +103,11 @@ func refresh() -> void:
 	if not visible:
 		return
 	_status.text = "%d / %d alındı" % [state.automation.size(), _rows.size()]
+	var max_level := state.data.bal_int("packing_upgrade_max")
+	_upgrade_summary.text = "Paketleme yükseltmesi %d/%d · %d dk · el arabası %d adet" % [
+		state.packing_upgrade_level, max_level, state.packing_minutes(), state.cart_capacity()]
+	_upgrade_button.disabled = state.packing_upgrade_level >= max_level or state.money < state.packing_upgrade_price()
+	_upgrade_button.text = "En yüksek seviye" if state.packing_upgrade_level >= max_level else "Yükselt · ₺%s" % TopBar._thousands(state.packing_upgrade_price())
 	for id: String in _rows:
 		var r := _rows[id]
 		var why := Automation.can_buy(state, id)
@@ -149,3 +164,11 @@ func _work_text(id: String) -> String:
 		"putaway":
 			return "Koli rafa diziliyor · %%%d" % pct
 	return ""
+
+
+func _buy_packing_upgrade() -> void:
+	match state.buy_packing_upgrade():
+		"ok": message.emit("Paketleme süresi kısaldı, el arabası kapasitesi arttı")
+		"money": message.emit("Paketleme yükseltmesi için para yetmiyor")
+		"max": message.emit("Paketleme yükseltmesi en yüksek seviyede")
+	refresh()

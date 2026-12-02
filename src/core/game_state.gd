@@ -44,6 +44,7 @@ var stars := 3.0
 var orders: Dictionary[int, Order] = {}
 var active_order_id := -1
 var ramps: Dictionary[String, Array] = {}     # firma -> rampadaki sipariş id'leri
+var ramp_expansion_levels: Dictionary[String, int] = {}
 ## Kapıda bekleyen kamyon: firma -> geliş (alım) dakikası; en geç bant süresi sonra kalkar. Kamyon alım saatinde gelir, bantta
 ## kendi firmasının paketi varsa onlar rampaya inene kadar (en fazla bant süresi) bekler.
 var truck_wait: Dictionary[String, int] = {}
@@ -57,6 +58,7 @@ var day_stats: Dictionary = {}
 var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
 var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işleri
 var robot_energy: Dictionary[String, float] = {"picker": 100.0, "packer": 100.0}
+var packing_upgrade_level := 0
 var workers: Array[Dictionary] = []
 var worker_candidates: Array[Dictionary] = []
 var worker_jobs: Dictionary[int, Dictionary] = {}
@@ -98,12 +100,13 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	for cid: String in game_data.carrier_order:
 		s.ramp_objects[cid] = s.grid.place("ramp", RAMP_CELLS[cid], 0)
 		s.ramps[cid] = []
+		s.ramp_expansion_levels[cid] = 0
 	s.receiving_object = s.grid.place("receiving", RECEIVING_CELL, 0)
 	s.grid.place("conveyor", CONVEYOR_CELL, 0)
 	s.grid.place("staging", STAGING_CELL, 0)
 	s.player = Agent.new(START_PLAYER)
 	s.player.speed = game_data.bal_float("walk_cells_per_minute")
-	s.player.capacity = game_data.bal_int("cart_capacity")
+	s.player.capacity = s.cart_capacity()
 	s.tutorial_step = 0
 	s._reset_day()
 	return s
@@ -501,7 +504,35 @@ func next_pickup(cid: String) -> int:
 
 
 func ramp_capacity(cid: String) -> int:
-	return int(data.carriers[cid]["ramp_capacity"])
+	return int(data.carriers[cid]["ramp_capacity"]) + int(ramp_expansion_levels.get(cid, 0)) * data.bal_int("ramp_upgrade_capacity_bonus")
+
+
+func ramp_upgrade_price(cid: String) -> int:
+	return data.bal_int("ramp_upgrade_base_cost") + int(ramp_expansion_levels.get(cid, 0)) * data.bal_int("ramp_upgrade_cost_step")
+
+
+func can_buy_ramp_expansion(cid: String) -> String:
+	if not data.carriers.has(cid):
+		return "unknown"
+	if level < int(data.carriers[cid]["level"]):
+		return "level"
+	if int(ramp_expansion_levels.get(cid, 0)) >= data.bal_int("ramp_upgrade_max"):
+		return "max"
+	if money < ramp_upgrade_price(cid):
+		return "money"
+	return "ok"
+
+
+func buy_ramp_expansion(cid: String) -> String:
+	var result := can_buy_ramp_expansion(cid)
+	if result != "ok":
+		return result
+	var price := ramp_upgrade_price(cid)
+	money -= price
+	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
+	ramp_expansion_levels[cid] = int(ramp_expansion_levels.get(cid, 0)) + 1
+	events.append({"type": "ramp_expanded", "carrier_id": cid, "capacity": ramp_capacity(cid)})
+	return "ok"
 
 
 func carrier_of_ramp_object(id: int) -> String:
@@ -762,6 +793,33 @@ func buy_rack() -> String:
 	money -= price
 	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
 	events.append({"type": "rack_bought", "shelf": id})
+	return "ok"
+
+
+func cart_capacity() -> int:
+	return data.bal_int("cart_capacity") + packing_upgrade_level * data.bal_int("packing_upgrade_cart_bonus")
+
+
+func packing_minutes() -> int:
+	var multiplier := 1.0 - packing_upgrade_level * data.bal_float("packing_upgrade_speed_bonus")
+	return maxi(2, roundi(data.bal_int("packer_minutes") * multiplier))
+
+
+func packing_upgrade_price() -> int:
+	return data.bal_int("packing_upgrade_base_cost") + packing_upgrade_level * data.bal_int("packing_upgrade_cost_step")
+
+
+func buy_packing_upgrade() -> String:
+	if packing_upgrade_level >= data.bal_int("packing_upgrade_max"):
+		return "max"
+	var price := packing_upgrade_price()
+	if money < price:
+		return "money"
+	money -= price
+	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
+	packing_upgrade_level += 1
+	player.capacity = cart_capacity()
+	events.append({"type": "packing_upgrade_bought", "level": packing_upgrade_level})
 	return "ok"
 
 
@@ -1115,4 +1173,5 @@ func snapshot() -> Dictionary:
 		"automation": automation.duplicate(), "robots": robots.duplicate(true),
 		"workers": workers.duplicate(true), "worker_candidates": worker_candidates.duplicate(true),
 		"worker_jobs": worker_jobs.duplicate(true), "robot_energy": robot_energy.duplicate(),
+		"packing_upgrade_level": packing_upgrade_level, "ramp_expansion_levels": ramp_expansion_levels.duplicate(),
 		"next_id": generator.next_id, "day_stats": day_stats.duplicate(), "goals": goals.duplicate(true)}

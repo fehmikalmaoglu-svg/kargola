@@ -57,13 +57,14 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
 		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
-		"robot_energy": gs.robot_energy.duplicate(),
+		"robot_energy": gs.robot_energy.duplicate(), "packing_upgrade_level": gs.packing_upgrade_level,
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
 		"profile": gs.profile.to_dict(), "tutorial": gs.tutorial_step,
 		"goals": gs.goals.duplicate(true), "workers": gs.workers.duplicate(true),
 		"candidates": gs.worker_candidates.duplicate(true),
 		"worker_jobs": gs.worker_jobs.duplicate(true), "next_worker_id": gs.next_worker_id,
 		"active_marketing_id": gs.active_marketing_id, "marketing_days_left": gs.marketing_days_left,
+		"ramp_expansion_levels": gs.ramp_expansion_levels.duplicate(),
 	}
 
 
@@ -325,6 +326,9 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.generator.next_id = int(d["next_order_id"])
 	gs.grid = WarehouseGrid.from_dict(d["grid"])
 	gs.grid.ensure_zones(data.zones.values())
+	var saved_ramp_levels: Dictionary = d.get("ramp_expansion_levels", {})
+	for cid: String in data.carrier_order:
+		gs.ramp_expansion_levels[cid] = clampi(int(saved_ramp_levels.get(cid, 0)), 0, data.bal_int("ramp_upgrade_max"))
 	if gs.grid.size.x != WarehouseGrid.HALL_SIZE.x or gs.grid.size.y < WarehouseGrid.HALL_SIZE.y:
 		return null   # eski serbest inşa düzeni: yeni salona taşınamaz
 	# Eski kayıtlarda masa kuzeyden kullanılıyordu (köken (6, 11), rot 2): aynı karelerde güneye çevir.
@@ -337,7 +341,8 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 		gs.shelves[int(s["id"])] = Shelf.from_dict(s)
 	gs.player = Agent.from_dict(d["player"])
 	# Sepet kapasitesi oyun verisinden gelir (eski kayıtlarda daha küçük olabilir).
-	gs.player.capacity = data.bal_int("cart_capacity")
+	gs.packing_upgrade_level = clampi(int(d.get("packing_upgrade_level", 0)), 0, data.bal_int("packing_upgrade_max"))
+	gs.player.capacity = gs.cart_capacity()
 	gs.player.speed = data.bal_float("walk_cells_per_minute")
 	gs.level = int(d["level"])
 	gs.xp = int(d["xp"])
