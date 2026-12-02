@@ -16,6 +16,7 @@ var id: int = 0
 var recipient: String = ""
 var city: String = ""
 var items: Dictionary[String, int] = {}  # ürün id -> adet
+var item_prices: Dictionary[String, int] = {}  # sipariş açılırken sabitlenen satış fiyatları
 var carrier_id: String = ""
 var created_at: int = 0
 var deadline: int = 0
@@ -75,13 +76,13 @@ func volume(data: GameData) -> float:
 func value(data: GameData) -> int:
 	var v := 0
 	for pid: String in items:
-		v += data.product_price(pid) * items[pid]
+		v += int(item_prices.get(pid, data.product_price(pid))) * items[pid]
 	return v
 
 
 func to_dict() -> Dictionary:
 	return {
-		"id": id, "recipient": recipient, "city": city, "items": items.duplicate(),
+		"id": id, "recipient": recipient, "city": city, "items": items.duplicate(), "item_prices": item_prices.duplicate(),
 		"carrier_id": carrier_id, "created_at": created_at, "deadline": deadline,
 		"status": int(status), "delivered_at": delivered_at,
 		"picker": picker, "packer": packer, "staged": staged.duplicate(),
@@ -97,6 +98,8 @@ static func from_dict(d: Dictionary) -> Order:
 	var raw: Dictionary = d["items"]
 	for k: String in raw:
 		o.items[k] = int(raw[k])
+	for k: String in d.get("item_prices", {}):
+		o.item_prices[k] = int(d["item_prices"][k])
 	o.carrier_id = d["carrier_id"]
 	o.created_at = int(d["created_at"])
 	o.deadline = int(d["deadline"])

@@ -4,15 +4,15 @@
 		"real_seconds_per_game_minute": 1.0,
 		"day_start_minute": 480,
 		"day_end_minute": 1080,
-		"order_interval_min": 25,
-		"order_interval_max": 50,
+		"order_interval_min": 35,
+		"order_interval_max": 60,
 		"order_deadline_min": 180,
 		"order_deadline_max": 360,
 		"order_prep_minutes": 90,
 		"order_lines_max": 3,
 		"order_qty_max": 2,
 		"late_payout_factor": 0.6,
-		"star_start": 5.0,
+		"star_start": 0.0,
 		"star_on_time": 0.05,
 		"star_late": -0.25,
 		"courier_fee": 60,
@@ -29,8 +29,8 @@
 		"auto_supply_at": 5,
 		"auto_supply_units": 10,
 		"recent_shipments": 8,
-		"picker_minutes": 30,
-		"packer_minutes": 15,
+		"picker_minutes": 12,
+		"packer_minutes": 6,
 		"putaway_minutes": 8,
 		"rent_per_day": 80,
 		"rack_price": 400,
@@ -42,19 +42,22 @@
 		"mastery_thresholds": [5, 12, 22, 35],
 		"mastery_speed_bonus": 0.15,
 		"mastery_salary_bonus": 4,
+		"worker_hire_cost": 300,
+		"worker_salary_base": 40,
+		"worker_salary_per_skill": 12,
 		"rep_neutral": 3.0,
 		"rep_interval_at_max": 0.8,
-		"rep_interval_at_zero": 1.6,
+		"rep_interval_at_zero": 1.3,
 		"tip_mid_stars": 4.0,
 		"tip_mid": 0.05,
 		"tip_high_stars": 4.5,
 		"tip_high": 0.1,
-		"goal_on_time_base": 5,
+		"goal_on_time_base": 6,
 		"goal_on_time_step": 1,
-		"goal_on_time_max": 15,
-		"goal_income_base": 500,
-		"goal_income_step": 200,
-		"goal_no_late_min": 4,
+		"goal_on_time_max": 14,
+		"goal_income_base": 1200,
+		"goal_income_step": 400,
+		"goal_no_late_min": 6,
 		"goal_reward_money": 100,
 		"goal_reward_money_step": 40,
 		"goal_reward_xp": 15,
@@ -63,8 +66,19 @@
 		"rescue_units": 10,
 		"rescue_products": 3
 	},
-	"levels": [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200],
-	"zones": [],
+	"levels": [0, 120, 320, 620, 1050, 1600, 2300, 3200, 4300, 5700],
+	"zones": [
+		{ "id": "packing_annex", "name": "Paketleme ek alanı", "level": 2, "price": 1800, "rect": [0, 13, 22, 4] },
+		{ "id": "storage_annex", "name": "Ek depo alanı", "level": 5, "price": 5200, "rect": [0, 17, 22, 4] }
+	],
+	"campaigns": [
+		{ "id": "black_friday", "name": "Kara Cuma", "start_day": 10, "duration_days": 3, "order_interval_factor": 0.75, "discount": 0.10 },
+		{ "id": "new_year", "name": "Yılbaşı kampanyası", "start_day": 20, "duration_days": 4, "order_interval_factor": 0.85, "discount": 0.05 }
+	],
+	"marketing_plans": [
+		{ "id": "local_ad", "name": "Mahalle ilanı", "price": 400, "duration_days": 3, "order_interval_factor": 0.92, "desc": "Yakın çevrede talebi artırır." },
+		{ "id": "regional_ad", "name": "Bölgesel reklam", "price": 1100, "duration_days": 5, "order_interval_factor": 0.82, "desc": "Daha geniş alanda daha fazla sipariş getirir." }
+	],
 	"piece_levels": { "rack": 1, "table": 1 },
 	"automation": [
 		{ "id": "tape_machine", "name": "Otomatik bant makinesi", "price": 800, "icon": "tape",
@@ -72,9 +86,11 @@
 		{ "id": "label_machine", "name": "Etiket otomatı", "price": 1200, "icon": "label",
 		  "desc": "Bantlanan kutu kendiliğinden etiketlenir ve banda konur." },
 		{ "id": "picker_robot", "name": "Toplayıcı robot", "price": 2500, "icon": "robot",
-		  "desc": "Bekleyen siparişleri alım saati en yakın olandan başlayarak toplar (sipariş başına 30 dk) ve sepeti bekleme alanına bırakır. Boşken gelen kolileri rafa dizer." },
+		  "desc": "Bekleyen siparişleri alım saati en yakın olandan başlayarak toplar ve sepeti bekleme alanına bırakır. Süre, raf rotasına göre değişir; boşken gelen kolileri rafa dizer." },
 		{ "id": "packer_robot", "name": "Paketleme robotu", "price": 3000, "icon": "arm",
-		  "desc": "Bekleme alanındaki sepeti en küçük yeterli kutuya koyup banda verir (sipariş başına 15 dk)." }
+		  "desc": "Bekleme alanındaki sepeti en küçük yeterli kutuya koyup banda verir." },
+		{ "id": "charger_station", "name": "Robot şarj istasyonu", "price": 900, "icon": "bolt",
+		  "desc": "Robotlar boşta daha hızlı şarj olur; enerji bitince iş durumu korunur." }
 	],
 	"boxes": [
 		{ "id": "small", "name": "Küçük", "volume": 5.0, "cost": 8 },
@@ -84,6 +100,7 @@
 	"carriers": [
 		{ "id": "marti", "name": "Martı Kargo", "level": 1, "pickups": [660, 840, 1050], "ramp_capacity": 12 },
 		{ "id": "cinar", "name": "Çınar Lojistik", "level": 2, "pickups": [720, 1020], "ramp_capacity": 16 },
+		{ "id": "kargola", "name": "Kargola Kendi Kargom", "level": 3, "pickups": [630, 900], "ramp_capacity": 12, "courier_fee": 30 },
 		{ "id": "yeni", "name": "Şimşek Ekspres", "level": 5, "pickups": [600, 900, 1060], "ramp_capacity": 20 }
 	],
 	"categories": [

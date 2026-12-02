@@ -18,7 +18,7 @@ func next_interval(rng: RandomNumberGenerator) -> int:
 
 ## stock verilirse (limit_stock) yalnızca serbest stoğu olan ürünlerden ve en fazla o kadar adet
 ## sipariş üretir; hiçbir ürün stokta yoksa null döner.
-func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}) -> Order:
+func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}, price_overrides: Dictionary = {}) -> Order:
 	var products := data.products_unlocked_at(level)
 	var carriers := data.carriers_unlocked_at(level)
 	assert(not products.is_empty() and not carriers.is_empty(), "açık ürün/firma yok")
@@ -45,7 +45,7 @@ func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := f
 	var pool := products.duplicate()
 	var vol := 0.0
 	for i in lines:
-		var pid: String = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+		var pid := _choose_product(pool, rng, price_overrides)
 		var qty := rng.randi_range(1, data.bal_int("order_qty_max"))
 		if limit_stock:
 			qty = mini(qty, int(stock[pid]))
@@ -57,6 +57,7 @@ func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := f
 		if qty == 0:
 			continue
 		o.items[pid] = qty
+		o.item_prices[pid] = int(price_overrides.get(pid, data.product_price(pid)))
 		vol += pv * qty
 	if o.items.is_empty():
 		# Tek kalem bile sığmadıysa açık ürünlerin en küçüğünden bir tane koy.
@@ -65,4 +66,29 @@ func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := f
 			if data.product_volume(pid) < data.product_volume(smallest):
 				smallest = pid
 		o.items[smallest] = 1
+		o.item_prices[smallest] = int(price_overrides.get(smallest, data.product_price(smallest)))
 	return o
+
+
+func _choose_product(pool: Array[String], rng: RandomNumberGenerator, price_overrides: Dictionary) -> String:
+	var changed := false
+	for pid: String in pool:
+		if int(price_overrides.get(pid, data.product_price(pid))) != data.product_price(pid):
+			changed = true
+			break
+	if not changed:
+		return pool.pop_at(rng.randi_range(0, pool.size() - 1))
+	var total_weight := 0.0
+	var weights: Array[float] = []
+	for pid: String in pool:
+		var base := float(data.product_price(pid))
+		var asking := maxf(1.0, float(price_overrides.get(pid, base)))
+		var weight := clampf(base / asking, 0.5, 2.0)
+		weights.append(weight)
+		total_weight += weight
+	var roll := rng.randf() * total_weight
+	for i in pool.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			return pool.pop_at(i)
+	return pool.pop_back()

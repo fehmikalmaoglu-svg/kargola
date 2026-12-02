@@ -28,6 +28,20 @@ func test_buy_in_order_only() -> bool:
 	return true
 
 
+func test_charger_purchase_and_paused_job_preservation() -> bool:
+	var s := _rich(12)
+	for id: String in [Automation.TAPE, Automation.LABEL, Automation.PICKER, Automation.PACKER]:
+		assert_eq(Automation.buy(s, id), "ok", "önkoşul alındı: %s" % id)
+	assert_eq(Automation.buy(s, Automation.CHARGER), "ok", "şarj istasyonu alınır")
+	assert_eq(s.grid.objects_of_kind("charger").size(), 1, "istasyon depoya yerleşir")
+	s.robots["picker"] = {"type": "pick", "left": 7, "total": 7}
+	s.robot_energy["picker"] = 0.0
+	assert_false(Automation._can_work_or_charge(s, "picker"), "boş bataryada iş durur")
+	assert_eq(s.robots["picker"]["left"], 7, "şarj sırasında iş korunur")
+	assert_eq(s.robot_energy["picker"], 5.0, "istasyon robotu şarj eder")
+	return true
+
+
 func test_tape_and_label_assist_player() -> bool:
 	var s := _rich(2)
 	_run_minutes(s, 40)
@@ -61,7 +75,7 @@ func test_picker_robot_stages_order() -> bool:
 	var o: Order = s.orders[int(j["order"])]
 	assert_eq(o.picker, Automation.ROBOT, "sipariş robotta")
 	assert_false(s.select_order(o.id), "oyuncu robotun siparişini seçemez")
-	_run_minutes(s, data.bal_int("picker_minutes"))
+	_run_minutes(s, int(j["total"]))
 	assert_true(o.is_staged(), "bekleme alanına bırakıldı")
 	assert_eq(o.picker, 0, "robot bıraktı")
 	assert_true(s.ready_order() != null, "oyuncu paketleyebilir")
@@ -90,9 +104,47 @@ func test_picker_puts_away_cartons_when_idle() -> bool:
 	var pid := s.shelves[sid].product_id
 	s.shelves[sid].count = 0
 	s.receiving.append({"product_id": pid, "units": 5})
-	_run_minutes(s, data.bal_int("putaway_minutes") + 1)
+	_run_minutes(s, data.bal_int("putaway_minutes") + Automation._putaway_travel_minutes(s, pid) + 1)
 	assert_eq(s.receiving_units(pid), 0, "koli mal kabulden alındı")
 	assert_true(s.shelves[sid].count >= 5 or s.stock_of(pid) >= 5, "rafa dizildi")
+	return true
+
+
+func test_worker_hiring_assignment_and_save() -> bool:
+	var s := _rich(7)
+	var candidate: Dictionary = s.worker_candidates[0]
+	var money_before := s.money
+	assert_eq(WorkerSystem.hire(s, 0, WorkerSystem.PICKER), "ok", "aday işe alındı")
+	assert_eq(s.money, money_before - int(candidate["hire_cost"]), "işe alım bedeli düştü")
+	assert_eq(s.day_stats["investments"], int(candidate["hire_cost"]), "bedel yatırım sayıldı")
+	var worker: Dictionary = s.workers[0]
+	assert_eq(worker["role"], WorkerSystem.PICKER, "toplayıcı görevi atandı")
+	assert_true(WorkerSystem.set_role(s, int(worker["id"]), WorkerSystem.PACKER), "boş çalışan yeniden atanır")
+	var loaded := SaveGame.parse(data, SaveGame.to_json(s, 1))
+	assert_true(loaded["ok"], "çalışanlı kayıt yüklenir")
+	var restored: GameState = loaded["state"]
+	assert_eq(restored.workers, s.workers, "çalışan kaydı korunur")
+	assert_eq(restored.worker_candidates, s.worker_candidates, "aday kaydı korunur")
+	assert_eq(restored.hire_rng.state, s.hire_rng.state, "aday RNG durumu korunur")
+	return true
+
+
+func test_worker_picker_claims_and_stages_order() -> bool:
+	var s := _rich(8)
+	assert_eq(WorkerSystem.hire(s, 0, WorkerSystem.PICKER), "ok", "toplayıcı işe alındı")
+	var worker_id: int = s.workers[0]["id"]
+	var guard := 0
+	while not s.worker_jobs.has(worker_id) and guard < 120:
+		_run_minutes(s, 1)
+		guard += 1
+	assert_true(s.worker_jobs.has(worker_id), "çalışan sipariş aldı")
+	var job: Dictionary = s.worker_jobs[worker_id]
+	var order: Order = s.orders[int(job["order"])]
+	assert_eq(order.picker, worker_id, "sipariş çalışana atanır")
+	assert_false(s.select_order(order.id), "çalışanın siparişi oyuncuya açılamaz")
+	_run_minutes(s, int(job["total"]))
+	assert_true(order.is_staged(), "çalışan siparişi bekleme alanına bırakır")
+	assert_eq(order.picker, 0, "sipariş sahipliği serbest kalır")
 	return true
 
 

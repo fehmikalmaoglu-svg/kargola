@@ -51,7 +51,7 @@ func _init(game_state: GameState) -> void:
 	v.add_child(cols)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
-	for spec: Array in [["ÜRÜN", 0], ["RAFTA", 120], ["YOLDA", 48], ["ADET", 100], ["", 150]]:
+	for spec: Array in [["ÜRÜN / MALİYET", 0], ["RAFTA", 120], ["YOLDA", 48], ["SATIŞ", 100], ["ADET", 100], ["", 150]]:
 		var l := UiStyle.caption(spec[0])
 		if spec[1] == 0:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -111,7 +111,14 @@ func refresh() -> void:
 		(r["fill"] as Label).text = "%d/%d" % [on_shelf, cap]
 		var inc := state.incoming_units(pid)
 		(r["inc"] as Label).text = str(inc) if inc > 0 else "—"
-		var notes: PackedStringArray = ["birim %d ₺" % state.unit_cost(pid)]
+		var sell_price := state.product_price(pid)
+		var margin := roundi(float(sell_price - state.unit_cost(pid)) / maxf(1.0, float(sell_price)) * 100.0)
+		var notes: PackedStringArray = ["maliyet %d ₺ · marj %%%d" % [state.unit_cost(pid), margin]]
+		(r["price"] as Label).text = "%d ₺" % sell_price
+		var min_price := maxi(1, roundi(state.data.product_price(pid) * 0.5))
+		var max_price := maxi(min_price, roundi(state.data.product_price(pid) * 2.0))
+		(r["price_minus"] as Button).disabled = sell_price <= min_price
+		(r["price_plus"] as Button).disabled = sell_price >= max_price
 		var rec := state.receiving_units(pid)
 		if rec > 0:
 			notes.append("mal kabulde %d" % rec)
@@ -182,6 +189,22 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 		inc.custom_minimum_size = Vector2(48, 0)
 		inc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(inc)
+		var price_box := HBoxContainer.new()
+		price_box.custom_minimum_size = Vector2(100, 0)
+		price_box.add_theme_constant_override("separation", 2)
+		var price_minus := UiStyle.button("−", 12)
+		price_minus.custom_minimum_size = Vector2(24, 28)
+		price_minus.pressed.connect(_step_price.bind(pid, -1))
+		price_box.add_child(price_minus)
+		var price := UiStyle.label("", 12, UiStyle.TEXT, true)
+		price.custom_minimum_size = Vector2(42, 0)
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		price_box.add_child(price)
+		var price_plus := UiStyle.button("+", 12)
+		price_plus.custom_minimum_size = Vector2(24, 28)
+		price_plus.pressed.connect(_step_price.bind(pid, 1))
+		price_box.add_child(price_plus)
+		row.add_child(price_box)
 		var qbox := HBoxContainer.new()
 		qbox.custom_minimum_size = Vector2(100, 0)
 		qbox.add_theme_constant_override("separation", 3)
@@ -206,7 +229,8 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 		buy.pressed.connect(_on_buy.bind(pid))
 		row.add_child(buy)
 		_products_box.add_child(cr[0])
-		_product_rows[pid] = {"info": info, "buy": buy, "bar": bar, "fill": fill, "inc": inc, "qty": qty}
+		_product_rows[pid] = {"info": info, "buy": buy, "bar": bar, "fill": fill, "inc": inc,
+			"price": price, "price_minus": price_minus, "price_plus": price_plus, "qty": qty}
 	for id: int in _rack_rows:
 		(_rack_rows[id]["root"] as Node).queue_free()
 	_rack_rows.clear()
@@ -247,6 +271,13 @@ func _on_buy(pid: String) -> void:
 
 func _step(pid: String, d: int) -> void:
 	_qty[pid] = clampi(_qty.get(pid, 5) + d, 1, 50)
+	refresh()
+
+
+func _step_price(pid: String, direction: int) -> void:
+	var base := state.data.product_price(pid)
+	var step := maxi(1, roundi(base * 0.05))
+	state.set_product_price(pid, state.product_price(pid) + direction * step)
 	refresh()
 
 

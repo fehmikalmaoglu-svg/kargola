@@ -8,6 +8,9 @@ const TAPE := "tape_machine"
 const LABEL := "label_machine"
 const PICKER := "picker_robot"
 const PACKER := "packer_robot"
+const CHARGER := "charger_station"
+const CHARGER_CELL := Vector2i(4, 10)
+const PICKER_BATCH_SIZE := 2
 ## Siparişi robot tutuyorsa Order.picker / Order.packer bu değeri alır.
 const ROBOT := -2
 
@@ -46,9 +49,13 @@ static func buy(gs: GameState, id: String) -> String:
 	if r != "ok":
 		return r
 	var price := int(info(gs.data, id)["price"])
+	if id == CHARGER and gs.grid.can_place("charger", CHARGER_CELL, 0) != WarehouseGrid.PlaceResult.OK:
+		return "place"
 	gs.money -= price
 	gs.day_stats["investments"] = int(gs.day_stats.get("investments", 0)) + price
 	gs.automation.append(id)
+	if id == CHARGER:
+		gs.grid.place("charger", CHARGER_CELL, 0)
 	gs.events.append({"type": "automation_bought", "id": id})
 	return "ok"
 
@@ -57,9 +64,22 @@ static func buy(gs: GameState, id: String) -> String:
 
 static func tick(gs: GameState) -> void:
 	if PICKER in gs.automation:
-		_tick_picker(gs)
+		if _can_work_or_charge(gs, "picker"):
+			_tick_picker(gs)
 	if PACKER in gs.automation:
-		_tick_packer(gs)
+		if _can_work_or_charge(gs, "packer"):
+			_tick_packer(gs)
+
+
+static func _can_work_or_charge(gs: GameState, key: String) -> bool:
+	var energy := float(gs.robot_energy.get(key, 100.0))
+	var has_job := not (gs.robots[key] as Dictionary).is_empty()
+	if energy <= 0.0:
+		var charge_rate := 5.0 if CHARGER in gs.automation else 0.5
+		gs.robot_energy[key] = minf(100.0, energy + charge_rate)
+		return false
+	gs.robot_energy[key] = maxf(0.0, energy - 1.0) if has_job else minf(100.0, energy + (3.0 if CHARGER in gs.automation else 0.5))
+	return true
 
 
 ## Robotun işindeki ilerleme 0..1 (iş yoksa -1).
@@ -91,11 +111,16 @@ static func _tick_picker(gs: GameState) -> void:
 		return
 	match str(j["type"]):
 		"pick":
-			var o: Order = gs.orders.get(int(j["order"]))
-			if o != null:
-				var cart: Dictionary = j["cart"]
-				for pid: String in cart:
-					o.staged[pid] = o.staged.get(pid, 0) + int(cart[pid])
+			var allocations: Array = j.get("allocations", [])
+			if allocations.is_empty():
+				allocations = [{"order_id": int(j["order"]), "items": j["cart"]}]
+			for allocation: Dictionary in allocations:
+				var o: Order = gs.orders.get(int(allocation["order_id"]))
+				if o == null:
+					continue
+				var items: Dictionary = allocation["items"]
+				for pid: String in items:
+					o.staged[pid] = o.staged.get(pid, 0) + int(items[pid])
 				o.picker = 0
 				o.status = Order.Status.NEW
 				gs.events.append({"type": "robot_staged", "order_id": o.id})
@@ -112,8 +137,7 @@ static func _tick_picker(gs: GameState) -> void:
 
 ## Sıradaki iş: önce alım saati en yakın, stoğu yeten bekleyen sipariş; yoksa mal kabuldeki bir koli.
 static func _start_picker_job(gs: GameState) -> Dictionary:
-	var best: Order = null
-	var best_key := 0
+	var candidates: Array[Dictionary] = []
 	for o: Order in gs.orders.values():
 		if o.status != Order.Status.NEW or o.picker != 0 or o.packer != 0 or o.is_staged():
 			continue
@@ -121,27 +145,100 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 			continue
 		var pickup := gs.next_pickup(o.carrier_id)
 		var key := (pickup if pickup >= 0 else 1 << 30) * 4096 + o.deadline
-		if best == null or key < best_key or (key == best_key and o.id < best.id):
-			best = o
-			best_key = key
-	if best != null:
-		var cart := {}
-		for pid: String in best.items:
-			var need: int = best.items[pid] - best.staged.get(pid, 0)
+		candidates.append({"order": o, "key": key})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["key"]) != int(b["key"]):
+			return int(a["key"]) < int(b["key"])
+		return (a["order"] as Order).id < (b["order"] as Order).id)
+	var allocations: Array[Dictionary] = []
+	var order_ids: Array[int] = []
+	var cart := {}
+	for candidate: Dictionary in candidates:
+		if allocations.size() >= PICKER_BATCH_SIZE:
+			break
+		var o: Order = candidate["order"]
+		# Önceki siparişe stok ayırdıktan sonra ikinci siparişin de stoğu kaldığını yeniden denetle.
+		if gs.waiting_for_stock(o):
+			continue
+		var order_cart := {}
+		var enough_stock := true
+		for pid: String in o.items:
+			var need: int = o.items[pid] - o.staged.get(pid, 0)
+			if need > 0 and gs.stock_of(pid) < need:
+				enough_stock = false
+				break
 			if need > 0:
-				gs.take_stock(pid, need)
-				cart[pid] = need
-		best.picker = ROBOT
-		best.status = Order.Status.PICKING
-		var m := gs.data.bal_int("picker_minutes")
-		return {"type": "pick", "order": best.id, "cart": cart, "left": m, "total": m}
+				order_cart[pid] = need
+		if not enough_stock:
+			continue
+		for pid: String in order_cart:
+			gs.take_stock(pid, int(order_cart[pid]))
+			cart[pid] = int(cart.get(pid, 0)) + int(order_cart[pid])
+		o.picker = ROBOT
+		o.status = Order.Status.PICKING
+		order_ids.append(o.id)
+		allocations.append({"order_id": o.id, "items": order_cart})
+	if not allocations.is_empty():
+		var base_minutes := gs.data.bal_int("picker_minutes")
+		var batch_minutes := base_minutes + maxi(2, ceili(base_minutes * 0.5)) * (allocations.size() - 1)
+		batch_minutes += _picker_travel_minutes(gs, cart)
+		return {"type": "pick", "order": order_ids[0], "orders": order_ids,
+			"allocations": allocations, "cart": cart, "left": batch_minutes, "total": batch_minutes}
 	for i in gs.receiving.size():
 		var c: Dictionary = gs.receiving[i]
 		if gs.putaway_target(str(c["product_id"])) >= 0:
 			gs.receiving.remove_at(i)
-			var m := gs.data.bal_int("putaway_minutes")
+			var m := gs.data.bal_int("putaway_minutes") + _putaway_travel_minutes(gs, str(c["product_id"]))
 			return {"type": "putaway", "carton": c, "left": m, "total": m}
 	return {}
+
+
+## İş süresine robotun aynı A* rotasında yürüyeceği dakika sayısını ekler.
+static func _picker_travel_minutes(gs: GameState, cart: Dictionary) -> int:
+	var staging := gs.grid.objects_of_kind("staging")
+	if staging.is_empty():
+		return 0
+	var home := gs.grid.access_cell(staging[0])
+	var current := home
+	var distance := 0
+	for pid: String in cart:
+		var shelves := gs.shelves_for(pid)
+		if shelves.is_empty():
+			continue
+		var destination := gs.grid.access_cell(shelves[0])
+		var path := gs.grid.find_path(current, destination)
+		if path.is_empty():
+			continue
+		distance += path.size() - 1
+		current = destination
+	var return_path := gs.grid.find_path(current, home)
+	if not return_path.is_empty():
+		distance += return_path.size() - 1
+	var speed := maxf(0.1, gs.data.bal_float("walk_cells_per_minute"))
+	return ceili(float(distance) / speed)
+
+
+static func _putaway_travel_minutes(gs: GameState, product_id: String) -> int:
+	var receiving := gs.grid.objects_of_kind("receiving")
+	var staging := gs.grid.objects_of_kind("staging")
+	var shelves := gs.shelves_for(product_id)
+	if receiving.is_empty() or staging.is_empty() or shelves.is_empty():
+		return 0
+	var source := gs.grid.access_cell(staging[0])
+	var current := gs.grid.access_cell(receiving[0])
+	var distance := 0
+	var path := gs.grid.find_path(source, current)
+	if not path.is_empty():
+		distance += path.size() - 1
+	current = gs.grid.access_cell(shelves[0])
+	path = gs.grid.find_path(gs.grid.access_cell(receiving[0]), current)
+	if not path.is_empty():
+		distance += path.size() - 1
+	var back_path := gs.grid.find_path(current, source)
+	if not back_path.is_empty():
+		distance += back_path.size() - 1
+	var speed := maxf(0.1, gs.data.bal_float("walk_cells_per_minute"))
+	return ceili(float(distance) / speed)
 
 
 static func _tick_packer(gs: GameState) -> void:

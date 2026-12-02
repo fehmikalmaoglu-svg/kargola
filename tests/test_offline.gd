@@ -59,6 +59,8 @@ func test_picker_only_stores_but_no_orders() -> bool:
 
 func test_limited_by_stock() -> bool:
 	var s := _automated(5, [Automation.PICKER, Automation.PACKER])
+	for shelf: Shelf in s.shelves.values():
+		shelf.count = 0
 	var r := Offline.apply(s, 12 * 3600)
 	for sh: Shelf in s.shelves.values():
 		assert_true(sh.count >= 0, "raf eksiye düşmez")

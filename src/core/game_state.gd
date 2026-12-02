@@ -7,11 +7,15 @@ extends RefCounted
 ## Sabit salon (22x13; kamera güneyden bakar, doğu duvarında kapılar):
 ## arkada üç sıra raf yeri, ön solda ofis, yanında paketleme masası, masadan doğuya yatay bant,
 ## bandın sonunda ayırıcı ve kızaklar, doğuda firma alanları, sağ arkada mal kabul.
-const RAMP_CELLS := {"marti": Vector2i(17, 3), "cinar": Vector2i(17, 6), "yeni": Vector2i(17, 9)}
+const RAMP_CELLS := {"kargola": Vector2i(17, 0), "marti": Vector2i(17, 3), "cinar": Vector2i(17, 6), "yeni": Vector2i(17, 9)}
+const RECEIVING_CELL := Vector2i(14, 0)
 const RACK_SLOTS: Array[Vector2i] = [
 	Vector2i(5, 1), Vector2i(7, 1), Vector2i(9, 1), Vector2i(11, 1),
 	Vector2i(5, 4), Vector2i(7, 4), Vector2i(9, 4), Vector2i(11, 4),
-	Vector2i(5, 7), Vector2i(7, 7), Vector2i(9, 7), Vector2i(11, 7)]
+	Vector2i(5, 7), Vector2i(7, 7), Vector2i(9, 7), Vector2i(11, 7),
+	Vector2i(3, 1), Vector2i(13, 4), Vector2i(13, 7), Vector2i(5, 9), Vector2i(10, 9),
+	Vector2i(2, 14), Vector2i(6, 14), Vector2i(10, 14), Vector2i(14, 14), Vector2i(18, 14),
+	Vector2i(2, 18), Vector2i(6, 18), Vector2i(10, 18), Vector2i(14, 18), Vector2i(18, 18)]
 const START_RACK_COUNT := 5
 const START_TABLE := Vector2i(5, 11)   # rot 0: (5..6, 11), erişim güneyde (5, 12): işçi kamera tarafında
 const TABLE_ROT := 0
@@ -22,15 +26,16 @@ const CONVEYOR_CELL := Vector2i(7, 11)
 const SORTER_CELL := Vector2i(15, 3)
 ## Toplayıcı robotun sepeti bıraktığı bekleme alanı (masanın kuzeydoğusunda).
 const STAGING_CELL := Vector2i(8, 9)
-const RECEIVING_CELL := Vector2i(17, 0)
 
 var data: GameData
+var product_prices: Dictionary[String, int] = {}
 var clock: GameClock
 var rng := RandomNumberGenerator.new()
 var generator: OrderGenerator
 var grid: WarehouseGrid
 var shelves: Dictionary[int, Shelf] = {}
 var player: Agent
+var hire_rng := RandomNumberGenerator.new()
 
 var level := 1
 var xp := 0
@@ -51,12 +56,19 @@ var next_order_at := 0
 var day_stats: Dictionary = {}
 var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
 var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işleri
+var robot_energy: Dictionary[String, float] = {"picker": 100.0, "packer": 100.0}
+var workers: Array[Dictionary] = []
+var worker_candidates: Array[Dictionary] = []
+var worker_jobs: Dictionary[int, Dictionary] = {}
+var next_worker_id := 1
 var auto_supply := false                         # stok azalınca kendiliğinden tedarik
 var recent: Array[Dictionary] = []               # son teslim edilenler (yeniden eskiye)
 var day_seq := 0                                 # günün sipariş sırası (K-gün-sıra)
 var profile := Profile.new()                     # oyuncu adı, karakter, depo adı
 var tutorial_step := -1                          # öğretici adımı (Tutorial); -1: yok/bitti
 var goals: Array[Dictionary] = []                # günün hedefleri (DailyGoals)
+var active_marketing_id := ""
+var marketing_days_left := 0
 ## Sahnenin göstereceği olaylar: {"type": String, ...}. Sahne okuyup boşaltır.
 var events: Array[Dictionary] = []
 
@@ -64,12 +76,15 @@ var events: Array[Dictionary] = []
 static func new_game(game_data: GameData, seed_value: int) -> GameState:
 	var s := GameState.new()
 	s.data = game_data
+	for pid: String in game_data.product_order:
+		s.product_prices[pid] = game_data.product_price(pid)
 	s.clock = GameClock.new(game_data)
 	s.rng.seed = seed_value
+	s.hire_rng.seed = seed_value + 0x4B415247
 	s.generator = OrderGenerator.new(game_data)
 	s.money = game_data.bal_int("start_money")
 	s.stars = game_data.bal_float("star_start")
-	s.grid = WarehouseGrid.create_default()
+	s.grid = WarehouseGrid.create_default(game_data.zones.values())
 	var products := game_data.products_unlocked_at(1)
 	for i in START_RACK_COUNT:
 		var id := s.grid.place("rack", RACK_SLOTS[i], 0)
@@ -210,6 +225,11 @@ func _close_day() -> void:
 	var rent := data.bal_int("rent_per_day")
 	money -= rent
 	day_stats["rent"] = rent
+	var salaries := 0
+	for worker: Dictionary in workers:
+		salaries += int(worker.get("salary", 0))
+	money -= salaries
+	day_stats["salaries"] = salaries
 	# Kasa eksideyse borca günlük faiz işler.
 	var interest := debt_interest()
 	money -= interest
@@ -222,7 +242,7 @@ func tick(minute: int) -> void:
 	var mod := minute % GameClock.MINUTES_PER_DAY
 	if minute >= next_order_at and open_order_count() < data.bal_int("max_open_orders"):
 		# Müşteri yalnızca depoda serbest stoğu olan ürünleri sipariş eder.
-		var o := generator.generate(rng, minute, level, true, free_stock())
+		var o := generator.generate(rng, minute, level, true, free_stock(), campaign_product_prices())
 		if o == null:
 			next_order_at = minute + 10
 		else:
@@ -232,12 +252,16 @@ func tick(minute: int) -> void:
 			orders[o.id] = o
 			events.append({"type": "order_new", "order_id": o.id})
 			# Memnuniyet yüksekse siparişler sıklaşır, düşükse seyrekleşir.
-			next_order_at = minute + maxi(1, roundi(generator.next_interval(rng) * Reputation.interval_factor(data, stars)))
+			var campaign := active_campaign()
+			var campaign_factor := float(campaign.get("order_interval_factor", 1.0))
+			next_order_at = minute + maxi(1, roundi(generator.next_interval(rng)
+				* Reputation.interval_factor(data, stars) * campaign_factor * marketing_interval_factor()))
 	_advance_conveyor(minute)
 	_advance_supply(minute)
 	if auto_supply:
 		_auto_supply()
 	Automation.tick(self)
+	WorkerSystem.tick(self)
 	for cid in unlocked_carriers():
 		var pickups: Array = data.carriers[cid]["pickups"]
 		if mod in pickups and not truck_wait.has(cid):
@@ -271,8 +295,62 @@ func _reset_day() -> void:
 	day_seq = 0
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
 		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0,
-		"tips": 0, "goal_rewards": 0, "interest": 0}
+		"tips": 0, "goal_rewards": 0, "interest": 0, "marketing": 0}
 	goals = DailyGoals.make(data, clock.day(), level)
+	if marketing_days_left > 0:
+		marketing_days_left -= 1
+		if marketing_days_left <= 0:
+			active_marketing_id = ""
+	WorkerSystem.make_candidates(self)
+	for campaign: Dictionary in data.campaigns:
+		if int(campaign["start_day"]) == clock.day():
+			events.append({"type": "campaign_started", "name": str(campaign["name"]),
+				"duration_days": int(campaign["duration_days"]), "discount": float(campaign["discount"])})
+
+
+func active_campaign() -> Dictionary:
+	for campaign: Dictionary in data.campaigns:
+		var first_day := int(campaign["start_day"])
+		if clock.day() >= first_day and clock.day() < first_day + int(campaign["duration_days"]):
+			return campaign
+	return {}
+
+
+func campaign_product_prices() -> Dictionary:
+	var prices: Dictionary = product_prices.duplicate()
+	var campaign := active_campaign()
+	var discount := float(campaign.get("discount", 0.0))
+	if discount <= 0.0:
+		return prices
+	for pid: String in prices:
+		prices[pid] = maxi(1, roundi(int(prices[pid]) * (1.0 - discount)))
+	return prices
+
+
+func marketing_interval_factor() -> float:
+	for plan: Dictionary in data.marketing_plans:
+		if str(plan.get("id", "")) == active_marketing_id and marketing_days_left > 0:
+			return float(plan.get("order_interval_factor", 1.0))
+	return 1.0
+
+
+func start_advertising(plan_id: String) -> String:
+	if not active_marketing_id.is_empty() and marketing_days_left > 0:
+		return "active"
+	for plan: Dictionary in data.marketing_plans:
+		if str(plan.get("id", "")) != plan_id:
+			continue
+		var price := int(plan.get("price", 0))
+		if money < price:
+			return "money"
+		money -= price
+		day_stats["marketing"] = int(day_stats.get("marketing", 0)) + price
+		active_marketing_id = plan_id
+		marketing_days_left = int(plan.get("duration_days", 0))
+		events.append({"type": "advertising_started", "name": str(plan.get("name", "Reklam")),
+			"duration_days": marketing_days_left})
+		return "ok"
+	return "missing"
 
 
 ## Gün sonunda kasa eksideyse işleyecek faiz.
@@ -384,12 +462,24 @@ func waiting_for_stock(o: Order) -> bool:
 		return false
 	for pid: String in o.items:
 		var have: int = o.staged.get(pid, 0) + (player.cart.get(pid, 0) if o.id == active_order_id else 0)
-		var pj: Dictionary = robots.get("picker", {})
-		if pj.get("type", "") == "pick" and int(pj["order"]) == o.id:
-			have += int((pj["cart"] as Dictionary).get(pid, 0))
+		have += picker_reserved_units(o.id, pid)
 		if have + stock_of(pid) < o.items[pid]:
 			return true
 	return false
+
+
+func picker_reserved_units(order_id: int, product_id: String) -> int:
+	var job: Dictionary = robots.get("picker", {})
+	if job.get("type", "") != "pick":
+		return 0
+	if job.has("allocations"):
+		for allocation: Dictionary in job["allocations"]:
+			if int(allocation["order_id"]) == order_id:
+				return int((allocation["items"] as Dictionary).get(product_id, 0))
+		return 0
+	if int(job.get("order", -1)) == order_id:
+		return int((job.get("cart", {}) as Dictionary).get(product_id, 0))
+	return 0
 
 
 ## Sepet ve masaya bırakılanlar bu siparişin bütün kalemlerini karşılıyor mu?
@@ -429,9 +519,11 @@ func select_order(id: int) -> bool:
 	var o := orders[id]
 	if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 		return false
-	if o.picker == Automation.ROBOT or o.packer != 0:
-		return false   # robot üzerinde çalışıyor
+	if o.picker == Automation.ROBOT or o.picker > 0 or o.packer != 0:
+		return false   # robot ya da çalışan üzerinde çalışıyor
 	if active_order_id >= 0 and orders.has(active_order_id) and active_order_id != id:
+		if player.cart_units() > 0:
+			return false  # eldeki ürünler etkin siparişe aittir; önce tamamla ya da bırak
 		var prev := orders[active_order_id]
 		if prev.status == Order.Status.PICKING:
 			prev.status = Order.Status.NEW
@@ -614,8 +706,8 @@ func put_on_conveyor(p: Packing) -> bool:
 func call_courier(order_id: int) -> bool:
 	if not orders.has(order_id) or orders[order_id].status != Order.Status.AT_RAMP:
 		return false
-	var fee := data.bal_int("courier_fee")
 	var o := orders[order_id]
+	var fee := int(data.carriers[o.carrier_id].get("courier_fee", data.bal_int("courier_fee")))
 	ramps[o.carrier_id].erase(order_id)
 	money -= fee
 	day_stats["courier_costs"] += fee
@@ -730,6 +822,21 @@ func unit_cost(pid: String) -> int:
 	return int(data.products[pid]["cost"])
 
 
+func product_price(pid: String) -> int:
+	return int(product_prices.get(pid, data.product_price(pid)))
+
+
+## Fiyatı katalog değerinin %50–200 aralığında, birim başına günceller.
+func set_product_price(pid: String, price: int) -> bool:
+	if not data.products.has(pid) or not data.products_unlocked_at(level).has(pid):
+		return false
+	var base := data.product_price(pid)
+	var min_price := maxi(1, roundi(base * 0.5))
+	var max_price := maxi(min_price, roundi(base * 2.0))
+	product_prices[pid] = clampi(price, min_price, max_price)
+	return true
+
+
 ## Tedarikçiden koli siparişi (eski arayüz): koli sayısı kadar tam koli.
 func order_supply(pid: String, cartons: int = 1) -> bool:
 	return order_supply_units(pid, cartons * data.bal_int("carton_units"))
@@ -802,7 +909,6 @@ func free_stock() -> Dictionary:
 	var free := {}
 	for pid: String in data.products_unlocked_at(level):
 		free[pid] = stock_of(pid) + receiving_units(pid)
-	var pj: Dictionary = robots.get("picker", {})
 	for o: Order in orders.values():
 		if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 			continue
@@ -810,8 +916,7 @@ func free_stock() -> Dictionary:
 			var have: int = o.staged.get(pid, 0)
 			if o.id == active_order_id:
 				have += int(player.cart.get(pid, 0))
-			if pj.get("type", "") == "pick" and int(pj["order"]) == o.id:
-				have += int((pj["cart"] as Dictionary).get(pid, 0))
+			have += picker_reserved_units(o.id, pid)
 			free[pid] = int(free.get(pid, 0)) - maxi(0, int(o.items[pid]) - have)
 	return free
 
@@ -1004,7 +1109,10 @@ func snapshot() -> Dictionary:
 	return {"minute": clock.minute, "money": money, "stars": stars, "xp": xp, "level": level,
 		"shelves": shelves.keys().map(func(k: int) -> Dictionary: return shelves[k].to_dict()),
 		"player": player.to_dict(), "grid": grid.to_dict(), "rng": str(rng.state),
+		"hire_rng": str(hire_rng.state), "product_prices": product_prices.duplicate(),
 		"orders": os, "ramps": ramps.duplicate(true), "truck_wait": truck_wait.duplicate(), "next_order_at": next_order_at,
 		"supply": supply.duplicate(true), "receiving": receiving.duplicate(true),
 		"automation": automation.duplicate(), "robots": robots.duplicate(true),
+		"workers": workers.duplicate(true), "worker_candidates": worker_candidates.duplicate(true),
+		"worker_jobs": worker_jobs.duplicate(true), "robot_energy": robot_energy.duplicate(),
 		"next_id": generator.next_id, "day_stats": day_stats.duplicate(), "goals": goals.duplicate(true)}

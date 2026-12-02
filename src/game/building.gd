@@ -15,7 +15,7 @@ const GRASS := Color("#3E6B3A")
 const ASPHALT := Color("#3F444B")
 const CONCRETE := Color("#B9B2A3")
 const FLOOR := Color("#CDBFA5")
-const CARRIER_COLORS := {"marti": Color("#2F6FD6"), "cinar": Color("#2E8B57"), "yeni": Color("#8E5CC4")}
+const CARRIER_COLORS := {"marti": Color("#2F6FD6"), "cinar": Color("#2E8B57"), "kargola": Color("#D08C2D"), "yeni": Color("#8E5CC4")}
 ## Doğudaki kamyon sahası ve güneydeki yol (dünya koordinatı, x/z).
 const TRUCK_LOT := Rect2(22.6, -3.0, 9.0, 18.0)
 const ROAD := Rect2(-14.0, 15.0, 52.0, 3.0)

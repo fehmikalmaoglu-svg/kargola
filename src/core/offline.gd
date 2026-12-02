@@ -65,7 +65,7 @@ static func apply(gs: GameState, elapsed_seconds: int) -> Dictionary:
 	var count := mini(by_arrival, by_staff)
 	var now := gs.clock.minute
 	for i in count:
-		var o := gs.generator.generate(gs.rng, now, gs.level)
+		var o := gs.generator.generate(gs.rng, now, gs.level, false, {}, gs.product_prices)
 		var ok := true
 		for pid: String in o.items:
 			if gs.stock_of(pid) < o.items[pid]:

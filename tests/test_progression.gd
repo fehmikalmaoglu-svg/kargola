@@ -76,9 +76,12 @@ func test_buy_rack_rules() -> bool:
 	assert_eq(s.day_stats["investments"], p0, "gün raporuna yazıldı")
 	assert_true(s.grid.object_at(slot) >= 0, "raf yerine kondu")
 	assert_true(s.rack_price() > p0, "sonraki raf daha pahalı")
+	s.level = 10
+	for zone_id: String in data.zone_order:
+		assert_eq(s.buy_zone(zone_id), "ok", "bölge açıldı: %s" % zone_id)
 	while s.buy_rack() == "ok":
 		pass
 	assert_eq(s.buy_rack(), "full", "raf yerleri doldu")
-	assert_eq(s.shelves.size(), GameState.RACK_SLOTS.size(), "12 raf")
+	assert_eq(s.shelves.size(), GameState.RACK_SLOTS.size(), "raf yerleri doldu")
 	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "bütün raflara yol var")
 	return true

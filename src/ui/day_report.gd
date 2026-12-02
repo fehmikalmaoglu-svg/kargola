@@ -85,7 +85,9 @@ func show_report() -> void:
 	var tips: int = d.get("tips", 0)
 	var rewards: int = d.get("goal_rewards", 0)
 	var interest: int = d.get("interest", 0)
-	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + d["rent"] + invest + interest
+	var salaries: int = d.get("salaries", 0)
+	var marketing: int = int(d.get("marketing", 0))
+	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + salaries + d["rent"] + invest + interest + marketing
 	var open_late := 0
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
@@ -102,7 +104,8 @@ func show_report() -> void:
 	_row(_income, "Geç teslim", str(d["late"]), UiStyle.WARN if d["late"] > 0 else UiStyle.TEXT)
 	_row(_income, "Bekleyen geciken", str(open_late), UiStyle.BAD if open_late > 0 else UiStyle.TEXT)
 	for spec: Array in [["Kutu", d["box_costs"]], ["Kurye", d["courier_costs"]], ["Tedarik", d["supply_costs"]],
-			["Kira", d["rent"]], ["Yatırım", invest]]:
+			["Maaş", salaries],
+			["Kira", d["rent"]], ["Yatırım", invest], ["Reklam", marketing]]:
 		_row(_costs, spec[0], "%s ₺" % TopBar._thousands(spec[1]))
 	if interest > 0:
 		_row(_costs, "Borç faizi", "%s ₺" % TopBar._thousands(interest), UiStyle.BAD)

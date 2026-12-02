@@ -158,8 +158,8 @@ static func _c(r: Node3D, x: float, y: float, z: float, rad: float, h: float, c:
 ## Okunurluk ölçeği: gerçek boyutlu ürünler izometrik kameradan nokta gibi kalır. Her ürün
 ## rafın bir bölmesini dolduracak boyuta getirilir (taban en geniş kenarı DISPLAY_W, yükseklik en
 ## çok DISPLAY_H); küçükler büyütülür, büyükler küçültülür. Taban ortası y=0'da kalır.
-const DISPLAY_W := 0.3
-const DISPLAY_H := 0.4
+const DISPLAY_W := 0.33
+const DISPLAY_H := 0.46
 
 
 static func _display(n: Node3D) -> Node3D:

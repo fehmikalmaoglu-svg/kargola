@@ -109,6 +109,25 @@ func test_metadata() -> bool:
 	return true
 
 
+func test_advertising_state_round_trip() -> bool:
+	var s := GameState.new_game(data, 91)
+	s.money = 5000
+	assert_eq(s.start_advertising("regional_ad"), "ok", "reklam başladı")
+	var loaded := _round_trip(s)
+	assert_eq(loaded.active_marketing_id, s.active_marketing_id, "plan kaydedildi")
+	assert_eq(loaded.marketing_days_left, s.marketing_days_left, "kalan süre kaydedildi")
+	assert_eq(loaded.day_stats["marketing"], s.day_stats["marketing"], "harcama kaydedildi")
+	return true
+
+
+func test_robot_battery_round_trip() -> bool:
+	var s := GameState.new_game(data, 92)
+	s.robot_energy["picker"] = 37.5
+	var loaded := _round_trip(s)
+	assert_eq(loaded.robot_energy["picker"], 37.5, "robot enerjisi kaydedildi")
+	return true
+
+
 func test_migrate_v0() -> bool:
 	var d: Dictionary = JSON.parse_string(SaveGame.to_json(GameState.new_game(data, 9), 50))
 	# Eski biçim: sürüm, çalışan, tedarik ve seviye alanları yok.

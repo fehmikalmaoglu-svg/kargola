@@ -11,6 +11,7 @@ const KINDS := {
 	"rack": {"name": "Raf", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"table": {"name": "Paketleme masası", "size": Vector2i(2, 1), "access": Vector2i(0, 1)},
 	"taper": {"name": "Otomatik bantlama", "size": Vector2i(1, 1), "access": Vector2i(0, 1)},
+	"charger": {"name": "Robot şarj istasyonu", "size": Vector2i(1, 1), "access": Vector2i(0, 1), "fixed": true},
 	"ramp": {"name": "Kargo alanı", "size": Vector2i(4, 3), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"staging": {"name": "Bekleme alanı", "size": Vector2i(2, 1), "access": Vector2i(0, 1), "fixed": true, "no_access": true},
 	"conveyor": {"name": "Konveyör bant", "size": Vector2i(8, 1), "access": Vector2i(0, -1), "fixed": true, "no_access": true},
@@ -33,6 +34,10 @@ var _astar := AStarGrid2D.new()
 
 func _init(grid_size: Vector2i = Vector2i(24, 20)) -> void:
 	size = grid_size
+	_setup_astar()
+
+
+func _setup_astar() -> void:
 	_astar.region = Rect2i(Vector2i.ZERO, size)
 	_astar.cell_size = Vector2.ONE
 	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -46,10 +51,49 @@ func _init(grid_size: Vector2i = Vector2i(24, 20)) -> void:
 const HALL_SIZE := Vector2i(22, 13)
 
 
-static func create_default() -> WarehouseGrid:
-	var g := WarehouseGrid.new(HALL_SIZE)
+static func create_default(extra_zones: Array = []) -> WarehouseGrid:
+	var size := HALL_SIZE
+	for z: Dictionary in extra_zones:
+		var r: Array = z.get("rect", [])
+		if r.size() == 4:
+			size.x = maxi(size.x, int(r[0]) + int(r[2]))
+			size.y = maxi(size.y, int(r[1]) + int(r[3]))
+	var g := WarehouseGrid.new(size)
 	g.add_zone("hall", Rect2i(Vector2i.ZERO, HALL_SIZE), true)
+	for z: Dictionary in extra_zones:
+		var r: Array = z.get("rect", [])
+		if r.size() == 4:
+			g.add_zone(str(z["id"]), Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), false)
 	return g
+
+
+func ensure_zones(extra_zones: Array) -> void:
+	var target := size
+	for z: Dictionary in extra_zones:
+		var r: Array = z.get("rect", [])
+		if r.size() == 4:
+			target.x = maxi(target.x, int(r[0]) + int(r[2]))
+			target.y = maxi(target.y, int(r[1]) + int(r[3]))
+	if target != size:
+		size = target
+		_astar = AStarGrid2D.new()
+		_setup_astar()
+		for old_zone: Dictionary in zones:
+			if old_zone["unlocked"]:
+				_refresh_rect(old_zone["rect"])
+	for z: Dictionary in extra_zones:
+		var found := false
+		for old: Dictionary in zones:
+			if str(old["id"]) == str(z["id"]):
+				found = true
+				break
+		if not found:
+			var r: Array = z.get("rect", [])
+			if r.size() == 4:
+				add_zone(str(z["id"]), Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), false)
+	for id: int in objects:
+		for c in object_cells(id):
+			_refresh_cell(c)
 
 
 func add_zone(id: String, rect: Rect2i, unlocked: bool) -> void:

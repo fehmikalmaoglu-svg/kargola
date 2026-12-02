@@ -12,7 +12,7 @@ func _rng(s: int) -> RandomNumberGenerator:
 func test_data_loads() -> bool:
 	assert_true(data != null, "veri yüklendi")
 	assert_eq(data.boxes.size(), 3, "3 kutu boyu")
-	assert_eq(data.carriers.size(), 3, "3 kargo firması")
+	assert_eq(data.carriers.size(), 4, "4 kargo firması")
 	assert_eq(data.categories.size(), 3, "3 kategori")
 	assert_true(data.products.size() >= 15 and data.products.size() <= 20, "15–20 ürün")
 	assert_eq(data.boxes[0]["id"], "small", "kutular küçükten büyüğe")

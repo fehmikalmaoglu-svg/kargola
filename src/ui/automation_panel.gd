@@ -25,7 +25,7 @@ func _init(game_state: GameState) -> void:
 	_status = UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
 	head.add_child(_status)
 	v.add_child(head)
-	var hint := UiStyle.label("Sırayla satın alınır. Her biri bir işi senin yerine yapar; dördü birlikte depoyu kendi başına çalıştırır.", 13, UiStyle.TEXT_DIM, true)
+	var hint := UiStyle.label("Satın alma sırası: bant makinesi → etiket otomatı → toplayıcı robot → paketleme robotu. Kilitli kart, önce gereken adımı gösterir.", 13, UiStyle.TEXT_DIM, true)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
 	var grid := GridContainer.new()
@@ -84,6 +84,8 @@ func _buy(id: String) -> void:
 	if r == "ok":
 		message.emit("%s alındı" % Automation.info(state.data, id)["name"])
 		bought.emit(id)
+	elif r == "place":
+		message.emit("Şarj istasyonu için bekleme alanı yanında yer yok")
 	refresh()
 
 
@@ -104,7 +106,10 @@ func refresh() -> void:
 				UiStyle.set_pill(r["pill"], "KİLİTLİ", "muted")
 				btn.visible = true
 				btn.disabled = true
-				btn.text = "Önce önceki adımı al · %s ₺" % price
+				var ids := Automation.order_list(state.data)
+				var previous_id := ids[ids.find(id) - 1]
+				var previous_name := str(Automation.info(state.data, previous_id).get("name", "önceki adım"))
+				btn.text = "Önce %s al · %s ₺" % [previous_name, price]
 			"money":
 				UiStyle.set_pill(r["pill"], "SIRADAKİ", "warn")
 				btn.visible = true
@@ -124,6 +129,8 @@ func _work_text(id: String) -> String:
 		key = "picker"
 	elif id == Automation.PACKER:
 		key = "packer"
+	elif id == Automation.CHARGER:
+		return "Toplayıcı %%%d enerji · Paketleyici %%%d enerji" % [roundi(float(state.robot_energy["picker"])), roundi(float(state.robot_energy["packer"]))]
 	else:
 		return "Paketleme masasında hazır"
 	var j: Dictionary = state.robots[key]
@@ -133,7 +140,9 @@ func _work_text(id: String) -> String:
 	match str(j["type"]):
 		"pick":
 			var o: Order = state.orders.get(int(j["order"]))
-			return "Topluyor: %s · %%%d" % [o.display_code() if o != null else "?", pct]
+			var batch: Array = j.get("orders", [int(j["order"])])
+			var extra := " +%d" % (batch.size() - 1) if batch.size() > 1 else ""
+			return "Topluyor: %s%s · %%%d" % [o.display_code() if o != null else "?", extra, pct]
 		"pack":
 			var o: Order = state.orders.get(int(j["order"]))
 			return "Paketliyor: %s · %%%d" % [o.display_code() if o != null else "?", pct]

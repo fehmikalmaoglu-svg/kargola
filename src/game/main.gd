@@ -14,6 +14,7 @@ const COLOR_CARTON := Color("#c8a06a")
 const BELT_Z := 11.5
 const SPINE_X := 15.5
 const AUTOSAVE_SECONDS := 120.0
+const MAX_QUEUED_WORLD_CLICKS := 12
 const TUTORIAL := "Soldaki panelden bir siparişte \"Hazırla\"ya bas, sonra raflardan ürünleri topla."
 
 var state: GameState
@@ -46,13 +47,21 @@ var _outline_mat: ShaderMaterial
 var _packages: Dictionary[int, Node3D] = {}  # bant üstündeki paketler
 var _ramp_counts: Dictionary[String, int] = {}
 var _ramp_loading: Dictionary[String, bool] = {}   # kamyon yüklerken rampa görseli donuk kalır
+var _truck_jobs: Array[Dictionary] = []
+var _truck_dispatching := false
+var _picker_route_key := ""
+var _picker_route: Array[Vector2i] = []
 
 var _pending := {}           # vardığında yapılacak iş: {"type": "pick"|"pack", "id": int}
+var _queued_world_clicks: Array[Dictionary] = []
 var _speed_before_pause := 1
 var _ui_timer := 0.0
 
 var _top_bar: TopBar
 var _orders: OrderPanel
+var _orders_toggle: Button
+var _orders_quick: Button
+var _table_quick: Button
 var _stock: StockPanel
 var _automation_panel: AutomationPanel
 var _robot_nodes: Dictionary[String, Node3D] = {}    # "picker"/"packer"/"tape"/"label" -> düğüm
@@ -66,12 +75,12 @@ var _message_timer := 0.0
 var _depot: DepotPanel
 var _settings: SettingsPanel
 var _pause: PauseMenu
-const SUPPLY_TRUCK_GAP := 9.0   # ardışık tedarik tırları arası (gerçek saniye)
-var _supply_truck_free_at := 0.0
 var _speed_before_menu := 1
 var _last_pack_step := -1
 var _management: ManagementWindow
 var _rack_tab: RackTab
+var _worker_panel: WorkerPanel
+var _marketing_panel: MarketingPanel
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
 var _info_speed := -1          # bilgi penceresi açılırken durdurulan hız
@@ -360,7 +369,7 @@ func _build_ui() -> void:
 	_orders.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	_orders.offset_left = 12
 	_orders.offset_right = 272
-	_orders.offset_top = 76
+	_orders.offset_top = 112
 	_orders.offset_bottom = -12
 	_orders.select_requested.connect(_on_select_order)
 	_orders.courier_requested.connect(_on_courier)
@@ -368,6 +377,31 @@ func _build_ui() -> void:
 	_orders.putback_requested.connect(_on_putback_excess)
 	_orders.table_requested.connect(_go_to_table)
 	root.add_child(_orders)
+	_orders_toggle = UiStyle.button("Sipariş panelini gizle", 12)
+	_orders_toggle.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_orders_toggle.offset_left = 12
+	_orders_toggle.offset_right = 272
+	_orders_toggle.offset_top = 76
+	_orders_toggle.offset_bottom = 106
+	_orders_toggle.pressed.connect(_toggle_orders_panel)
+	root.add_child(_orders_toggle)
+	_orders_quick = UiStyle.button("Sıradaki siparişi seç", 12)
+	_orders_quick.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_orders_quick.offset_left = 12
+	_orders_quick.offset_right = 272
+	_orders_quick.offset_top = 112
+	_orders_quick.offset_bottom = 144
+	_orders_quick.pressed.connect(_quick_select_order)
+	root.add_child(_orders_quick)
+	_table_quick = UiStyle.button("Masaya git", 12)
+	_table_quick.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_table_quick.offset_left = 12
+	_table_quick.offset_right = 272
+	_table_quick.offset_top = 150
+	_table_quick.offset_bottom = 182
+	_table_quick.pressed.connect(_go_to_table)
+	root.add_child(_table_quick)
+	_refresh_orders_quick()
 
 	_goals_card = GoalsCard.new(state)
 	root.add_child(_goals_card)
@@ -382,7 +416,11 @@ func _build_ui() -> void:
 	_depot = DepotPanel.new(state)
 	_depot.message.connect(_show_message)
 	_depot.zone_bought.connect(_on_zone_bought)
-	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot]
+	_worker_panel = WorkerPanel.new(state)
+	_worker_panel.message.connect(_show_message)
+	_marketing_panel = MarketingPanel.new(state)
+	_marketing_panel.message.connect(_show_message)
+	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -500,6 +538,7 @@ func _refresh_ui() -> void:
 	_top_bar.settings_button.set_pressed_no_signal(_settings.visible)
 	_management.refresh()
 	_orders.refresh()
+	_refresh_orders_quick()
 	_refresh_table_labels()
 	if _board != null:
 		_board.refresh()
@@ -737,6 +776,9 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(stand)
 		"taper":
 			root.add_child(Props.taper())
+		"charger":
+			Props.box(root, Vector3(0.75, 0.7, 0.55), Color("#3D6077"), Vector3(0.5, 0.35, 0.5))
+			Props.box(root, Vector3(0.24, 0.12, 0.08), Color("#75D6B5"), Vector3(0.5, 0.58, 0.78))
 		"staging":
 			root.add_child(Props.staging())
 			var stack := Node3D.new()
@@ -1080,25 +1122,45 @@ func _update_paddles(now: float, dur: float) -> void:
 func _spawn_truck(cid: String, on_done := Callable()) -> void:
 	var rc := _footprint_center(grid.object_cells(state.ramp_objects[cid]))
 	# Yükleme bitene kadar rampadaki koli görselleri yerinde kalır (şoför tek tek taşır).
-	_ramp_loading[cid] = true
 	var done := func() -> void:
 		_ramp_loading.erase(cid)
 		_ramp_counts[cid] = -1
 		if on_done.is_valid():
 			on_done.call()
-	_drive_truck(rc.z, CARRIER_COLORS.get(cid, Color.WHITE), str(data.carriers[cid]["name"]), cid, cid, done)
+	_queue_truck({"door_z": rc.z, "color": CARRIER_COLORS.get(cid, Color.WHITE),
+		"title": str(data.carriers[cid]["name"]), "carrier_id": cid, "load_ramp": cid, "on_done": done})
 
 
 func _spawn_supply_truck() -> void:
-	var now := Time.get_ticks_msec() / 1000.0
-	var wait := maxf(0.0, _supply_truck_free_at - now)
-	_supply_truck_free_at = now + wait + SUPPLY_TRUCK_GAP
-	if wait > 0.0:
-		await get_tree().create_timer(wait).timeout
-		if not is_inside_tree():
-			return
 	var rc := _footprint_center(grid.object_cells(state.receiving_object))
-	_drive_truck(rc.z, Color("#7F8C8D"), "Tedarik", "")
+	_queue_truck({"door_z": rc.z, "color": Color("#7F8C8D"), "title": "Tedarik",
+		"carrier_id": "", "load_ramp": "", "on_done": Callable()})
+
+
+## Araçlar tek bir yükleme yolunu ve kapı alanını paylaşır; tüm gelişler FIFO kuyruğundan geçer.
+func _queue_truck(job: Dictionary) -> void:
+	_truck_jobs.append(job)
+	if not _truck_dispatching:
+		call_deferred("_dispatch_next_truck")
+
+
+func _dispatch_next_truck() -> void:
+	if _truck_dispatching or _truck_jobs.is_empty() or not is_inside_tree():
+		return
+	_truck_dispatching = true
+	var job: Dictionary = _truck_jobs.pop_front()
+	var on_done: Callable = job["on_done"]
+	var carrier_id := str(job["load_ramp"])
+	var vehicle_color: Color = job["color"]
+	if carrier_id != "":
+		_ramp_loading[carrier_id] = true
+	await _drive_truck(float(job["door_z"]), vehicle_color, str(job["title"]),
+		str(job["carrier_id"]), str(job["load_ramp"]), on_done)
+	if not is_inside_tree():
+		return
+	_truck_dispatching = false
+	if not _truck_jobs.is_empty():
+		call_deferred("_dispatch_next_truck")
 
 
 ## Kamyon güneydeki yoldan sahaya girer, kapının hizasında döner, geri geri kapıya yanaşır.
@@ -1159,6 +1221,7 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String, load_ra
 	out.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
 	out.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	out.tween_callback(truck.queue_free)
+	await out.finished
 
 
 ## Kişiyi yürüterek hedefe götürür (yüzü yürüdüğü yöne döner).
@@ -1316,7 +1379,15 @@ func _handle_events() -> void:
 					_spawn_truck(e["carrier_id"])
 					_show_message("%s kamyonu geldi, rampada paket yoktu" % cname, 3.0)
 			"automation_bought":
+				if str(e["id"]) == Automation.CHARGER:
+					for charger_id: int in grid.objects_of_kind("charger"):
+						_refresh_visual(charger_id)
 				_refresh_ui()
+			"campaign_started":
+				_show_message("%s başladı: %d gün, ürünlerde %%%d indirim ve sipariş akışında artış" % [
+					str(e["name"]), int(e["duration_days"]), roundi(float(e["discount"]) * 100.0)], 6.0)
+			"advertising_started":
+				_show_message("%s başladı · %d gün" % [str(e["name"]), int(e["duration_days"])], 5.0)
 			"robot_staged":
 				var so: Order = state.orders.get(e["order_id"])
 				if so != null and not Automation.PACKER in state.automation:
@@ -1416,7 +1487,9 @@ func _sync_robots(delta: float) -> void:
 	if tables.is_empty() or stagings.is_empty():
 		return
 	var table_pos := _object_center(tables[0])
-	var stage_pos := _object_center(stagings[0])
+	var stage_cell := grid.access_cell(stagings[0])
+	var stage_center := Agent.center(stage_cell)
+	var stage_pos := Vector3(stage_center.x, 0, stage_center.y)
 	var want := {
 		"tape": Automation.TAPE in state.automation, "label": Automation.LABEL in state.automation,
 		"picker": Automation.PICKER in state.automation, "packer": Automation.PACKER in state.automation,
@@ -1465,37 +1538,32 @@ func _object_center(id: int) -> Vector3:
 ## Toplayıcı robotun yolu: iş yoksa bekleme alanında; toplarken siparişin raflarını sırayla dolaşıp
 ## döner; koli dizerken mal kabulden rafa gider.
 func _move_picker(robot: Node3D, home: Vector3, delta: float) -> void:
-	var j: Dictionary = state.robots["picker"]
+	var job: Dictionary = state.robots["picker"]
 	var target := home
 	var carrying := 0
-	if not j.is_empty():
-		var stops: Array[Vector3] = [home]
-		if str(j["type"]) == "pick":
-			var cart: Dictionary = j["cart"]
-			for pid: String in cart:
-				var shelves := state.shelves_for(pid)
-				if shelves.is_empty():
-					shelves = state.shelves.keys().filter(func(sid: int) -> bool: return state.shelves[sid].product_id == pid)
-				if not shelves.is_empty():
-					stops.append(Vector3(Agent.center(grid.access_cell(shelves[0])).x, 0, Agent.center(grid.access_cell(shelves[0])).y))
-		else:
-			var rec := grid.objects_of_kind("receiving")
-			if not rec.is_empty():
-				stops.append(_object_center(rec[0]))
-			var tgt := state.putaway_target(str(j["carton"]["product_id"]))
-			if tgt >= 0:
-				var ac := Agent.center(grid.access_cell(tgt))
-				stops.append(Vector3(ac.x, 0, ac.y))
-		stops.append(home)
-		# Kesirli ilerleme: hedef her karede biraz ilerler, robot dakikada bir sıçrayıp durmaz.
-		var t := Automation.progress_smooth(state, "picker") * float(stops.size() - 1)
-		var seg := mini(int(t), stops.size() - 2)
-		target = stops[seg].lerp(stops[seg + 1], t - seg)
-		carrying = clampi(int(t), 0, 3) if str(j["type"]) == "pick" else 1
+	if job.is_empty():
+		_picker_route_key = ""
+		_picker_route.clear()
+	else:
+		var key := _picker_job_key(job)
+		if key != _picker_route_key:
+			_picker_route_key = key
+			_picker_route = _build_picker_route(job)
+		if _picker_route.size() > 1:
+			var progress := Automation.progress_smooth(state, "picker")
+			var distance := progress * float(_picker_route.size() - 1)
+			var segment := mini(int(distance), _picker_route.size() - 2)
+			var from := Agent.center(_picker_route[segment])
+			var to := Agent.center(_picker_route[segment + 1])
+			target = Vector3(from.x, 0, from.y).lerp(Vector3(to.x, 0, to.y), distance - float(segment))
+			if str(job["type"]) == "pick":
+				carrying = clampi(int(progress * 4.0), 0, 3)
+			else:
+				carrying = 1
 	var dir := target - robot.position
 	if dir.length() > 0.02:
 		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 8.0))
-	robot.position = robot.position.lerp(target, minf(1.0, delta * 10.0))
+	robot.position = target
 	var stack: Node3D = robot.get_node("Body/Stack")
 	if stack.get_child_count() != carrying:
 		for c in stack.get_children():
@@ -1503,6 +1571,49 @@ func _move_picker(robot: Node3D, home: Vector3, delta: float) -> void:
 		for i in carrying:
 			Props.carton(stack, Vector3(0.24, 0.16, 0.22), Vector3(-0.13 + (i % 2) * 0.26, 0.08 + (i / 2) * 0.17, 0))
 
+
+func _picker_job_key(job: Dictionary) -> String:
+	if str(job.get("type", "")) == "pick":
+		var products: Array[String] = []
+		for pid: String in job["cart"]:
+			products.append(pid)
+		products.sort()
+		return "pick:%d:%s" % [int(job["order"]), ",".join(PackedStringArray(products))]
+	return "putaway:%s" % str(job["carton"]["product_id"])
+
+
+func _build_picker_route(job: Dictionary) -> Array[Vector2i]:
+	var route: Array[Vector2i] = []
+	var staging := grid.objects_of_kind("staging")
+	if staging.is_empty():
+		return route
+	var home := grid.access_cell(staging[0])
+	route.append(home)
+	var current := home
+	var stops: Array[Vector2i] = []
+	if str(job["type"]) == "pick":
+		var cart: Dictionary = job["cart"]
+		for pid: String in cart:
+			var shelves := state.shelves_for(pid)
+			if not shelves.is_empty():
+				stops.append(grid.access_cell(shelves[0]))
+	else:
+		var receiving := grid.objects_of_kind("receiving")
+		if not receiving.is_empty():
+			stops.append(grid.access_cell(receiving[0]))
+		var target_shelf := state.putaway_target(str(job["carton"]["product_id"]))
+		if target_shelf >= 0:
+			stops.append(grid.access_cell(target_shelf))
+	stops.append(home)
+	for destination: Vector2i in stops:
+		var path := grid.find_path(current, destination)
+		if path.is_empty():
+			var fallback: Array[Vector2i] = [home]
+			return fallback
+		for index in range(1, path.size()):
+			route.append(path[index])
+		current = destination
+	return route
 
 ## Bekleme alanında robotun bıraktığı (paketlenmeyi bekleyen) sepet sayısı kadar kutu.
 func _refresh_staging(id: int) -> void:
@@ -1564,7 +1675,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var rcell := _cell_at(mb.position)
 			if rcell.x < 0 or _cam.consume_drag():
 				return
-			var rid := grid.object_at(rcell)
+			var rid := _rack_id_for_click(rcell)
 			if rid >= 0 and grid.objects[rid]["kind"] == "rack":
 				_play_click(rcell, true)
 
@@ -1581,10 +1692,21 @@ func _cell_at(screen_pos: Vector2) -> Vector2i:
 
 
 func _play_click(cell: Vector2i, right := false) -> void:
-	var id := grid.object_at(cell)
+	if state.player.is_moving():
+		if not _queued_world_clicks.is_empty():
+			var last_click: Dictionary = _queued_world_clicks.back()
+			if last_click["cell"] == cell and bool(last_click["right"]) == right:
+				return
+		if _queued_world_clicks.size() >= MAX_QUEUED_WORLD_CLICKS:
+			_show_message("Tıklama kuyruğu dolu — biraz bekleyip tekrar dene")
+			return
+		_queued_world_clicks.append({"cell": cell, "right": right})
+		return
+	var id := _rack_id_for_click(cell)
 	var target := cell
 	_pending = {}
 	if id >= 0 and grid.objects[id]["kind"] == "office":
+		_queued_world_clicks.clear()
 		_open_management()
 		return
 	if id >= 0:
@@ -1614,6 +1736,19 @@ func _play_click(cell: Vector2i, right := false) -> void:
 		_on_player_arrived()
 
 
+## Rafın kendi hücresine ya da hemen yanındaki boş karoya tıklamak rafı seçer.
+func _rack_id_for_click(cell: Vector2i) -> int:
+	var id := grid.object_at(cell)
+	if id >= 0:
+		return id
+	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var neighbor := cell + offset
+		id = grid.object_at(neighbor)
+		if id >= 0 and grid.objects[id]["kind"] == "rack":
+			return id
+	return -1
+
+
 func _on_putback_excess() -> void:
 	var n := state.put_back_excess()
 	if n > 0:
@@ -1626,6 +1761,7 @@ func _on_putback_excess() -> void:
 func _on_release_order() -> void:
 	if state.release_order():
 		_pending = {}
+		_queued_world_clicks.clear()
 		_show_message("Sipariş bırakıldı — sepetteki ürünler rafına kondu", 3.0)
 	_refresh_ui()
 
@@ -1640,6 +1776,8 @@ func _go_to_table() -> void:
 
 func _on_player_arrived() -> void:
 	if _pending.is_empty():
+		if not _queued_world_clicks.is_empty():
+			call_deferred("_play_next_queued_click")
 		return
 	var job := _pending
 	_pending = {}
@@ -1682,6 +1820,19 @@ func _on_player_arrived() -> void:
 			else:
 				_show_message("Koli bu rafa uymuyor — ürünün rafına götür")
 	_refresh_ui()
+	if _modal.visible or _management.visible or _pause.visible:
+		_queued_world_clicks.clear()
+	elif not _queued_world_clicks.is_empty():
+		call_deferred("_play_next_queued_click")
+
+
+func _play_next_queued_click() -> void:
+	if state.player.is_moving() or _modal.visible or _management.visible or _pause.visible:
+		return
+	if _queued_world_clicks.is_empty():
+		return
+	var click: Dictionary = _queued_world_clicks.pop_front()
+	_play_click(click["cell"], bool(click["right"]))
 
 
 ## Mal kabulde: elde koli varsa geri bırak; yoksa rafı hazır ilk koliyi al ve rafına yürü.
@@ -1800,7 +1951,45 @@ func _on_select_order(id: int) -> void:
 			_show_message("%s için stok yetersiz — sipariş stok bekliyor" % o.display_code(), 4.0)
 		else:
 			_show_message("%s hazırlanıyor — sarı işaretli raflardan topla, sonra masaya git" % o.display_code(), 4.0)
+	elif state.player.cart_units() > 0:
+		_show_message("Sepette ürün var — siparişi değiştirmeden önce tamamla ya da siparişi bırak", 4.0)
+	elif state.orders.has(id) and (state.orders[id].picker > 0 or state.orders[id].packer > 0):
+		_show_message("Bu sipariş bir çalışan tarafından hazırlanıyor", 4.0)
 	_refresh_ui()
+
+
+func _toggle_orders_panel() -> void:
+	_orders.visible = not _orders.visible
+	_orders_quick.visible = not _orders.visible
+	_table_quick.visible = not _orders.visible
+	_orders_toggle.text = "%s · %d açık" % ["Sipariş panelini gizle" if _orders.visible else "Sipariş panelini aç", state.open_order_count()]
+
+
+func _refresh_orders_quick() -> void:
+	if _orders_toggle == null:
+		return
+	_orders_toggle.text = "%s · %d açık" % ["Sipariş panelini gizle" if _orders.visible else "Sipariş panelini aç", state.open_order_count()]
+	if _orders_quick == null:
+		return
+	var active := state.active_order()
+	_orders_quick.text = "Seçili %s · başka sipariş seç" % active.display_code() if active != null else "Sıradaki siparişi seç"
+	_table_quick.disabled = active == null
+
+
+func _quick_select_order() -> void:
+	var candidates: Array[Order] = []
+	for o: Order in state.panel_orders():
+		if o.status in [Order.Status.NEW, Order.Status.PICKING] and o.picker != Automation.ROBOT and o.packer == 0:
+			candidates.append(o)
+	if candidates.is_empty():
+		_show_message("Seçilebilecek sipariş yok")
+		return
+	var next_index := 0
+	for i in candidates.size():
+		if candidates[i].id == state.active_order_id:
+			next_index = (i + 1) % candidates.size()
+			break
+	_on_select_order(candidates[next_index].id)
 
 
 func _on_courier(id: int) -> void:
@@ -1906,6 +2095,10 @@ func _on_info_closed() -> void:
 
 
 func _on_zone_bought(_id: String) -> void:
+	_rebuild_floor()
+	_cam.bounds = Rect2(Vector2(-12, -4), Vector2(grid.size) + Vector2(22, 8))
+	_building.rebuild()
+	_aisles_dirty = true
 	_handle_events()
 	_refresh_ui()
 

@@ -43,9 +43,11 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		orders.append(o.to_dict())
 	return {
 		"version": VERSION, "game_version": game_version(), "saved_at": saved_at,
+		"product_prices": gs.product_prices.duplicate(),
 		"clock": gs.clock.to_dict(),
 		# RNG durumu 64 bit; JSON sayısı (double) bunu bozar, metin olarak saklanır.
 		"rng": {"seed": str(gs.rng.seed), "state": str(gs.rng.state)},
+		"hire_rng": {"seed": str(gs.hire_rng.seed), "state": str(gs.hire_rng.state)},
 		"next_order_id": gs.generator.next_id,
 		"grid": gs.grid.to_dict(), "shelves": shelves, "player": gs.player.to_dict(),
 		"level": gs.level, "xp": gs.xp, "money": gs.money, "stars": gs.stars,
@@ -55,9 +57,13 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
 		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
+		"robot_energy": gs.robot_energy.duplicate(),
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
 		"profile": gs.profile.to_dict(), "tutorial": gs.tutorial_step,
-		"goals": gs.goals.duplicate(true),
+		"goals": gs.goals.duplicate(true), "workers": gs.workers.duplicate(true),
+		"candidates": gs.worker_candidates.duplicate(true),
+		"worker_jobs": gs.worker_jobs.duplicate(true), "next_worker_id": gs.next_worker_id,
+		"active_marketing_id": gs.active_marketing_id, "marketing_days_left": gs.marketing_days_left,
 	}
 
 
@@ -159,9 +165,9 @@ static func migrate(d: Dictionary) -> Dictionary:
 
 ## Biçim 0: çalışan, tedarik ve seviye sistemlerinden önceki kayıt (sürüm alanı yok).
 static func _migrate_0_to_1(d: Dictionary) -> Dictionary:
-	var defaults := {"saved_at": 0, "workers": [], "candidates": [], "next_worker_id": 1,
+	var defaults := {"saved_at": 0, "workers": [], "candidates": [], "worker_jobs": {}, "next_worker_id": 1,
 		"supply": [], "receiving": [], "receiving_object": -1, "level": 1, "xp": 0,
-		"active_order_id": -1, "conveyor": []}
+		"active_order_id": -1, "conveyor": [], "active_marketing_id": "", "marketing_days_left": 0}
 	for k: String in defaults:
 		if not d.has(k):
 			d[k] = defaults[k]
@@ -305,14 +311,21 @@ static func _is_vec(v: Variant, n: int) -> bool:
 static func _build(data: GameData, d: Dictionary) -> GameState:
 	var gs := GameState.new()
 	gs.data = data
+	var saved_prices: Dictionary = d.get("product_prices", {})
+	for pid: String in data.product_order:
+		gs.product_prices[pid] = int(saved_prices.get(pid, data.product_price(pid)))
 	gs.clock = GameClock.new(data)
 	gs.clock.load_dict(d["clock"])
 	gs.rng.seed = str(d["rng"]["seed"]).to_int()
 	gs.rng.state = str(d["rng"]["state"]).to_int()
+	var hire_rng: Dictionary = d.get("hire_rng", d["rng"])
+	gs.hire_rng.seed = str(hire_rng["seed"]).to_int()
+	gs.hire_rng.state = str(hire_rng["state"]).to_int()
 	gs.generator = OrderGenerator.new(data)
 	gs.generator.next_id = int(d["next_order_id"])
 	gs.grid = WarehouseGrid.from_dict(d["grid"])
-	if gs.grid.size != WarehouseGrid.HALL_SIZE:
+	gs.grid.ensure_zones(data.zones.values())
+	if gs.grid.size.x != WarehouseGrid.HALL_SIZE.x or gs.grid.size.y < WarehouseGrid.HALL_SIZE.y:
 		return null   # eski serbest inşa düzeni: yeni salona taşınamaz
 	# Eski kayıtlarda masa kuzeyden kullanılıyordu (köken (6, 11), rot 2): aynı karelerde güneye çevir.
 	for tid in gs.grid.objects_of_kind("table"):
@@ -356,6 +369,17 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	for c: Dictionary in d["receiving"]:
 		gs.receiving.append({"product_id": str(c["product_id"]), "units": int(c["units"])})
 	gs.receiving_object = int(d["receiving_object"])
+	if gs.grid.objects.has(gs.receiving_object):
+		var receiving: Dictionary = gs.grid.objects[gs.receiving_object]
+		if receiving["origin"] == Vector2i(17, 0) and gs.data.carriers.has("kargola"):
+			gs.grid.move(gs.receiving_object, GameState.RECEIVING_CELL, 0)
+	for cid in gs.data.carrier_order:
+		if not gs.ramp_objects.has(cid) or not gs.grid.objects.has(int(gs.ramp_objects.get(cid, -1))):
+			var ramp_id := gs.grid.place("ramp", GameState.RAMP_CELLS[cid], 0)
+			if ramp_id >= 0:
+				gs.ramp_objects[cid] = ramp_id
+			if not gs.ramps.has(cid):
+				gs.ramps[cid] = []
 	gs.auto_supply = bool(d.get("auto_supply", false))
 	gs.day_seq = int(d.get("day_seq", 0))
 	gs.profile = Profile.from_dict(d.get("profile", {}))
@@ -375,25 +399,40 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	for k: String in d["day_stats"]:
 		gs.day_stats[k] = int(d["day_stats"][k])
 	# Eski kayıtlarda bahşiş, hedef ödülü ve faiz satırları yok.
-	for k: String in ["tips", "goal_rewards", "interest"]:
+	for k: String in ["tips", "goal_rewards", "interest", "marketing"]:
 		if not gs.day_stats.has(k):
 			gs.day_stats[k] = 0
 	# Günlük hedefler: eski ya da bozuk kayıtta günün hedefleri yeniden üretilir.
 	gs.goals = DailyGoals.from_save(d.get("goals"))
+	gs.active_marketing_id = str(d.get("active_marketing_id", ""))
+	gs.marketing_days_left = maxi(0, int(d.get("marketing_days_left", 0)))
 	if gs.goals.is_empty():
 		gs.goals = DailyGoals.make(data, gs.clock.day(), gs.level)
 	for a: Variant in d.get("automation", []):
 		gs.automation.append(str(a))
+	for worker: Dictionary in d.get("workers", []):
+		gs.workers.append(_load_worker(worker, true))
+	for candidate: Dictionary in d.get("candidates", []):
+		gs.worker_candidates.append(_load_worker(candidate, false))
+	if gs.worker_candidates.is_empty() and gs.workers.is_empty():
+		WorkerSystem.make_candidates(gs)
+	var saved_jobs: Dictionary = d.get("worker_jobs", {})
+	for key: Variant in saved_jobs:
+		gs.worker_jobs[int(key)] = _load_worker_job(saved_jobs[key])
+	gs.next_worker_id = int(d.get("next_worker_id", 1))
 	var rb: Dictionary = d.get("robots", {})
 	for k: String in ["picker", "packer"]:
 		gs.robots[k] = _load_robot_job(rb.get(k, {}))
-	# Çalışan sistemi kaldırıldı: eski kayıtta çalışanların tuttuğu siparişler serbest kalır.
+	var energy: Dictionary = d.get("robot_energy", {})
+	for k: String in ["picker", "packer"]:
+		gs.robot_energy[k] = clampf(float(energy.get(k, 100.0)), 0.0, 100.0)
+	# Eski kayıtta iş durumu olmayan çalışan siparişlerini serbest bırak.
 	for o: Order in gs.orders.values():
-		if o.picker > 0:
+		if o.picker > 0 and not gs.worker_jobs.has(o.picker):
 			o.picker = 0
 			if o.status == Order.Status.PICKING:
 				o.status = Order.Status.NEW
-		if o.packer > 0:
+		if o.packer > 0 and not gs.worker_jobs.has(o.packer):
 			o.packer = 0
 			if o.status == Order.Status.PACKING:
 				o.status = Order.Status.NEW
@@ -427,8 +466,50 @@ static func _load_robot_job(v: Variant) -> Dictionary:
 		for pid: String in j["cart"]:
 			cart[pid] = int(j["cart"][pid])
 		out["cart"] = cart
+	if j.has("allocations"):
+		var allocations: Array[Dictionary] = []
+		var order_ids: Array[int] = []
+		for allocation: Dictionary in j["allocations"]:
+			var items := {}
+			for pid: String in allocation.get("items", {}):
+				items[pid] = int(allocation["items"][pid])
+			var order_id := int(allocation["order_id"])
+			allocations.append({"order_id": order_id, "items": items})
+			order_ids.append(order_id)
+		out["allocations"] = allocations
+		out["orders"] = order_ids
 	if j.has("carton"):
 		out["carton"] = {"product_id": str(j["carton"]["product_id"]), "units": int(j["carton"]["units"])}
+	return out
+
+
+static func _load_worker(v: Dictionary, employed: bool) -> Dictionary:
+	var out := v.duplicate(true)
+	for key: String in ["picker_skill", "packer_skill", "salary", "hire_cost", "mastery", "jobs_completed"]:
+		if out.has(key):
+			out[key] = int(out[key])
+	if employed and out.has("id"):
+		out["id"] = int(out["id"])
+	if out.has("name"):
+		out["name"] = str(out["name"])
+	if out.has("role"):
+		out["role"] = str(out["role"])
+	return out
+
+
+static func _load_worker_job(v: Variant) -> Dictionary:
+	if not v is Dictionary:
+		return {}
+	var out: Dictionary = (v as Dictionary).duplicate(true)
+	for key: String in ["order", "left", "total"]:
+		if out.has(key):
+			out[key] = int(out[key])
+	if out.has("type"):
+		out["type"] = str(out["type"])
+	if out.has("cart"):
+		var cart: Dictionary = out["cart"]
+		for pid: String in cart.keys():
+			cart[pid] = int(cart[pid])
 	return out
 
 
@@ -457,4 +538,25 @@ static func _check_consistency(gs: GameState) -> String:
 		var j: Dictionary = gs.robots[k]
 		if j.has("order") and not gs.orders.has(int(j["order"])):
 			gs.robots[k] = {}
+			continue
+		for allocation: Dictionary in j.get("allocations", []):
+			if not gs.orders.has(int(allocation["order_id"])):
+				gs.robots[k] = {}
+				break
+	for worker_id: int in gs.worker_jobs.keys():
+		var job: Dictionary = gs.worker_jobs[worker_id]
+		var employed := false
+		for worker: Dictionary in gs.workers:
+			if int(worker["id"]) == worker_id:
+				employed = true
+				break
+		if not employed or not gs.orders.has(int(job.get("order", -1))):
+			var order: Order = gs.orders.get(int(job.get("order", -1)))
+			if order != null and order.picker == worker_id:
+				order.picker = 0
+				order.status = Order.Status.NEW
+			if order != null and order.packer == worker_id:
+				order.packer = 0
+				order.status = Order.Status.NEW
+			gs.worker_jobs.erase(worker_id)
 	return ""

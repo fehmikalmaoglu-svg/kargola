@@ -60,7 +60,7 @@ func _init(game_state: GameState) -> void:
 	brand.add_theme_constant_override("separation", 7)
 	brand.add_child(_center(Icon.make("box", 28)))
 	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", -4)
+	bv.add_theme_constant_override("separation", 1)
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
 	_brand = UiStyle.label("Kargola", 19, UiStyle.TEXT, true)
 	_brand.mouse_filter = Control.MOUSE_FILTER_PASS

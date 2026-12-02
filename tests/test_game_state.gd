@@ -27,9 +27,36 @@ func _pack(s: GameState, o: Order) -> bool:
 func test_new_game_layout() -> bool:
 	var s := GameState.new_game(data, 1)
 	assert_eq(s.grid.objects_of_kind("rack").size(), 5, "5 raf")
-	assert_eq(s.grid.objects_of_kind("ramp").size(), 3, "3 rampa")
+	assert_eq(s.grid.objects_of_kind("ramp").size(), 4, "4 rampa")
 	assert_true(s.grid.unreachable_objects(s.player.cell).is_empty(), "başlangıçta her şeye yol var")
 	assert_eq(s.money, data.bal_int("start_money"), "başlangıç parası")
+	return true
+
+
+func test_expandable_warehouse_zone_unlocks_build_space() -> bool:
+	var s := GameState.new_game(data, 81)
+	assert_true(s.grid.size.y > WarehouseGrid.HALL_SIZE.y, "gridi genişleme alanlarını içerir")
+	assert_eq(s.can_buy_zone("packing_annex"), "level", "seviye koşulu uygulanır")
+	s.level = int(data.zones["packing_annex"]["level"])
+	s.money = int(data.zones["packing_annex"]["price"])
+	assert_eq(s.buy_zone("packing_annex"), "ok", "bölge satın alınır")
+	assert_true(s.grid.is_unlocked(Vector2i(1, 13)), "satın alınan alan açılır")
+	assert_true(s.grid.can_place("rack", Vector2i(2, 14), 0) != WarehouseGrid.PlaceResult.LOCKED_ZONE, "yeni alana raf konabilir")
+	return true
+
+
+func test_advertising_cost_duration_and_demand_factor() -> bool:
+	var s := GameState.new_game(data, 17)
+	var plan: Dictionary = data.marketing_plans[0]
+	var before := s.money
+	assert_eq(s.start_advertising(str(plan["id"])), "ok", "reklam başlatılır")
+	assert_eq(s.money, before - int(plan["price"]), "reklam peşin ödenir")
+	assert_eq(s.day_stats["marketing"], int(plan["price"]), "gider gün raporuna yazılır")
+	assert_eq(s.marketing_interval_factor(), float(plan["order_interval_factor"]), "sipariş aralığı kısalır")
+	assert_eq(s.start_advertising(str(plan["id"])), "active", "etkin reklam üst üste başlatılamaz")
+	s.clock.day_over = true
+	s.start_next_day()
+	assert_eq(s.marketing_days_left, int(plan["duration_days"]) - 1, "süre gün geçişinde azalır")
 	return true
 
 
@@ -60,6 +87,7 @@ func test_same_seed_same_day() -> bool:
 
 func test_full_flow_pays_at_truck() -> bool:
 	var s := GameState.new_game(data, 3)
+	s.stars = 5.0
 	_run_minutes(s, 10)
 	var o: Order = s.sorted_orders()[0]
 	assert_eq(o.carrier_id, "marti", "seviye 1: Martı")
@@ -85,6 +113,7 @@ func test_full_flow_pays_at_truck() -> bool:
 
 func test_late_delivery_pays_less_and_drops_star() -> bool:
 	var s := GameState.new_game(data, 3)
+	s.stars = 3.0
 	_run_minutes(s, 10)
 	var o: Order = s.sorted_orders()[0]
 	o.deadline = s.clock.minute + 1   # kamyondan önce süresi dolsun
@@ -97,6 +126,54 @@ func test_late_delivery_pays_less_and_drops_star() -> bool:
 	assert_true(Delivery.payout(data, o, pickup) < o.value(data), "daha az para")
 	assert_true(s.stars < stars0, "yıldız düştü")
 	assert_eq(s.day_stats["late"], 1, "geciken sayıldı")
+	return true
+
+
+func test_product_price_bounds_and_order_price_snapshot() -> bool:
+	var s := GameState.new_game(data, 19)
+	var pid := "earbuds"
+	var base := data.product_price(pid)
+	var order := Order.new()
+	order.items[pid] = 2
+	order.item_prices[pid] = base
+	assert_true(s.set_product_price(pid, base * 5), "fiyat ayarlanır")
+	assert_eq(s.product_price(pid), base * 2, "fiyat üst sınırda tutulur")
+	assert_eq(order.value(data), base * 2, "açık sipariş eski fiyatı korur")
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(s, 2))
+	var restored := SaveGame.from_dict(data, d)
+	assert_true(restored["ok"], "fiyatlı kayıt yüklenir")
+	assert_eq((restored["state"] as GameState).product_price(pid), base * 2, "yeni fiyat kayıtta kalır")
+	return true
+
+
+func test_kargola_carrier_unlock_and_courier_fee() -> bool:
+	var s := GameState.new_game(data, 21)
+	s.level = 3
+	assert_true(s.unlocked_carriers().has("kargola"), "kendi kargom seviye 3'te açılır")
+	var order := Order.new()
+	order.id = 5001
+	order.carrier_id = "kargola"
+	order.status = Order.Status.AT_RAMP
+	order.items["earbuds"] = 1
+	s.orders[order.id] = order
+	s.ramps["kargola"].append(order.id)
+	var cash_before := s.money
+	assert_true(s.call_courier(order.id), "kendi kargomda kurye çağrılır")
+	assert_eq(s.money - cash_before, Delivery.payout(data, order, s.clock.minute) - 30, "kendi kurye ücreti indirimli")
+	return true
+
+
+func test_calendar_campaign_changes_flow_and_prices() -> bool:
+	var s := GameState.new_game(data, 22)
+	s.clock.minute = 9 * GameClock.MINUTES_PER_DAY + s.clock.day_start
+	var campaign := s.active_campaign()
+	assert_eq(campaign["id"], "black_friday", "Kara Cuma takvime göre açılır")
+	assert_eq(s.campaign_product_prices()["earbuds"], roundi(s.product_price("earbuds") * 0.9), "kampanya fiyatı uygulanır")
+	var saved := SaveGame.parse(data, SaveGame.to_json(s, 2))
+	assert_true(saved["ok"], "kampanya gününde kayıt yüklenir")
+	assert_eq((saved["state"] as GameState).active_campaign()["id"], "black_friday", "yüklemede takvim kampanyası sürer")
+	s.clock.minute = 12 * GameClock.MINUTES_PER_DAY + s.clock.day_start
+	assert_true(s.active_campaign().is_empty(), "kampanya bitiş gününde kapanır")
 	return true
 
 
@@ -178,7 +255,8 @@ func test_floor_conveyor_layout() -> bool:
 	assert_eq(belts.size(), 1, "yatay bant var")
 	for x in range(7, 15):
 		assert_false(s.grid.is_walkable(Vector2i(x, 11)), "bant (%d,11) yürünmez" % x)
-	assert_eq(s.grid.size, WarehouseGrid.HALL_SIZE, "sabit salon")
+	assert_eq(s.grid.size.x, WarehouseGrid.HALL_SIZE.x, "salon genişliği")
+	assert_true(s.grid.size.y >= WarehouseGrid.HALL_SIZE.y, "salon başlangıç yüksekliği")
 	assert_eq(s.grid.objects_of_kind("office").size(), 1, "ofis var")
 	assert_eq(s.grid.objects_of_kind("sorter").size(), 1, "ayırıcı var")
 	assert_eq(s.shelves.size(), GameState.START_RACK_COUNT, "başlangıç rafları")
