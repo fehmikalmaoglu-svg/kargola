@@ -221,7 +221,7 @@ oyuncu yıldız 0'da borç sarmalında, nedenini anlamıyor.
 | 2 | ✅ **Robot yıpranması ve bakım:** güvenilirlik her gün düşer, arıza işi durdurur; bakımı "tamirci" çalışan ya da para yapar | 1, 2 | Orta | [OpenTTD servis](https://wiki.openttd.org/en/Manual/Servicing) |
 | 3 | ✅ **Robotun yapamadığı siparişler:** kırılgan/değerli/VIP siparişi yalnız usta çalışan yapar, ödemesi yüksek | 2 | Küçük | — |
 | 4 | ✅ **Haftalık iki seçenekli yükseltme** | 1 | Küçük | Mini Motorways |
-| 5 | **Ar-Ge ağacı, katlanan maliyet** (hız, kapasite, yeni robot) | 1 | Büyük | [Automation forum](https://discourse.automationgame.com/t/common-problem-of-nearly-all-business-tycoon-games/2919) |
+| 5 | ✅ **Ar-Ge ağacı, katlanan maliyet** (hız, kapasite, yeni robot) | 1 | Büyük | [Automation forum](https://discourse.automationgame.com/t/common-problem-of-nearly-all-business-tycoon-games/2919) |
 | 6 | Çalışan eğitim yuvaları (hızlı toplama, hasarsız paket, tamir) | 1, 2 | Orta | Two Point Hospital |
 | 7 | Dalga toplama: siparişler kamyon saatine göre dalga halinde salınır | 1 | Orta | depo pratiği |
 | 8 | Sayım ve fire: stok sapar, sayımı çalışan yapar | 1, 2, 3 | Orta | depo pratiği |

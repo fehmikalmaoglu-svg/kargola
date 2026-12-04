@@ -16,7 +16,7 @@ Write-Host "Kargola $version (Erken Erişim)"
 
 if (-not $SkipTests) {
     $env:GODOT = $Godot
-    & "$PSScriptRootun_tests.ps1" -Scene
+    & "$PSScriptRoot\run_tests.ps1" -Scene
     if ($LASTEXITCODE -ne 0) { throw "Testler ya da sahne denetimleri başarısız" }
 }
 
