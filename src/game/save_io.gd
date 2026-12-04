@@ -15,6 +15,8 @@ static var BACKUP_PATH: String:
 	get: return prefix + ".bak.json"
 static var CORRUPT_PATH: String:
 	get: return prefix + ".corrupt.json"
+static var TEMP_PATH: String:
+	get: return prefix + ".tmp.json"
 
 ## Sahne yeniden yüklenirken taşınan istek (içe aktarılan metin ya da yeni oyun).
 static var pending_text := ""
@@ -33,17 +35,30 @@ static func now() -> int:
 	return int(Time.get_unix_time_from_system())
 
 
-## Önceki kaydı yedekleyip yenisini yazar.
+## Kaydı güvenli yazar: önce geçici dosyaya yazıp geri okuyarak doğrular, sonra eski kaydı
+## yedekler ve geçici dosyayı asıl adına taşır. Yazma yarıda kalırsa (çökme, disk dolu) asıl kayıt
+## bozulmaz. Asıl kayıt zaten bozuksa sağlam yedeğin üzerine yazılmaz.
 static func save_local(gs: GameState) -> bool:
 	var text := SaveGame.to_json(gs, now())
-	if FileAccess.file_exists(LOCAL_PATH):
-		DirAccess.copy_absolute(LOCAL_PATH, BACKUP_PATH)
-	var f := FileAccess.open(LOCAL_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(TEMP_PATH, FileAccess.WRITE)
 	if f == null:
 		push_warning("SaveIO: kayıt yazılamadı (%s)" % error_string(FileAccess.get_open_error()))
 		return false
 	f.store_string(text)
+	var write_error := f.get_error()
 	f.close()
+	if write_error != OK or FileAccess.get_file_as_string(TEMP_PATH) != text:
+		push_warning("SaveIO: kayıt doğrulanamadı (%s)" % error_string(write_error))
+		DirAccess.remove_absolute(TEMP_PATH)
+		return false
+	if FileAccess.file_exists(LOCAL_PATH) 			and SaveGame.parse(gs.data, FileAccess.get_file_as_string(LOCAL_PATH))["ok"]:
+		DirAccess.copy_absolute(LOCAL_PATH, BACKUP_PATH)
+	if DirAccess.rename_absolute(TEMP_PATH, LOCAL_PATH) != OK:
+		# Bazı sistemlerde var olan dosyanın üzerine taşınamaz: eskisini silip yeniden dene.
+		DirAccess.remove_absolute(LOCAL_PATH)
+		if DirAccess.rename_absolute(TEMP_PATH, LOCAL_PATH) != OK:
+			push_warning("SaveIO: kayıt yerine konamadı")
+			return false
 	return true
 
 

@@ -137,6 +137,7 @@ func _build_outside() -> void:
 	_plane(_outside, ROAD, Color("#4A4F57"), -0.012)
 	for i in 26:
 		Props.box(_outside, Vector3(1.0, 0.01, 0.12), Color("#F4F2EC"), Vector3(ROAD.position.x + 1.0 + i * 2.0, -0.006, ROAD.get_center().y))
+	_build_road_tunnels()
 	# Çöp konteynerleri (bina kuzeydoğusu) ve park etmiş araçlar (güney kaldırımı)
 	for i in 2:
 		var cx := gw - 3.0 + i * 1.6
@@ -215,6 +216,24 @@ func _build_parking() -> void:
 	_outside.add_child(sign)
 
 
+## Yoldaki iki tünel ağzı kamyonların sağa/sola dönüşle sahneden çıkışını tamamlar.
+func _build_road_tunnels() -> void:
+	var road_z := ROAD.get_center().y
+	var tunnel_len := 8.0
+	var tunnel_color := Color("#343A42")
+	for is_right in [false, true]:
+		var edge_x := ROAD.end.x if is_right else ROAD.position.x
+		var direction := 1.0 if is_right else -1.0
+		var center_x := edge_x + direction * tunnel_len * 0.5
+		_plane(_outside, Rect2(minf(edge_x, edge_x + direction * tunnel_len), road_z - 1.65, tunnel_len, 3.3), Color("#3E444C"), -0.01)
+		for side in [-1.0, 1.0]:
+			Props.box(_outside, Vector3(tunnel_len, 2.8, 0.16), tunnel_color, Vector3(center_x, 1.4, road_z + side * 1.57))
+		Props.box(_outside, Vector3(tunnel_len, 0.2, 3.3), tunnel_color, Vector3(center_x, 2.8, road_z))
+		for side in [-1.0, 1.0]:
+			Props.box(_outside, Vector3(0.28, 2.9, 0.28), Props.METAL_DARK, Vector3(edge_x, 1.45, road_z + side * 1.55))
+		Props.box(_outside, Vector3(0.28, 0.28, 3.4), Props.METAL_DARK, Vector3(edge_x, 2.9, road_z))
+
+
 func _object_center(id: int) -> Vector3:
 	var sum := Vector2.ZERO
 	var cells := grid.object_cells(id)
@@ -242,7 +261,7 @@ func _build_interior() -> void:
 		Props.box(_outside, Vector3(0.45, 1.8, 0.5), Color("#3D5A80").darkened(i * 0.04), Vector3(0.26, 0.9, 0.6 + i * 0.52))
 		Props.box(_outside, Vector3(0.02, 0.1, 0.06), Color("#C9CED6"), Vector3(0.5, 1.0, 0.6 + i * 0.52))
 	# Yangın tüpleri (model): batı duvarında ve mal kabulün yanında
-	for spot: Array in [[Vector3(0.2, 0, 3.0), 90.0], [Vector3(16.5, 0, 0.25), 0.0]]:
+	for spot: Array in [[Vector3(0.2, 0, 3.0), 90.0], [Vector3(12.0, 0, 12.1), 0.0]]:
 		var ext := ProductModels.load_fit("res://assets/models/fire_extinguisher.glb", 0.6)
 		if ext != null:
 			ext.position = spot[0]
@@ -258,12 +277,12 @@ func _build_interior() -> void:
 	for i in 3:
 		Props.cyl(_outside, 0.24, 0.8, barrels[i], Vector3(0.35, 0.4, 6.6 + i * 0.52), 12)
 	# Palet yığınları ve koliler
-	for spot: Vector3 in [Vector3(2.2, 0.72, 0.6), Vector3(14.0, 0.44, 0.6)]:
+	for spot: Vector3 in [Vector3(2.2, 0.72, 0.6)]:
 		var boxes := ProductModels.load_fit("res://assets/models/free_pack_boxes.glb", 1.15)
 		if boxes != null:
 			boxes.position = spot
 			_outside.add_child(boxes)
-	for spec: Array in [[Vector3(2.2, 0, 0.6), 5, 0], [Vector3(14.0, 0, 0.6), 3, 0], [Vector3(2.4, 0, 6.4), 7, 0]]:
+	for spec: Array in [[Vector3(2.2, 0, 0.6), 5, 0], [Vector3(2.4, 0, 6.4), 7, 0]]:
 		var base: Vector3 = spec[0]
 		var n: int = spec[1]
 		for k in n:
@@ -273,7 +292,7 @@ func _build_interior() -> void:
 	# Tedarik alanı yanında el arabası (model)
 	var truck := ProductModels.load_fit("res://assets/models/hand_truck.glb", 1.25, "", "res://assets/models/hand_truck_basecolor.png")
 	if truck != null:
-		truck.position = Vector3(20.4, 0, 1.0)
+		truck.position = Vector3(11.8, 0, 12.2)
 		truck.rotation_degrees.y = -60.0
 		_outside.add_child(truck)
 	# Yaya yolu: masanın önü boyunca sarı kesikli çizgi
@@ -284,7 +303,7 @@ func _build_interior() -> void:
 		var rc := _object_center(state.receiving_object)
 		var l := Props.label("TEDARİK", 64, false)
 		l.rotation_degrees.x = -90
-		l.position = Vector3(rc.x, 0.012, rc.z + 1.4)
+		l.position = Vector3(rc.x, 0.012, rc.z + 0.65)
 		l.modulate = Color(0.45, 0.36, 0.15, 0.65)
 		l.outline_size = 0
 		_outside.add_child(l)

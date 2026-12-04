@@ -54,7 +54,7 @@ func refresh() -> void:
 			_work_labels[worker_id].text = "Boşta"
 		else:
 			var pct := int((1.0 - float(job["left"]) / maxf(1.0, float(job["total"]))) * 100.0)
-			var task := "Topluyor" if job["type"] == WorkerSystem.PICKER else "Paketliyor"
+			var task := "Topluyor" if job["type"] == WorkerSystem.PICKER else ("Robot onarıyor" if job["type"] == WorkerSystem.TECHNICIAN else "Paketliyor")
 			_work_labels[worker_id].text = "%s · %%%d" % [task, pct]
 
 
@@ -98,9 +98,11 @@ func _rebuild() -> void:
 		role.add_item("Boşta", 0)
 		role.add_item("Toplayıcı", 1)
 		role.add_item("Paketleyici", 2)
-		role.selected = 1 if worker.get("role", "idle") == WorkerSystem.PICKER else (2 if worker.get("role", "idle") == WorkerSystem.PACKER else 0)
+		role.add_item("Teknisyen", 3)
+		role.selected = maxi(0, WorkerSystem.ROLES.find(str(worker.get("role", "idle"))))
+		role.tooltip_text = "Teknisyen yıpranan robotları parasız onarır (%%%d altına düşünce)." % roundi(state.data.bal_float("technician_repair_below") * 100.0)
 		var worker_id := int(worker["id"])
-		role.item_selected.connect(func(index: int) -> void: _assign(worker_id, ["idle", WorkerSystem.PICKER, WorkerSystem.PACKER][index]))
+		role.item_selected.connect(func(index: int) -> void: _assign(worker_id, WorkerSystem.ROLES[index]))
 		row.add_child(role)
 		var job: Dictionary = state.worker_jobs.get(worker_id, {})
 		var workload := UiStyle.label("Boşta", 11, UiStyle.TEXT_DIM)

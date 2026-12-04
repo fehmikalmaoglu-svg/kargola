@@ -10,6 +10,9 @@ const MODELS := {
 	"earbuds": {"path": "res://assets/models/headphones.glb", "mesh": "", "size": 0.2, "rot": 0.0},
 	"mug": {"path": "res://assets/models/cafe_cup.glb", "mesh": "Lowpoly Cup", "size": 0.15, "rot": -30.0},
 	"notebook": {"path": "res://assets/models/books_lowpoly.glb", "mesh": "BOOKS_01", "size": 0.24, "rot": 0.0},
+	"keyboard": {"path": "res://assets/kenney/furniture/computerKeyboard.obj", "mesh": "", "size": 0.4, "rot": 0.0},
+	"monitor": {"path": "res://assets/kenney/furniture/computerScreen.obj", "mesh": "", "size": 0.4, "rot": 0.0},
+	"coffee_machine": {"path": "res://assets/kenney/furniture/kitchenCoffeeMachine.obj", "mesh": "", "size": 0.4, "rot": 0.0},
 }
 const CATEGORY_COLORS := {
 	"electronics": Color("#4f7cac"),
@@ -43,9 +46,17 @@ static func make(data: GameData, pid: String) -> Node3D:
 static func _build(data: GameData, pid: String) -> Node3D:
 	if MODELS.has(pid):
 		var spec: Dictionary = MODELS[pid]
-		var ps := load(str(spec["path"])) as PackedScene
-		if ps != null:
-			var src := ps.instantiate() as Node3D
+		var resource := load(str(spec["path"]))
+		var src: Node3D
+		if resource is PackedScene:
+			src = (resource as PackedScene).instantiate() as Node3D
+		elif resource is Mesh:
+			var mesh_node := MeshInstance3D.new()
+			mesh_node.mesh = resource as Mesh
+			src = mesh_node
+		else:
+			src = null
+		if src != null:
 			var picked := src
 			if str(spec["mesh"]) != "":
 				var only := src.find_child(str(spec["mesh"]), true, false) as MeshInstance3D

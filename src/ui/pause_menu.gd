@@ -12,6 +12,7 @@ signal graphics_changed
 var _new_game: Button
 var _confirm_left := 0.0
 var _saved: Label
+var _licenses: LicensesScreen
 
 
 func _init() -> void:
@@ -54,6 +55,10 @@ func _init() -> void:
 	var opts := OptionsBox.new(true)
 	opts.graphics_changed.connect(graphics_changed.emit)
 	v.add_child(opts)
+	var licenses := UiStyle.button("Lisanslar", 14, "secondary")
+	licenses.custom_minimum_size = Vector2(0, 36)
+	licenses.pressed.connect(func() -> void: _licenses.open())
+	v.add_child(licenses)
 	v.add_child(UiStyle.hsep())
 	_new_game = UiStyle.button("", 14, "danger")
 	_new_game.custom_minimum_size = Vector2(0, 38)
@@ -66,9 +71,12 @@ func _init() -> void:
 	v.add_child(UiStyle.label("Esc: menüyü kapat · Çıkarken oyun kaydedilir", 11, UiStyle.TEXT_DIM))
 	v.add_child(UiStyle.label("Kargola %s — oyun geliştirilmeye devam ediyor, kayıtlar güncellemelerde korunur" % BuildInfo.text(), 11, UiStyle.TEXT_DIM))
 	_update_new_game_text()
+	_licenses = LicensesScreen.new()
+	add_child(_licenses)
 
 
 func open(last_saved: String) -> void:
+	_licenses.hide()
 	_saved.text = last_saved
 	_confirm_left = 0.0
 	_update_new_game_text()

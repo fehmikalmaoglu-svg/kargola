@@ -15,8 +15,9 @@ $version = (Select-String -Path "project.godot" -Pattern '^config/version="(.+)"
 Write-Host "Kargola $version (Erken Erişim)"
 
 if (-not $SkipTests) {
-    & $Godot --headless --path . --script res://tests/test_runner.gd
-    if ($LASTEXITCODE -ne 0) { throw "Testler başarısız" }
+    $env:GODOT = $Godot
+    & "$PSScriptRootun_tests.ps1" -Scene
+    if ($LASTEXITCODE -ne 0) { throw "Testler ya da sahne denetimleri başarısız" }
 }
 
 New-Item -ItemType Directory -Force "build\windows" | Out-Null

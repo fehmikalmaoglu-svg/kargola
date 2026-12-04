@@ -21,6 +21,8 @@ var zones: Dictionary = {}         # bölge id -> {"id","name","level","price"}
 var zone_order: Array[String] = []
 var campaigns: Array[Dictionary] = []
 var marketing_plans: Array[Dictionary] = []
+var upgrades: Array[Dictionary] = []   # haftalık yükseltme havuzu (Upgrades)
+var research: Array[Dictionary] = []   # Ar-Ge ağacı (Research)
 var piece_levels: Dictionary = {}  # inşa parçası -> açıldığı seviye
 
 
@@ -78,6 +80,10 @@ static func from_dict(d: Dictionary) -> GameData:
 		g.campaigns.append(campaign)
 	for plan: Dictionary in d.get("marketing_plans", []):
 		g.marketing_plans.append(plan)
+	for up: Dictionary in d.get("upgrades", []):
+		g.upgrades.append(up)
+	for node: Dictionary in d.get("research", []):
+		g.research.append(node)
 	g.piece_levels = d.get("piece_levels", {})
 	return g
 

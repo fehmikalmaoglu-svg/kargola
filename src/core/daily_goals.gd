@@ -29,7 +29,8 @@ static func target(data: GameData, kind: String, level: int) -> int:
 		INCOME:
 			return data.bal_int("goal_income_base") + data.bal_int("goal_income_step") * (level - 1)
 		_:
-			return data.bal_int("goal_no_late_min")
+			return mini(data.bal_int("goal_no_late_min") + data.bal_int("goal_no_late_step") * (level - 1),
+				data.bal_int("goal_on_time_max"))
 
 
 static func progress(stats: Dictionary, g: Dictionary) -> int:

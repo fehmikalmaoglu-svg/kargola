@@ -1,0 +1,163 @@
+# Kargola — değişiklik incelemesi ve sonraki plan (4 Aralık 2026)
+
+`oyun_yapilacaklar (1).xlsx` içindeki 30 madde için yapılan son değişikliklerin (d1bc677, 709582e ve
+commit'lenmemiş çalışma ağacı) incelemesi ve buna göre sıradaki iş planı. Ayrıntılı madde günlüğü
+`docs/oyun_yapilacaklar_plani.md` içinde duruyor; bu dosya yalnızca güncel durumu ve sırayı verir.
+
+## Doğrulananlar
+
+- `tools/run_tests.ps1`: 131 test, 4.281 doğrulama geçti.
+- `tools/verify_ui.gd`, `verify_save_flow.gd`, `verify_truck_load.gd` (gerçek sahne, başsız): akışlar
+  bitiyor; tek çalışma anı hatası aşağıdaki B1.
+- Raf yerleşimi: 17 temel + 2 ek bölgeyle 27 rafın hepsi alındığında da her nesnenin erişim karesine yol var.
+- Denge (15 gün, tohum 1–3, iyi bot): seviye 5 → 7. gün, seviye 10'a ulaşılmıyor; geç teslim 0;
+  hedefler Z %100 / K %97 / G %100; en düşük kasa −41…−101, 2 borçlu gün, tedarikçi desteği yok.
+- İnceleme yöntemi: commit'lenmemiş fark satır satır okundu; iki commit yalnızca testler, sahne
+  doğrulama betikleri ve simülatörle kontrol edildi (satır satır değil).
+
+## Bulunan hatalar
+
+| # | Önem | Yer | Sorun | Önerilen düzeltme |
+|---|---|---|---|---|
+| B1 | ✅ Düzeltildi (Yüksek) | `src/ui/rack_tab.gd:50` | Raf yerleri 27'ye çıktı ama sıra adları `["A","B","C"]` ve 4 sütun varsayıyor. 13. yerde `Out of bounds get index '3'` hatası; döngü yarıda kesildiği için özet, fiyat ve "Raf satın al" düğmesi güncellenmiyor. Depo yönetimi → Raflar sekmesi her açılışta bozuk. | Adı dizin yerine sıra/bölgeden üret (ör. `char(65 + i / 4)` ya da bölge adına göre) ve 27 yer için testi ekle. |
+| B2 | ✅ Düzeltildi (Yüksek) | `src/core/game_state.gd:883` (`unload_shelf`) | Boşaltılan stok mal kabule gider; `free_stock()` mal kabulü de saydığı için müşteriler o ürünü sipariş etmeye devam eder. Raf başka ürüne atanınca o ürünün hiç rafı kalmaz: `waiting_for_stock` yalnız rafları saydığından siparişler sonsuza dek bekler → gecikme, yıldız düşüşü. Açık siparişlere ayrılmış adetler de boşaltılabiliyor. | `free_stock()` rafı olmayan ürünün mal kabul adedini saymasın (ya da sipariş üretimi rafı olan ürünlerle sınırlansın); boşaltmada açık siparişlere ayrılan adetleri rafta bırak ya da uyar. Test: boşalt → başka ürüne ata → o üründen yeni sipariş gelmemeli. |
+| B3 | ✅ Düzeltildi (Orta) | `src/core/save_game.gd:379` | Eski kayıtta mal kabul her durumda (13,12)'ye taşınmaya çalışılıyor; `grid.move` başarısız olursa sessizce eski yerinde kalır. Eski yer (17,0) ise ardından Kargola rampası yerleştirilemez ve `ramp_objects`'ta o firma eksik kalır. | Taşıma sonucunu kontrol et; başarısızsa yakın boş yere yerleştir (ensure_staging gibi) ve rampa yerleşemezse firmayı kilitli say. Eski kayıt testi: (13,12) doluyken yükleme. |
+| B4 | Orta | Sahne (`main.gd` `_spawn_supply_truck`, `building.gd` `_doors`) | Mal kabul (13–14,12) güneyde, tedarik kapısı ise doğu duvarında y=12'de: kamyon kapıya, koliler 7 kare içeride beliriyor. Mantık doğru, görünüm kopuk. | Sahnede bak; gerekirse kapıyı/kamyonu mal kabule hizala ya da arada taşıma animasyonu göster. |
+| B5 | ✅ Düzeltildi: süreli, makine kısaltır | `src/ui/packing_screen.gd:248`, `game_state.gd:803` | Elle paketlemede artık süre bekleniyor, ama bant makinesi + etiket otomatı alınınca kutu seçimi paketi anında gönderiyor (süre atlanıyor). Makineler çalışan/robotta yalnız 1'er dakika kazandırıyor; oyuncuda bütün bekleme kalkıyor. | Karar ver: makineli elle paketleme de `packing_minutes` kadar mı sürsün, yoksa anında mı? Seçilene göre iki yol tutarlı olsun. |
+| B6 | ✅ Düzeltildi (Düşük) | `src/ui/stock_panel.gd:126` | "Öner" ipucu stok + yoldaki adedi gösteriyor, öneri hesabı ise serbest stok (siparişlere ayrılanlar düşülmüş) + yoldakini kullanıyor; sayılar uyuşmayabilir. | İpucunda da `free_stock` kullan. |
+| B7 | ✅ Düzeltildi (Kozmetik) | `tools/balance_sim.gd:17` | Silinen sabitin yorumu kaldı. | Satırı sil. |
+
+## Maddelerin durumu
+
+**Kodlandı, test geçti, sahnede elle görülmesi gerekiyor:** #1 robot rotası, #2 robot süresi, #3 robot
+sırası açıklaması, #7 araç kuyruğu, #8 üst bar/bildirim, #9 raf ürün ölçüsü, #10 rafa tıklama,
+#11 depo genişletme (2 bölge), #12 şarj istasyonu, #13 paketleme yükseltmesi, #14 rampa kapasitesi,
+#16 memnuniyet 0'dan, #17 çalışanlar, #18 yatırım kalemi, #19 fiyatlama, #20 kendi kargomuz,
+#21 kampanyalar, #22–24 sipariş paneli ve çoklu tıklama, #25 modeller (3 ürün), #26 ışık, #27–28 dönüş/tünel.
+
+**#4 raf yetmiyor:** B1 (Raflar sekmesi) ve B2 (Boşalt) düzeltildi; sahnede elle görülmesi gerekiyor.
+
+**Kısmen / açık:**
+- #5–6 otomasyonda tıkanma ve çoklu iş: ✅ Bir turda 2–3 sipariş toplama eklendi ("+ Tura ekle",
+  ortak sepet, sırayla paketleme, kayıtta korunur; `tests/test_batch.gd`). Sahnede elle görülmesi gerekiyor.
+- #15 ekonomi: ✅ 30 günlük ekonomi turu yapıldı (aşağıda "Ekonomi turu ölçümü"). Açık kalan: geç oyunda
+  para harcanacak yer azlığı ve robotlardan sonra oyuncunun boşta kalması (içerik işi).
+- #29 pazarlama/reklam/ürün çıkarma: reklam planları var; "ürün çıkarma" tasarlanmadı.
+- #30 genel oyun testi: otomatik kısmı tamam; baştan sona elle oynanış yapılmadı.
+
+## Sıradaki plan
+
+1. **Hataları kapat (önce):** B1, B2 ve B7 düzeltildi (134 test geçiyor, `verify_ui` hatasız). B3 de düzeltildi (135 test). B6 de düzeltildi. Ardından testler + `verify_ui` hatasız çalışmalı.
+2. **Commit'le:** şu an çalışma ağacında 20 değişmiş, 6 yeni dosya var. Hatalar düzelince tek ya da
+   iki anlamlı commit (ör. "raf boşaltma, paketleme süresi, mal kabul taşıma" + "düzeltmeler").
+3. **Elle sahne turu (#30):** yeni oyundan başla; sırayla kontrol et: robot rotası ve şarj, rafa tıklama,
+   çoklu tıklama, panel kapalıyken hazırlama, elle paketleme süre çubuğu, tedarik kamyonu ve mal kabul
+   (B4), dönüş/tünel, rampa kapasitesi, Raflar sekmesi, Boşalt → yeniden ata, bölge satın alma, dar pencere.
+   Bulunanları Excel'e "Not" sütunuyla yaz; geçenleri "Bitti" yap.
+4. **Tasarım kararları:** ✅ B5 süreli (makine kısaltır), #6 bir turda 2–3 sipariş — ikisi de uygulandı (143 test).
+5. **Ekonomi turu (#15, #21, #29):** ✅ Yapıldı (146 test). Simülatöre `--ads`, `--workers`, maaş/reklam
+   giderleri, meşguliyet ve kampanya notu eklendi; hedefler ve kira ayarlandı (aşağıda).
+5b. **Araştırma belgelerinden (`arastirma_acik_kaynak.md`):** ✅ kayıt atomik yazılıyor; ✅ test koşucusu ve
+   CI `SCRIPT ERROR` görünce başarısız. Açık: model lisansları (`lisans_kaydi.md`, kullanıcı kaynağı bulmalı),
+   ✅ kullanılmayan `lowpoly_objects_pack.glb` ve `phone/` silindi.
+6. **Kalan içerik:** #29 ürün çıkarma tasarımı, #25 diğer ürün modelleri, sürüm notu ve 0.5.0 kurulumu
+   (imza için sertifika kararı ayrı).
+
+## Ekonomi turu ölçümü (30 gün, tohum 1 2 3)
+
+Değişen değerler: `goal_on_time_base` 6→7, `goal_on_time_max` 14→16, `goal_income_base` 1200→1000,
+`goal_income_step` 400→700, yeni `goal_no_late_step` 1 (gecikmesiz hedefin adet şartı seviyeyle artar,
+üst sınır `goal_on_time_max`), yeni `rent_per_level` 50 (kira seviye 1'de 80, seviye 10'da 530 ₺).
+
+| Profil | Hedef tutma Z / K / G | Sv5 günü | Sv10 günü | Son kasa | Borçlu gün |
+|---|---|---|---|---|---|
+| İyi (kusursuz) — önce | %98 / %97 / %100 | 7 | 24–25 | 64–75 bin | 2 |
+| İyi (kusursuz) — sonra | %93 / %87 / %98 | 7–8 | 24–25 | 60–63 bin | 3 |
+| Ortalama (`--sloppy=0.1`) — sonra | %88 / %77 / %65 (≈%77) | 9 | 28–30 | 17–40 bin | 11 |
+| Dikkatsiz (`--sloppy`) — önce | %52 / %75 / %38 | 11–12 | — | 2–19 bin | 7 |
+| Dikkatsiz (`--sloppy`) — sonra | %18 / %17 / %2 | 11–12 | — | ≈0 | 27 |
+| İyi + `--ads=regional_ad` — sonra | %100 / %95 / %100 | 7–8 | 22–23 | 76–90 bin (reklam 16,5 bin) | 3 |
+| İyi + `--workers=2` — sonra | %93 / %87 / %98 | 7–8 | 24–25 | 54–61 bin (maaş 7,5 bin) | 7 |
+
+Bulgular:
+- Hedefler artık "ortalama oyuncu"da ≈%75 tutuyor; kusursuz bot ≈%90+. Dikkatsiz bot (siparişlerin %30'unu
+  bilerek geciktiren) yıldızı 0'da kalıp borç sınırında dolaşıyor — bilinçli bir ceza, ama oyun bu oyuncuya
+  "neden" olduğunu açıkça göstermeli (gün raporunda gecikme → yıldız → sipariş azlığı bağı).
+- Reklam: bölgesel reklam 16,5 bin harcamaya karşı kasayı ≈23 bin artırıyor (iyi yatırım); mahalle ilanı
+  (12 bin harcama, ayardan önceki ölçüm) ≈+8 bin — zayıf ama artıda.
+- Çalışanlar: robotlar alındıktan sonra iki çalışan yalnız maaş yiyor (−7,5 bin, ek teslim yok). Çalışanın
+  robotlardan önce ya da robotlarla birlikte bir işe yaraması için tasarım kararı gerekiyor.
+- Geç oyun: 12. günden sonra (paketleme robotu + şarj istasyonu) botun meşguliyeti %40'tan %5–12'ye düşüyor
+  ve kasa 60 bine yığılıyor; harcanacak yer yok. İçerik önerisi: ek bölgeler/raf yükseltmeleri, kapasite
+  yükseltmeleri, ürün çıkarma (#29) gibi yeni para yerleri.
+- B9 ✅ Düzeltildi: ustalık artık maaşı düşürmüyor, ustalık başına `mastery_salary_bonus` (4 ₺) artırıyor
+  (`tests/test_stock.gd`). 2 çalışanlı 30 günde toplam maaş 7,5 bin → 11,8 bin ₺; çalışanların robotlardan
+  sonra işe yaramaması sorunu sürüyor.
+
+## Yıldız raporu ve toparlanma (araştırma önerisi D-1)
+
+- Gün raporuna "MEMNUNİYET" bölümü: gün başı → gün sonu yıldız, zamanında teslimin kazancı, gecikmelerin kaybı,
+  en geç 3 sipariş (kod, kargo, kaç dakika geç) ve sonuç notu (sipariş akışı, bahşiş eşiği, ne yapmalı).
+- Toparlanma: memnuniyet 1,5'in altındayken zamanında teslim 2 kat yıldız kazandırır (`star_recovery_below`,
+  `star_recovery_mult`); üst bardaki memnuniyet ipucunda da yazar. Çevrimdışı ilerleme de aynı kuralı kullanır.
+- Kayıt: `day_stats`'a `stars_start_c`, `star_gain_c`, `star_loss_c` (yüzde birim); eski kayıtta varsayılan verilir.
+- 30 günlük ölçüm (tohum 1–3): ortalama oyuncu hedef %88/%80/%65, son kasa 41–52 bin (önce 17–40 bin), borçlu gün
+  14; dikkatsiz oyuncu borçlu gün 27 → 19, hedef %23/%30/%5 (önce %18/%17/%2); iyi oyuncu %97/%93/%98.
+- 155 test; sahnede gün raporu görüntüsüyle kontrol edildi.
+
+## Özel siparişler (araştırma önerisi D-3)
+
+- Seviye 5'ten itibaren siparişlerin ≈%18'i "Kırılgan" ya da "VIP" (`special_order_level`, `special_order_chance`).
+  Tür sipariş numarasından türetilir; rastgele sayı akışı değişmediği için aynı tohum aynı siparişleri üretir.
+- Toplayıcı ve paketleme robotu özel siparişi almaz; çalışan ancak ustalığı `special_min_mastery` (1) ise alır;
+  oyuncu her zaman yapabilir. Bedeline `special_order_bonus` (%30) prim eklenir (gecikmede gecikme oranıyla).
+- Sipariş panelinde turuncu "Kırılgan · +%30" / "VIP · +%30" etiketi ve ipucu; tutar primi içerir. Kayıtta `special`
+  alanı; eski kayıtta normal sipariş.
+- 30 günlük ölçüm: iyi oyuncuda geç oyun (13.–30. gün) meşguliyeti %5–12'den %7–21'e çıktı, ortalama %20 → %23;
+  son kasa 59–67 bin → 72–73 bin (prim kasayı büyüttü: harcama yeri sorunu daha da belirgin). 2 çalışanla botun
+  meşguliyeti %14 (özel siparişleri usta çalışan alıyor) ama kasa artmıyor; çalışanın değeri insan oyuncunun
+  yükünü almasında. Ortalama oyuncu hedef %87/%87/%53; dikkatsiz borçlu gün 16.
+- 160 test; sipariş paneli görüntüyle kontrol edildi.
+
+## Haftalık yükseltmeler (araştırma önerisi D-4)
+
+- 7 günde bir (gün 7, 14, 21, 28) iki yükseltme önerilir; biri satın alınır, teklif bir sonraki teklif gününe kadar
+  geçerli, seçilmezse her sabah yeniden sorulur. Havuz (`upgrades` verisi): toptan alım (−%6 ürün maliyeti),
+  kutu tedarikçisi (−%15 kutu), sadakat programı (+%3 bahşiş), sosyal medya ekibi (+%5 sipariş sıklığı),
+  robot yazılımı (−%12 robot süresi), eğitim programı (+%6 çalışan hızı); kademe sınırı 3–4, seviye kilidi 3–6.
+- Fiyat kademeyle ×1,6 ve seviyeyle (+%25/seviye) büyür; gün 7'de seviye 6'da 4–6 bin ₺.
+- Teklif rng kullanmaz (gün + oyun tohumu): sipariş akışı değişmez, her oyun farklı teklif dizisi görür.
+- 30 günlük ölçüm (iyi oyuncu): yükseltmeye 14–20 bin ₺ harcandı; son kasa 59–69 bin (yükseltmesiz 72–73 bin) —
+  yükseltmeler maliyetlerini büyük ölçüde geri kazandırıyor ama kasa yine birikiyor. Ortalama oyuncu 13–15 bin
+  harcadı; dikkatsiz oyuncu 0–10 bin. Hedef tutma değişmedi. Sonraki adım (gerekirse): Ar-Ge ağacı ya da
+  robot bakımı ile sürekli gider.
+- 167 test; yükseltme penceresi görüntüyle kontrol edildi.
+
+## Robot bakımı (araştırma önerisi D-2)
+
+- Toplayıcı ve paketleme robotunun durumu var (`robot_condition`, 0–1). Her iş %1,2 yıpratır; %50 altında
+  işler yavaşlar (0'a yaklaşırken en çok 2 kat), 0'da robot arızalanır ve yeni iş almaz (elindekini bitirir).
+- Onarım iki yolla: Otomasyon sekmesindeki "Bakım · X ₺" düğmesi (robot fiyatı × %25 × eksik durum, 50'ye
+  yuvarlı) ya da yeni **Teknisyen** rolü: durumu %75 altındaki en yıpranmış robotu 45 oyun dakikasında
+  tamamen onarır; onarım sırasında robot iş almaz. Gider gün raporunda "Robot bakımı" satırında.
+- Kayıt `robot_condition` taşır; eski kayıtlarda robotlar 1,0 başlar.
+- 30 günlük ölçüm (iyi bot, tohum 1–3): bakıma ≈4 bin ₺, arıza 0, son kasa 57–66 bin. `--technician` ile
+  bakım 0, maaş ≈4,3 bin → teknisyen aşağı yukarı başa baş. Ortalama oyuncu kasası 34–44 bin. Kasa birikmesi
+  azaldı ama bitmedi; sıradaki gider yeri Ar-Ge ağacı olabilir.
+- 173 test (`tests/test_robot_maintenance.gd` 6 test); Otomasyon sekmesi yıpranmış/arızalı robotla görüntüyle
+  kontrol edildi.
+
+## Ar-Ge ağacı (geç oyun harcama yeri)
+
+- Seviye 6'da Depo yönetimi → **Ar-Ge** sekmesi açılır. Üç dal, her dalda sırayla açılan üç kalıcı araştırma
+  (veri `research`, kod `src/core/research.gd`, arayüz `src/ui/research_panel.gd`):
+  - Otomasyon: Dayanıklı parçalar (−%40 yıpranma) → Öngörücü bakım (bakım yarı fiyat) → Akıllı robotlar (−%15 robot süresi).
+  - Operasyon: Ergonomik paketleme (−%10 paketleme) → Yalın depo (−%20 kira) → Personel akademisi (−%15 maaş).
+  - Müşteri: Özenli ambalaj (özel sipariş primi +%20) → Müşteri hizmetleri (−%30 yıldız kaybı) → Premium marka (+%5 ödeme).
+- Bir anda tek araştırma; bedel başta ödenir (gün raporunda yatırım), araştırma 2–4 gün sonra bir sabah biter.
+  Seviye kilidi 6–10, fiyat 6–20 bin, ağacın tamamı 99 bin ₺.
+- 30 günlük ölçüm (tohum 1–3): iyi oyuncu Ar-Ge'ye 49 bin harcıyor, 5/9 araştırma bitiyor, son kasa 13–23 bin
+  (Ar-Gesiz 57–66 bin). Ortalama oyuncu 28–37 bin harcıyor, son kasa 8–11 bin. Hedef tutma değişmedi
+  (iyi 97/92/98, ortalama 87/87/53). Kalan araştırmalar 30. günden sonrasına harcama yeri bırakıyor.
+- Etkiler küçük; Ar-Ge kendini 30 günde geri ödemiyor (bilinçli: kasa birikmesini emen kalıcı ilerleme).
+- 180 test (`tests/test_research.gd` 7 test); Ar-Ge sekmesi görüntüyle kontrol edildi.

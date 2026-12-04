@@ -63,12 +63,101 @@ static func buy(gs: GameState, id: String) -> String:
 # --- Robotlar (GameState.tick her oyun dakikasında çağırır) -------------------------------
 
 static func tick(gs: GameState) -> void:
-	if PICKER in gs.automation:
+	if PICKER in gs.automation and _available(gs, "picker"):
 		if _can_work_or_charge(gs, "picker"):
 			_tick_picker(gs)
-	if PACKER in gs.automation:
+	if PACKER in gs.automation and _available(gs, "packer"):
 		if _can_work_or_charge(gs, "packer"):
 			_tick_packer(gs)
+
+
+# --- Yıpranma ve bakım ------------------------------------------------------------------
+
+const ROBOT_IDS := {"picker": PICKER, "packer": PACKER}
+
+
+static func condition(gs: GameState, key: String) -> float:
+	return float(gs.robot_condition.get(key, 1.0))
+
+
+static func is_broken(gs: GameState, key: String) -> bool:
+	return condition(gs, key) <= 0.0
+
+
+## Teknisyen bu robotu onarıyor mu?
+static func under_repair(gs: GameState, key: String) -> bool:
+	for job: Dictionary in gs.worker_jobs.values():
+		if str(job.get("type", "")) == WorkerSystem.TECHNICIAN and str(job.get("robot", "")) == key:
+			return true
+	return false
+
+
+## Yeni işe başlayabilir mi: elindeki iş biter; arızalı ya da onarımdaysa yeni iş almaz.
+static func _available(gs: GameState, key: String) -> bool:
+	if not (gs.robots[key] as Dictionary).is_empty():
+		return true
+	return not is_broken(gs, key) and not under_repair(gs, key)
+
+
+## İş süresi çarpanı: durum robot_slow_below'un altına inince doğrusal artar, 0'da robot_max_slowdown.
+static func slowdown(gs: GameState, key: String) -> float:
+	var below := gs.data.bal_float("robot_slow_below")
+	var c := condition(gs, key)
+	if c >= below or below <= 0.0:
+		return 1.0
+	return 1.0 + (below - c) / below * (gs.data.bal_float("robot_max_slowdown") - 1.0)
+
+
+## İş bitince yıpranma: eşiklerden geçerken olay yayınlanır.
+static func _wear(gs: GameState, key: String) -> void:
+	var before := condition(gs, key)
+	var after := maxf(0.0, before - gs.data.bal_float("robot_wear_per_job") * Research.factor(gs, "robot_wear"))
+	gs.robot_condition[key] = after
+	if after <= 0.0 and before > 0.0:
+		gs.events.append({"type": "robot_broken", "robot": key})
+	elif after < gs.data.bal_float("robot_slow_below") and before >= gs.data.bal_float("robot_slow_below"):
+		gs.events.append({"type": "robot_worn", "robot": key})
+
+
+## Parayla bakım: robot fiyatının robot_repair_rate kadarı × yıpranma (50'ye yuvarlı, en az 50).
+static func repair_cost(gs: GameState, key: String) -> int:
+	var c := condition(gs, key)
+	if c >= 1.0:
+		return 0
+	var price := float(info(gs.data, ROBOT_IDS[key]).get("price", 0))
+	var rate := gs.data.bal_float("robot_repair_rate") * Research.factor(gs, "repair_cost")
+	return maxi(50, roundi(price * rate * (1.0 - c) / 50.0) * 50)
+
+
+## Sonuç: "ok", "none" (robot yok), "full" (bakıma gerek yok), "busy" (teknisyen onarıyor), "money".
+static func can_repair(gs: GameState, key: String) -> String:
+	if not ROBOT_IDS.has(key) or not ROBOT_IDS[key] in gs.automation:
+		return "none"
+	if condition(gs, key) >= 1.0:
+		return "full"
+	if under_repair(gs, key):
+		return "busy"
+	if gs.money < repair_cost(gs, key):
+		return "money"
+	return "ok"
+
+
+static func repair(gs: GameState, key: String) -> String:
+	var r := can_repair(gs, key)
+	if r != "ok":
+		return r
+	var cost := repair_cost(gs, key)
+	gs.money -= cost
+	gs.day_stats["maintenance"] = int(gs.day_stats.get("maintenance", 0)) + cost
+	gs.robot_condition[key] = 1.0
+	gs.events.append({"type": "robot_repaired", "robot": key, "cost": cost, "by": "money"})
+	return "ok"
+
+
+## Teknisyen onarımı (para yok, maaş zaten ödeniyor).
+static func repair_by_technician(gs: GameState, key: String) -> void:
+	gs.robot_condition[key] = 1.0
+	gs.events.append({"type": "robot_repaired", "robot": key, "cost": 0, "by": "technician"})
 
 
 static func _can_work_or_charge(gs: GameState, key: String) -> bool:
@@ -133,6 +222,7 @@ static func _tick_picker(gs: GameState) -> void:
 			if units > 0:
 				gs.receiving.append({"product_id": c["product_id"], "units": units})
 	gs.robots["picker"] = {}
+	_wear(gs, "picker")
 
 
 ## Sıradaki iş: önce alım saati en yakın, stoğu yeten bekleyen sipariş; yoksa mal kabuldeki bir koli.
@@ -141,7 +231,7 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 	for o: Order in gs.orders.values():
 		if o.status != Order.Status.NEW or o.picker != 0 or o.packer != 0 or o.is_staged():
 			continue
-		if o.id == gs.active_order_id or gs.waiting_for_stock(o):
+		if o.id == gs.active_order_id or gs.waiting_for_stock(o) or o.is_special():
 			continue
 		var pickup := gs.next_pickup(o.carrier_id)
 		var key := (pickup if pickup >= 0 else 1 << 30) * 4096 + o.deadline
@@ -182,6 +272,7 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 		var base_minutes := gs.data.bal_int("picker_minutes")
 		var batch_minutes := base_minutes + maxi(2, ceili(base_minutes * 0.5)) * (allocations.size() - 1)
 		batch_minutes += _picker_travel_minutes(gs, cart)
+		batch_minutes = maxi(1, roundi(batch_minutes * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, "picker")))
 		return {"type": "pick", "order": order_ids[0], "orders": order_ids,
 			"allocations": allocations, "cart": cart, "left": batch_minutes, "total": batch_minutes}
 	for i in gs.receiving.size():
@@ -189,6 +280,7 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 		if gs.putaway_target(str(c["product_id"])) >= 0:
 			gs.receiving.remove_at(i)
 			var m := gs.data.bal_int("putaway_minutes") + _putaway_travel_minutes(gs, str(c["product_id"]))
+			m = maxi(1, roundi(m * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, "picker")))
 			return {"type": "putaway", "carton": c, "left": m, "total": m}
 	return {}
 
@@ -249,7 +341,7 @@ static func _tick_packer(gs: GameState) -> void:
 			return
 		o.packer = ROBOT
 		o.status = Order.Status.PACKING
-		var m := gs.packing_minutes()
+		var m := maxi(1, roundi(gs.packing_minutes(o) * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, "packer")))
 		j = {"type": "pack", "order": o.id, "left": m, "total": m}
 		gs.robots["packer"] = j
 	j["left"] = int(j["left"]) - 1
@@ -265,6 +357,7 @@ static func _tick_packer(gs: GameState) -> void:
 	p.print_label()
 	od.packer = 0
 	gs.put_on_conveyor(p)
+	_wear(gs, "packer")
 
 
 ## Bekleme alanında (bütün kalemleri bırakılmış) kimsenin almadığı, teslim saati en yakın sipariş.
@@ -273,16 +366,25 @@ static func _next_staged(gs: GameState) -> Order:
 	for o: Order in gs.orders.values():
 		if o.status != Order.Status.NEW or o.picker != 0 or o.packer != 0 or not o.is_staged():
 			continue
+		if o.is_special():   # özel siparişi robot paketlemez
+			continue
 		if best == null or o.deadline < best.deadline or (o.deadline == best.deadline and o.id < best.id):
 			best = o
 	return best
 
 
 ## Oyuncunun paketlemesine makine yardımı: kutu seçilince bant makinesi bantlar, etiket otomatı
-## etiketleyip banda koyar. Paket banda konduysa true döner.
+## etiketler. Paketi banda koymaz: paketleme yine packing_minutes kadar sürer (makineler kısaltır),
+## süre dolunca paketleme ekranı banda verir. Paket etiketlenip hazır olduysa true döner.
 static func assist_packing(gs: GameState, p: Packing) -> bool:
 	if p == null:
 		return false
+	if TAPE in gs.automation and p.step == Packing.Step.BOX_SELECTED:
+		p.tape()
+	if LABEL in gs.automation and p.step == Packing.Step.TAPED:
+		p.print_label()
+		return true
+	return false
 	if TAPE in gs.automation and p.step == Packing.Step.BOX_SELECTED:
 		p.tape()
 	if LABEL in gs.automation and p.step == Packing.Step.TAPED:

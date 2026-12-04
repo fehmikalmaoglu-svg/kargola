@@ -51,13 +51,18 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"next_order_id": gs.generator.next_id,
 		"grid": gs.grid.to_dict(), "shelves": shelves, "player": gs.player.to_dict(),
 		"level": gs.level, "xp": gs.xp, "money": gs.money, "stars": gs.stars,
-		"orders": orders, "active_order_id": gs.active_order_id,
+		"orders": orders, "active_order_id": gs.active_order_id, "batch": gs.batch.duplicate(),
 		"ramps": gs.ramps.duplicate(true), "ramp_objects": gs.ramp_objects.duplicate(), "truck_wait": gs.truck_wait.duplicate(),
 		"conveyor": gs.conveyor.duplicate(true), "supply": gs.supply.duplicate(true),
 		"receiving": gs.receiving.duplicate(true), "receiving_object": gs.receiving_object,
 		"next_order_at": gs.next_order_at, "day_stats": gs.day_stats.duplicate(),
 		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
-		"robot_energy": gs.robot_energy.duplicate(), "packing_upgrade_level": gs.packing_upgrade_level,
+		"upgrades": gs.upgrades.duplicate(), "upgrade_offer": gs.upgrade_offer.duplicate(),
+		"upgrade_offer_day": gs.upgrade_offer_day,
+		"research_done": gs.research_done.duplicate(), "research_active": gs.research_active,
+		"research_days_left": gs.research_days_left,
+		"robot_energy": gs.robot_energy.duplicate(), "robot_condition": gs.robot_condition.duplicate(),
+		"packing_upgrade_level": gs.packing_upgrade_level,
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
 		"profile": gs.profile.to_dict(), "tutorial": gs.tutorial_step,
 		"goals": gs.goals.duplicate(true), "workers": gs.workers.duplicate(true),
@@ -352,6 +357,9 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 		var o := Order.from_dict(od)
 		gs.orders[o.id] = o
 	gs.active_order_id = int(d["active_order_id"])
+	for v: Variant in d.get("batch", []):
+		if _is_num(v) and gs.orders.has(int(v)) and not int(v) in gs.batch and int(v) != gs.active_order_id:
+			gs.batch.append(int(v))
 	for cid in data.carrier_order:
 		var ids: Array = []
 		for x: Variant in d["ramps"].get(cid, []):
@@ -374,10 +382,8 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	for c: Dictionary in d["receiving"]:
 		gs.receiving.append({"product_id": str(c["product_id"]), "units": int(c["units"])})
 	gs.receiving_object = int(d["receiving_object"])
-	if gs.grid.objects.has(gs.receiving_object):
-		var receiving: Dictionary = gs.grid.objects[gs.receiving_object]
-		if receiving["origin"] == Vector2i(17, 0) and gs.data.carriers.has("kargola"):
-			gs.grid.move(gs.receiving_object, GameState.RECEIVING_CELL, 0)
+	# Eski kayıtlarda mal kabul başka yerde (ör. Kargola rampasının yerinde): rampalardan önce taşınır.
+	gs.ensure_receiving_placement()
 	for cid in gs.data.carrier_order:
 		if not gs.ramp_objects.has(cid) or not gs.grid.objects.has(int(gs.ramp_objects.get(cid, -1))):
 			var ramp_id := gs.grid.place("ramp", GameState.RAMP_CELLS[cid], 0)
@@ -404,9 +410,11 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	for k: String in d["day_stats"]:
 		gs.day_stats[k] = int(d["day_stats"][k])
 	# Eski kayıtlarda bahşiş, hedef ödülü ve faiz satırları yok.
-	for k: String in ["tips", "goal_rewards", "interest", "marketing"]:
+	for k: String in ["tips", "goal_rewards", "interest", "marketing", "star_gain_c", "star_loss_c", "maintenance"]:
 		if not gs.day_stats.has(k):
 			gs.day_stats[k] = 0
+	if not gs.day_stats.has("stars_start_c"):
+		gs.day_stats["stars_start_c"] = roundi(gs.stars * 100.0)
 	# Günlük hedefler: eski ya da bozuk kayıtta günün hedefleri yeniden üretilir.
 	gs.goals = DailyGoals.from_save(d.get("goals"))
 	gs.active_marketing_id = str(d.get("active_marketing_id", ""))
@@ -415,6 +423,32 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 		gs.goals = DailyGoals.make(data, gs.clock.day(), gs.level)
 	for a: Variant in d.get("automation", []):
 		gs.automation.append(str(a))
+	# Haftalık yükseltmeler (eski kayıtta yok): bilinmeyen id atılır, kademe 0..max'a sıkıştırılır.
+	var ups: Variant = d.get("upgrades", {})
+	if ups is Dictionary:
+		for id: Variant in ups:
+			var info := Upgrades.info(data, str(id))
+			if not info.is_empty() and _is_num(ups[id]):
+				var lv := clampi(int(ups[id]), 0, int(info.get("max", 1)))
+				if lv > 0:
+					gs.upgrades[str(id)] = lv
+	var offer: Variant = d.get("upgrade_offer", [])
+	if offer is Array:
+		for id: Variant in offer:
+			if not Upgrades.info(data, str(id)).is_empty() and gs.upgrade_offer.size() < 2:
+				gs.upgrade_offer.append(str(id))
+	gs.upgrade_offer_day = int(d.get("upgrade_offer_day", 0)) if _is_num(d.get("upgrade_offer_day", 0)) else 0
+	# Ar-Ge (eski kayıtta yok): bilinmeyen ya da yinelenen id atılır; yürüyen araştırma geçerli olmalı.
+	var rdone: Variant = d.get("research_done", [])
+	if rdone is Array:
+		for id: Variant in rdone:
+			if not Research.info(data, str(id)).is_empty() and not str(id) in gs.research_done:
+				gs.research_done.append(str(id))
+	var ractive := str(d.get("research_active", ""))
+	var rleft: Variant = d.get("research_days_left", 0)
+	if ractive != "" and not Research.info(data, ractive).is_empty() and not ractive in gs.research_done 			and _is_num(rleft) and int(rleft) > 0:
+		gs.research_active = ractive
+		gs.research_days_left = mini(int(rleft), maxi(1, int(Research.info(data, ractive).get("days", 1))))
 	for worker: Dictionary in d.get("workers", []):
 		gs.workers.append(_load_worker(worker, true))
 	for candidate: Dictionary in d.get("candidates", []):
@@ -431,6 +465,10 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	var energy: Dictionary = d.get("robot_energy", {})
 	for k: String in ["picker", "packer"]:
 		gs.robot_energy[k] = clampf(float(energy.get(k, 100.0)), 0.0, 100.0)
+	var cond: Variant = d.get("robot_condition", {})   # eski kayıtta yok: yeni gibi
+	for k: String in ["picker", "packer"]:
+		var cv: Variant = (cond as Dictionary).get(k, 1.0) if cond is Dictionary else 1.0
+		gs.robot_condition[k] = clampf(float(cv), 0.0, 1.0) if _is_num(cv) else 1.0
 	# Eski kayıtta iş durumu olmayan çalışan siparişlerini serbest bırak.
 	for o: Order in gs.orders.values():
 		if o.picker > 0 and not gs.worker_jobs.has(o.picker):
@@ -443,6 +481,18 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 				o.status = Order.Status.NEW
 	if gs.active_order_id >= 0 and gs.orders.has(gs.active_order_id) and gs.orders[gs.active_order_id].picker != -1:
 		gs.active_order_id = -1
+	# Turdaki ek siparişler: oyuncunun toplamadığı (durumu bozulmuş) olanlar turdan çıkar.
+	for id in gs.batch.duplicate():
+		var bo: Order = gs.orders[id]
+		if bo.picker != -1 or bo.status != Order.Status.PICKING:
+			gs.batch.erase(id)
+	if gs.active_order_id < 0 and not gs.batch.is_empty():
+		gs.active_order_id = gs.batch.pop_front()
+	# Oyuncunun sahiplendiği ama turda olmayan sipariş kalmasın (robot ve çalışanlar atlıyordu).
+	for o: Order in gs.orders.values():
+		if o.picker == -1 and o.id != gs.active_order_id and not o.id in gs.batch and o.status == Order.Status.PICKING:
+			o.picker = 0
+			o.status = Order.Status.NEW
 	# Otomatik bantlama artık bir otomasyon; eski kayıttaki bantlama parçaları kalkar.
 	for id in gs.grid.objects_of_kind("taper"):
 		gs.grid.remove(id)
@@ -555,6 +605,8 @@ static func _check_consistency(gs: GameState) -> String:
 			if int(worker["id"]) == worker_id:
 				employed = true
 				break
+		if employed and str(job.get("type", "")) == WorkerSystem.TECHNICIAN:
+			continue   # teknisyen işi siparişe bağlı değil
 		if not employed or not gs.orders.has(int(job.get("order", -1))):
 			var order: Order = gs.orders.get(int(job.get("order", -1)))
 			if order != null and order.picker == worker_id:

@@ -43,6 +43,7 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
 - **Kenney modelleri** (CC0, `assets/kenney/*/License.txt`): otoparktaki arabalar ve koniler (Car Kit), bant üstündeki tarayıcı kapı
   (Factory Kit; renk haritası nötr griye çekildi), ofis mobilyası (Furniture Kit). Boyutlar:
   `tools/inspect_kenney.gd`.
+- **Raf ürün modelleri:** klavye, monitör ve kahve makinesi Kenney Furniture Pack ağlarını kullanır; model kaynağı, lisansı ve pivot/ölçek standardı `assets/models/model-manifest.json` ile `docs/art_direction_models.md` içinde.
 - **Dokular** (`assets/textures/`, kodla üretildi): firma logoları (martı, çınar yaprağı, kutu) —
   firma tabelasında, zeminde soluk büyük logo olarak ve kamyon kasası kaplamasında; cilalı beton zemin.
 - **Raf ürünleri okunurluk ölçeğinde:** her ürün rafın bir bölmesini dolduracak boyuta getirilir
@@ -52,7 +53,7 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   (firma, alıcı, şehir, sipariş kodu, barkod); banttaki ve paletteki koliler etiketli görünür.
 - **Tabela yazıları** (`Props.fit_text`) levhaya sığacak kadar küçülür.
 - **Esc menüsü** (`src/ui/pause_menu.gd`): oyun durur; Devam et, Kaydet, görüntü ve ses ayarları,
-  Yeni oyun, Oyundan çık (önce kaydeder).
+  Lisanslar (`src/ui/licenses_screen.gd`; kayıt: `docs/lisans_kaydi.md`), Yeni oyun, Oyundan çık (önce kaydeder).
 - **Sesler** (`src/game/sfx.gd`, `assets/sounds/`, kodla sentezlendi): düğme tıkı, sepete ürün,
   kutu, bant, etiket yazıcı, banda gönderme, para, yeni sipariş, seviye atlama, kamyon motoru,
   geri vites bipi, kabin kapısı; yumuşak döngülü ortam sesi ve sakin lo-fi arka plan müziği.
@@ -97,6 +98,10 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   (alım saati en yakın siparişi 30 dk'da toplayıp bekleme alanına bırakır, boşken koli dizer) →
   paketleme robotu (bekleme alanındaki sepeti 15 dk'da en küçük kutuya koyup banda verir).
   Süreler `balance` içinde; eski kayıtlardaki çalışanlar yüklenirken kaldırılır.
+  Robotlar her işte yıpranır: %50 altında yavaşlar, 0'da arızalanır. Otomasyon sekmesindeki "Bakım"
+  düğmesi parayla onarır ya da bir çalışan **Teknisyen** rolüne alınır.
+- **Ar-Ge** (`src/core/research.gd`, seviye 6): Depo yönetimi → Ar-Ge sekmesinde üç dallı kalıcı araştırma
+  ağacı (otomasyon, operasyon, müşteri). Bir anda tek araştırma; bedel başta ödenir, 2–4 gün sonra biter.
 - Arayüz akışı doğrulaması: `godot --headless --path . --script res://tools/verify_ui.gd`
 
 ## Yeni oyuncu: profil ve öğretici
@@ -167,6 +172,7 @@ Yeni test: `tests/test_<konu>.gd` oluştur, `extends TestCase`, metotlar `func t
 ```powershell
 & $env:GODOT --headless --path . --script res://tools/balance_sim.gd -- 15 1 2 3
 & $env:GODOT --headless --path . --script res://tools/balance_sim.gd -- 15 1 2 3 --sloppy=0.3 --csv sim.csv
+& $env:GODOT --headless --path . --script res://tools/balance_sim.gd -- 30 1 2 3 --ads=regional_ad --workers=2
 ```
 
 `tools/balance_sim.gd` oyunu sahnesiz, bir botla N gün (varsayılan 15; ardından tohumlar, varsayılan 1 2 3)
@@ -174,7 +180,13 @@ oynatır: alım saati en yakın siparişi toplar ve paketler (yürüyüş ve pak
 azalınca tedarik verir, parası yettikçe yeni ürünlere raf ve sırayla otomasyon alır. Tohum başına gün gün
 tablo (sipariş, geç, kazanç, bahşiş, hedef ödülü, gider, kasa, seviye, ★, hedefler Z/K/G ✓✗) ve özet
 (seviye 2/5/10 günü, en düşük kasa, borçlu gün, hedef tutma oranı) yazar. `--sloppy[=oran]` siparişlerin
-bir kısmını bilerek geciktiren yavaş oyuncuyu, `--csv <yol>` gün satırlarını CSV olarak yazar.
+bir kısmını bilerek geciktiren yavaş oyuncuyu, `--ads[=plan]` reklam bitince yenisini başlatan
+(varsayılan `local_ad`), `--workers=N` parası yettikçe N çalışana kadar işe alan oyuncuyu oynatır
+(bot haftalık yükseltme teklifinden parası yetenini alır; `--no-upgrades` almaz; robot durumu %35'in altına
+inince parayla bakım yaptırır, `--technician` bunun yerine bir teknisyen tutar; Ar-Ge açılınca başlatılabilen en ucuz araştırmayı başlatır,
+`--no-research` başlatmaz);
+`--csv <yol>` gün satırlarını CSV olarak yazar. Giderlere maaş ve reklam da girer; "meşg" sütunu botun
+gün içinde meşgul olduğu oranı, takvimdeki kampanyalar notlarda görünür.
 Kayıt dosyalarına dokunmaz; `data/game_data.json`'daki değerleri değiştirip yeniden çalıştırarak karşılaştır.
 
 ## Erken Erişim sürümü (Windows kurulum dosyası)

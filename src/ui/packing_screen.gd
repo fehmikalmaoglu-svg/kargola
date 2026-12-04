@@ -21,6 +21,9 @@ var _label_btn: Button
 var _send: Button
 var _label_card: PanelContainer
 var _label_preview: Label
+var _work_bar: ProgressBar
+var _work_status: Label
+var _packing_started_at := 0.0
 
 
 func _init(game_state: GameState) -> void:
@@ -113,6 +116,14 @@ func _init(game_state: GameState) -> void:
 		b.custom_minimum_size = Vector2(0, 38)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		acts.add_child(b)
+	_work_bar = ProgressBar.new()
+	_work_bar.min_value = 0
+	_work_bar.max_value = 100
+	_work_bar.show_percentage = false
+	_work_bar.custom_minimum_size = Vector2(0, 10)
+	right.add_child(_work_bar)
+	_work_status = UiStyle.label("Elle paketleme hazırlanıyor", 12, UiStyle.TEXT_DIM, true)
+	right.add_child(_work_status)
 	_tape.pressed.connect(_on_tape)
 	_label_btn.pressed.connect(_on_label)
 	_send.pressed.connect(_on_send)
@@ -132,6 +143,7 @@ func _card(parent: Container, title: String) -> VBoxContainer:
 
 func open(p: Packing) -> void:
 	packing = p
+	_packing_started_at = state.clock.minute_f()
 	visible = true
 	refresh()
 
@@ -142,6 +154,11 @@ func close_screen() -> void:
 	packing = null
 	visible = false
 	finished.emit(false)
+
+
+func _process(_delta: float) -> void:
+	if visible and packing != null:
+		_update_work_progress()
 
 
 ## Etkin adım: 0 kutu seç, 1 bantla, 2 etiket, 3 banda koy.
@@ -195,32 +212,51 @@ func refresh() -> void:
 	_tape.text = "Bantla ⚙" if auto_tape else "Bantla"
 	_label_btn.text = "Etiket ⚙" if auto_label else "Etiket yazdır"
 	_tape.tooltip_text = "Bant makinesi kutu seçilince bantlar" if auto_tape else ""
-	_label_btn.tooltip_text = "Etiket otomatı etiketleyip banda koyar" if auto_label else ""
+	_label_btn.tooltip_text = "Etiket otomatı etiketler; süre dolunca paketi banda verir" if auto_label else ""
 	_tape.disabled = packing.step != Packing.Step.BOX_SELECTED
 	_label_btn.disabled = packing.step != Packing.Step.TAPED
-	_send.disabled = packing.step != Packing.Step.LABELED
+	_send.disabled = packing.step != Packing.Step.LABELED or not _work_complete()
 	UiStyle.style_button(_tape, "primary" if cur == 1 else "secondary")
 	UiStyle.style_button(_label_btn, "primary" if cur == 2 else "secondary")
 	UiStyle.style_button(_send, "primary" if cur == 3 else "secondary")
 	var lt := packing.label_text()
 	_label_preview.text = lt if lt != "" else "Etiket henüz yazdırılmadı"
 	_label_preview.add_theme_color_override("font_color", UiStyle.TEXT if lt != "" else UiStyle.TEXT_DIM)
+	_update_work_progress()
 	changed.emit()
+
+
+func _work_complete() -> bool:
+	return state.clock.minute_f() - _packing_started_at >= float(state.packing_minutes(packing.order))
+
+
+func _update_work_progress() -> void:
+	if packing == null:
+		return
+	var duration := float(state.packing_minutes(packing.order))
+	var elapsed := clampf(state.clock.minute_f() - _packing_started_at, 0.0, duration)
+	_work_bar.value = elapsed / duration * 100.0
+	if _work_complete():
+		_work_status.text = "Paket hazır · %d oyun dakikası" % int(duration)
+	else:
+		_work_status.text = "Paketleme sürüyor · %d oyun dakikası kaldı" % ceili(duration - elapsed)
+	if packing.step == Packing.Step.LABELED:
+		_send.disabled = not _work_complete()
+		UiStyle.style_button(_send, "primary" if _work_complete() else "secondary")
+		# Etiket otomatı varsa süre dolunca paketi kendisi banda verir.
+		if Automation.LABEL in state.automation and _work_complete():
+			_on_send()
 
 
 func _choose_box(id: String) -> void:
 	packing.select_box(id)
-	if Automation.assist_packing(state, packing):
-		changed.emit()   # sahnedeki kutu kapanıp etiketlensin
-		packing = null
-		visible = false
-		finished.emit(true)
-		return
+	Automation.assist_packing(state, packing)
 	refresh()
 
 
 func _on_tape() -> void:
 	packing.tape()
+	Automation.assist_packing(state, packing)   # etiket otomatı bantlanan kutuyu etiketler
 	refresh()
 
 
@@ -230,6 +266,8 @@ func _on_label() -> void:
 
 
 func _on_send() -> void:
+	if not _work_complete():
+		return
 	if state.put_on_conveyor(packing):
 		packing = null
 		visible = false

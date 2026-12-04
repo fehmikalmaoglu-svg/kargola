@@ -20,6 +20,8 @@ func test_receiving_area_placed_and_reachable() -> bool:
 	assert_true(s.receiving_object > 0, "mal kabul alanı var")
 	assert_true(WarehouseGrid.is_fixed("receiving"), "sabit")
 	assert_true(s.grid.is_reachable(s.player.cell, s.grid.access_cell(s.receiving_object)), "ulaşılabilir")
+	assert_false(s.grid.access_cell(s.receiving_object) == s.grid.access_cell(s.ramp_objects["kargola"]), "mal kabul Kargola rampasıyla aynı kareyi paylaşmaz")
+	assert_false(s.grid.object_cells(s.receiving_object)[0].y == s.grid.object_cells(s.ramp_objects["kargola"])[0].y, "mal kabul ayrı kapı sırasındadır")
 	return true
 
 
@@ -34,6 +36,64 @@ func test_assign_rules() -> bool:
 	s.shelves[rack].count = 0
 	assert_true(s.assign_shelf(rack, ""), "boşken atama kaldırılır")
 	assert_false(s.shelves[rack].is_assigned(), "atanmamış")
+	return true
+
+
+func test_unload_shelf_preserves_stock_and_allows_reassignment() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack: int = s.shelves_for("mug")[0]
+	s.shelves[rack].count = 7
+	var total_before := s.stock_units("mug")
+	assert_eq(s.unload_shelf(rack), 7, "yedi adet mal kabule taşındı")
+	assert_eq(s.shelves[rack].count, 0, "raf boşaldı")
+	assert_eq(s.receiving_units("mug"), 7, "ürünler mal kabulde duruyor")
+	assert_eq(s.stock_units("mug"), total_before, "toplam stok korunuyor")
+	assert_true(s.assign_shelf(rack, "pen_set"), "boşalan raf yeni ürüne atanıyor")
+	return true
+
+
+func test_unloaded_product_without_shelf_is_not_ordered() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack: int = s.shelves_for("mug")[0]
+	s.unload_shelf(rack)
+	s.assign_shelf(rack, "pen_set")
+	assert_true(s.shelves_for("mug").is_empty(), "kupanın rafı kalmadı")
+	assert_eq(s.receiving_units("mug"), 10, "kupalar mal kabulde")
+	assert_eq(int(s.free_stock().get("mug", 0)), 0, "rafı olmayan ürün satılabilir stok sayılmaz")
+	_run_minutes(s, 400)
+	for o: Order in s.orders.values():
+		assert_false(o.items.has("mug"), "rafı olmayan üründen sipariş gelmez")
+	return true
+
+
+func test_unload_keeps_units_reserved_by_open_orders() -> bool:
+	var s := GameState.new_game(data, 1)
+	var rack: int = s.shelves_for("mug")[0]
+	var o := Order.new()
+	o.id = 9001
+	o.carrier_id = "marti"
+	o.items = {"mug": 3}
+	o.deadline = s.clock.minute + 300
+	s.orders[o.id] = o
+	assert_eq(s.unload_shelf(rack), 7, "siparişe ayrılan 3 adet dışındakiler taşındı")
+	assert_eq(s.shelves[rack].count, 3, "açık siparişin adetleri rafta kaldı")
+	assert_false(s.waiting_for_stock(o), "sipariş stok beklemiyor")
+	assert_false(s.assign_shelf(rack, "pen_set"), "stoklu raf başka ürüne atanamaz")
+	return true
+
+
+func test_rack_slot_names_cover_all_slots() -> bool:
+	assert_eq(RackTab.slot_name(0), "A1", "ilk yer")
+	assert_eq(RackTab.slot_name(12), "D1", "13. yer")
+	assert_eq(RackTab.slot_name(GameState.RACK_SLOTS.size() - 1), "G3", "son yer")
+	var s := GameState.new_game(data, 1)
+	var tab := RackTab.new(s)
+	(Engine.get_main_loop() as SceneTree).root.add_child(tab)
+	tab.visible = true
+	tab.refresh()
+	assert_eq(tab._slots.get_child_count(), GameState.RACK_SLOTS.size(), "bütün raf yerleri listelendi")
+	assert_eq(tab._summary.text, "%d / %d raf" % [s.shelves.size(), GameState.RACK_SLOTS.size()], "özet güncellendi")
+	tab.queue_free()
 	return true
 
 
@@ -284,4 +344,40 @@ func test_no_excess_while_packing() -> bool:
 	assert_eq(int(s.cart_excess().get("mug", 0)), 1, "toplarken 1 fazla")
 	o.status = Order.Status.PACKING
 	assert_eq(int(s.cart_excess().get("mug", 0)), 1, "paketlerken de yalnızca gerçek fazla")
+	return true
+
+
+## Toplayan çalışanın arabasındaki ürünler raftan düşer ama siparişe ayrılmış sayılır:
+## serbest stok iki kez düşülmez, sipariş "stok bekliyor" görünmez.
+func test_worker_cart_counts_as_reserved() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.money = 100000
+	WorkerSystem.make_candidates(s)
+	assert_eq(WorkerSystem.hire(s, 0, WorkerSystem.PICKER), "ok", "çalışan alındı")
+	var o := Order.new()
+	o.id = 9002
+	o.carrier_id = "marti"
+	o.items = {"mug": 10}
+	o.deadline = s.clock.minute + 300
+	s.orders[o.id] = o
+	var free0 := int(s.free_stock()["mug"])
+	WorkerSystem.tick(s)
+	assert_eq(o.picker > 0, true, "çalışan siparişi aldı")
+	assert_eq(s.stock_of("mug"), 0, "ürünler raftan alındı")
+	assert_eq(int(s.free_stock()["mug"]), free0, "serbest stok değişmedi")
+	assert_false(s.waiting_for_stock(o), "sipariş stok beklemiyor")
+	return true
+
+
+func test_mastery_raises_salary() -> bool:
+	var s := GameState.new_game(data, 1)
+	WorkerSystem.make_candidates(s)
+	assert_eq(WorkerSystem.hire(s, 0, WorkerSystem.PICKER), "ok", "işe alındı")
+	var w: Dictionary = s.workers[0]
+	var start := int(w["salary"])
+	w["jobs_completed"] = s.data.mastery_thresholds()[0] - 1
+	s.worker_jobs[int(w["id"])] = {"type": WorkerSystem.PICKER, "order": -1, "cart": {}}
+	WorkerSystem._complete_job(s, int(w["id"]), s.worker_jobs[int(w["id"])])
+	assert_eq(int(w["mastery"]), 1, "ilk ustalık")
+	assert_eq(int(w["salary"]), start + s.data.bal_int("mastery_salary_bonus"), "ustalık maaşı artırır")
 	return true

@@ -49,6 +49,19 @@ func test_packing_upgrade_improves_time_capacity_and_costs() -> bool:
 	return true
 
 
+func test_packing_time_scales_with_order_size_and_machines() -> bool:
+	var s := GameState.new_game(data, 202)
+	var one := Order.new()
+	one.items = {"earbuds": 1}
+	var four := Order.new()
+	four.items = {"earbuds": 4}
+	assert_eq(s.packing_minutes(one), data.bal_int("packer_minutes"), "tek ürün temel sürede paketlenir")
+	assert_true(s.packing_minutes(four) > s.packing_minutes(one), "çok ürünlü sipariş daha uzun sürer")
+	s.automation.append(Automation.TAPE)
+	assert_true(s.packing_minutes(four) < data.bal_int("packer_minutes") + 2, "bant makinesi iş süresini azaltır")
+	return true
+
+
 func test_ramp_expansion_increases_queue_capacity_and_costs() -> bool:
 	var s := GameState.new_game(data, 83)
 	var cid := "marti"
@@ -173,6 +186,23 @@ func test_product_price_bounds_and_order_price_snapshot() -> bool:
 	var restored := SaveGame.from_dict(data, d)
 	assert_true(restored["ok"], "fiyatlı kayıt yüklenir")
 	assert_eq((restored["state"] as GameState).product_price(pid), base * 2, "yeni fiyat kayıtta kalır")
+	return true
+
+
+func test_price_recommendation_tracks_stock_and_margin_floor() -> bool:
+	var s := GameState.new_game(data, 204)
+	var pid := "earbuds"
+	var base := s.product_price(pid)
+	assert_eq(s.recommended_product_price(pid), base, "orta stokta katalog fiyatı önerilir")
+	for id in s.shelves_for(pid):
+		s.shelves[id].count = s.shelves[id].capacity
+	var high_stock := s.recommended_product_price(pid)
+	assert_true(high_stock < base, "stok fazlasında fiyat düşürülür")
+	for id in s.shelves_for(pid):
+		s.shelves[id].count = 0
+	var low_stock := s.recommended_product_price(pid)
+	assert_true(low_stock > base, "stok azlığında fiyat artırılır")
+	assert_true(float(low_stock - s.unit_cost(pid)) / low_stock >= 0.3, "öneri en az yüzde 30 brüt marjı korur")
 	return true
 
 

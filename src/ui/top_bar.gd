@@ -255,7 +255,7 @@ func refresh() -> void:
 	_star_value.text = " %s" % ("%.1f" % state.stars).replace(".", ",")
 	_stars_card.tooltip_text = Reputation.describe(data, state.stars)
 	(_money.get_parent().get_parent().get_parent() as Control).tooltip_text = ("Kasa eksi: gün sonunda borca %%%d faiz işler (bu akşam ≈ %d ₺)."
-		% [roundi(data.bal_float("debt_interest") * 100.0), ceili((-state.money + data.bal_int("rent_per_day")) * data.bal_float("debt_interest"))]
+		% [roundi(data.bal_float("debt_interest") * 100.0), ceili((-state.money + state.rent_today()) * data.bal_float("debt_interest"))]
 		if state.money < 0 else "")
 	_time.text = "Gün %d · %s" % [state.clock.day(), state.clock.time_text()]
 	for s: int in _speed_buttons:

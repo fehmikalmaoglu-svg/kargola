@@ -79,7 +79,7 @@ static func apply(gs: GameState, elapsed_seconds: int) -> Dictionary:
 		var cost := Packing.box_cost(gs.data, box)
 		var paid := Delivery.payout(gs.data, o, now) + Reputation.tip(gs.data, o, now, gs.stars)
 		gs.money += paid - cost
-		gs.stars = Delivery.apply_star(gs.stars, Delivery.star_delta(gs.data, o, now))
+		gs.record_star(o, now)
 		var gained := gs.data.bal_int("xp_on_time")
 		gs.add_xp(gained)
 		r["orders"] += 1

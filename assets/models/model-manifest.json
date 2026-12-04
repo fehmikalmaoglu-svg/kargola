@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "coordinate_system": "Godot Y-up, metre; raf önü +Z",
+  "display_bounds_m": { "max_width": 0.33, "max_height": 0.46 },
+  "assets": [
+    {
+      "id": "keyboard",
+      "path": "assets/kenney/furniture/computerKeyboard.obj",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Klavye",
+      "format": "OBJ/ArrayMesh",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Pack",
+      "license": "CC0-1.0; assets/kenney/furniture/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "oyun içi çözünürlük kontrolü bekliyor"
+    },
+    {
+      "id": "monitor",
+      "path": "assets/kenney/furniture/computerScreen.obj",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Monitör",
+      "format": "OBJ/ArrayMesh",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Pack",
+      "license": "CC0-1.0; assets/kenney/furniture/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "oyun içi çözünürlük kontrolü bekliyor"
+    },
+    {
+      "id": "coffee_machine",
+      "path": "assets/kenney/furniture/kitchenCoffeeMachine.obj",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Kahve Makinesi",
+      "format": "OBJ/ArrayMesh",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Pack",
+      "license": "CC0-1.0; assets/kenney/furniture/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "oyun içi çözünürlük kontrolü bekliyor"
+    }
+  ]
+}

@@ -11,6 +11,8 @@ var _costs: VBoxContainer
 var _net: Label
 var _summary: Label
 var _goals: VBoxContainer
+var _stars: VBoxContainer
+var _stars_note: Label
 var _debt: Label
 
 
@@ -30,6 +32,11 @@ func _init(game_state: GameState) -> void:
 	v.add_child(cols)
 	_income = _col(cols, "TESLİMAT")
 	_costs = _col(cols, "GİDERLER")
+	_stars = _col(v, "MEMNUNİYET")
+	_stars_note = UiStyle.label("", 13, UiStyle.TEXT_DIM)
+	_stars_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stars_note.custom_minimum_size = Vector2(500, 0)
+	_stars.get_parent().add_child(_stars_note)
 	_goals = _col(v, "GÜNÜN HEDEFLERİ")
 
 	var net_card := PanelContainer.new()
@@ -87,14 +94,16 @@ func show_report() -> void:
 	var interest: int = d.get("interest", 0)
 	var salaries: int = d.get("salaries", 0)
 	var marketing: int = int(d.get("marketing", 0))
-	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + salaries + d["rent"] + invest + interest + marketing
+	var maintenance: int = int(d.get("maintenance", 0))
+	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + salaries + d["rent"] + invest + interest + marketing + maintenance
 	var open_late := 0
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
 			open_late += 1
 	_title.text = "Gün %d bitti" % state.clock.day()
-	for c in _income.get_children() + _costs.get_children() + _goals.get_children():
+	for c in _income.get_children() + _costs.get_children() + _goals.get_children() + _stars.get_children():
 		c.queue_free()
+	_fill_stars()
 	_row(_income, "Kazanç", "%s ₺" % TopBar._thousands(d["income"]), UiStyle.OK)
 	if tips > 0:
 		_row(_income, "Bahşiş", "%s ₺" % TopBar._thousands(tips), UiStyle.OK)
@@ -107,6 +116,8 @@ func show_report() -> void:
 			["Maaş", salaries],
 			["Kira", d["rent"]], ["Yatırım", invest], ["Reklam", marketing]]:
 		_row(_costs, spec[0], "%s ₺" % TopBar._thousands(spec[1]))
+	if maintenance > 0:
+		_row(_costs, "Robot bakımı", "%s ₺" % TopBar._thousands(maintenance))
 	if interest > 0:
 		_row(_costs, "Borç faizi", "%s ₺" % TopBar._thousands(interest), UiStyle.BAD)
 	for g: Dictionary in state.goals:
@@ -125,6 +136,45 @@ func show_report() -> void:
 		+ "borçluyken tedarik ve yatırım yapılamaz.") % roundi(state.data.bal_float("debt_interest") * 100.0)
 	visible = true
 	reset_size()
+
+
+## Memnuniyet bölümü: yıldız nereden nereye, neden; düşük memnuniyetin bedeli ve ne yapılmalı.
+func _fill_stars() -> void:
+	var s := Reputation.day_summary(state)
+	var up: bool = float(s["end"]) >= float(s["start"])
+	_row(_stars, "Yıldız", "%s → %s" % [Reputation._num(s["start"], 2), Reputation._num(s["end"], 2)],
+		UiStyle.OK if up else UiStyle.BAD)
+	if int(s["on_time"]) > 0:
+		_row(_stars, "Zamanında %d teslim" % int(s["on_time"]), "+%s" % Reputation._num(s["gain"], 2), UiStyle.OK)
+	if int(s["late"]) > 0:
+		_row(_stars, "Geç %d teslim" % int(s["late"]), "−%s" % Reputation._num(s["loss"], 2), UiStyle.BAD)
+	var shown := 0
+	for lo: Dictionary in s["late_orders"]:
+		if shown == 3:
+			break
+		var cname := str(state.data.carriers.get(lo["carrier_id"], {}).get("name", lo["carrier_id"]))
+		_row(_stars, "   %s · %s" % [lo["code"], cname], "%s geç" % _late_text(int(lo["minutes"])), UiStyle.TEXT_DIM)
+		shown += 1
+	var notes: PackedStringArray = []
+	var flow := int(s["flow"])
+	if flow < 0:
+		notes.append("Düşük memnuniyet siparişleri %%%d seyrekleştiriyor." % -flow)
+	elif flow > 0:
+		notes.append("Yüksek memnuniyet siparişleri %%%d sıklaştırıyor." % flow)
+	if float(s["tip_rate"]) <= 0.0:
+		notes.append("Bahşiş %s yıldızdan itibaren gelir." % Reputation._num(state.data.bal_float("tip_mid_stars"), 1))
+	if int(s["late"]) > 0:
+		notes.append("Her gecikme %s yıldız götürür: siparişleri paneldeki kargo saatine göre sırala, stok bitmeden tedarik ver."
+			% Reputation._num(-state.data.bal_float("star_late"), 2))
+	if s["recovery"]:
+		notes.append("Toparlanma: %s yıldızın altında zamanında teslim %s kat yıldız kazandırır."
+			% [Reputation._num(state.data.bal_float("star_recovery_below"), 1), Reputation._num(state.data.bal_float("star_recovery_mult"), 0)])
+	_stars_note.text = " ".join(notes)
+	_stars_note.visible = not notes.is_empty()
+
+
+static func _late_text(m: int) -> String:
+	return "%d sa %d dk" % [m / 60, m % 60] if m >= 60 else "%d dk" % m
 
 
 func _on_confirm() -> void:

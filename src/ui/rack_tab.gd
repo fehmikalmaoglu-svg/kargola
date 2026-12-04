@@ -47,11 +47,10 @@ func refresh() -> void:
 	for c in _slots.get_children():
 		c.queue_free()
 	var next := state.next_rack_slot()
-	var row_names := ["A", "B", "C"]
 	for i in GameState.RACK_SLOTS.size():
 		var cell := GameState.RACK_SLOTS[i]
 		var id := state.grid.object_at(cell)
-		var name := "%s%d" % [row_names[i / 4], i % 4 + 1]
+		var name := slot_name(i)
 		var text := ""
 		var tone := "muted"
 		if id >= 0 and state.shelves.has(id):
@@ -65,6 +64,9 @@ func refresh() -> void:
 		elif cell == next:
 			text = "%s · sıradaki yer" % name
 			tone = "info"
+		elif not state.grid.is_unlocked(cell):
+			var zone := state.grid.zone_of(cell)
+			text = "%s · kilitli (%s)" % [name, str(zone.get("name", "ek bölge"))]
 		else:
 			text = "%s · boş yer" % name
 		var p := UiStyle.pill(text, tone, 12, 8)
@@ -82,6 +84,11 @@ func refresh() -> void:
 		_:
 			_price.text = "%s ₺" % TopBar._thousands(state.rack_price())
 			_buy.disabled = false
+
+
+## Raf yerinin adı: dörtlü sıralar halinde A1…A4, B1…B4, … (yer sayısı arttıkça harf ilerler).
+static func slot_name(i: int) -> String:
+	return "%s%d" % [char(65 + i / 4), i % 4 + 1]
 
 
 func _on_buy() -> void:

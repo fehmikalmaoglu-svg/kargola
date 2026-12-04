@@ -424,7 +424,9 @@ static func receiving() -> Node3D:
 		hazard_strip(root, 1.96, Vector2(0.08, 0.025), Vector3(0.94 * s, 0.013, 0), true)
 	for px in [-0.45, 0.45]:
 		pallet(root, Vector3(px, 0, 0))
-	return bake(root)
+	var out := bake(root)
+	out.scale.z = 0.5
+	return out
 
 
 static func pallet(parent: Node3D, pos: Vector3) -> void:

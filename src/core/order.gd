@@ -4,6 +4,11 @@ extends RefCounted
 
 enum Status { NEW, PICKING, PACKING, AT_RAMP, DELIVERED }
 
+## Özel sipariş: robot işlemez; oyuncu ya da ustalığı yeten çalışan yapar, bedeli primlidir.
+const FRAGILE := "fragile"
+const VIP := "vip"
+const SPECIAL_LABELS := {FRAGILE: "Kırılgan", VIP: "VIP"}
+
 const STATUS_LABELS := {
 	Status.NEW: "Yeni",
 	Status.PICKING: "Toplanıyor",
@@ -27,6 +32,11 @@ var packer: int = 0    # paketleyen: 0 yok, -1 oyuncu, >0 çalışan id
 var staged: Dictionary[String, int] = {}  # masaya bırakılmış ürünler
 var code: String = ""      # ekranda görünen no: K-<gün>-<sıra>
 var rating: int = 0        # teslimde verilen yıldız (1-5), teslim edilmediyse 0
+var special: String = ""   # "" normal, FRAGILE ya da VIP
+
+
+func is_special() -> bool:
+	return special != ""
 
 
 ## Ekranda gösterilecek sipariş no (eski kayıtlarda kod yoksa #id).
@@ -86,7 +96,7 @@ func to_dict() -> Dictionary:
 		"carrier_id": carrier_id, "created_at": created_at, "deadline": deadline,
 		"status": int(status), "delivered_at": delivered_at,
 		"picker": picker, "packer": packer, "staged": staged.duplicate(),
-		"code": code, "rating": rating,
+		"code": code, "rating": rating, "special": special,
 	}
 
 
@@ -109,6 +119,8 @@ static func from_dict(d: Dictionary) -> Order:
 	o.packer = int(d.get("packer", 0))
 	o.code = str(d.get("code", ""))
 	o.rating = int(d.get("rating", 0))
+	var sp := str(d.get("special", ""))
+	o.special = sp if SPECIAL_LABELS.has(sp) else ""
 	var st: Dictionary = d.get("staged", {})
 	for k: String in st:
 		o.staged[k] = int(st[k])

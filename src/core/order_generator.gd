@@ -67,7 +67,19 @@ func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := f
 				smallest = pid
 		o.items[smallest] = 1
 		o.item_prices[smallest] = int(price_overrides.get(smallest, data.product_price(smallest)))
+	o.special = special_kind(o.id, level)
 	return o
+
+
+## Siparişin özel olup olmadığı numarasından türetilir (rng akışı değişmesin, aynı tohum aynı siparişler):
+## special_order_level ve üstünde yaklaşık special_order_chance oranında; yarısı kırılgan, yarısı VIP.
+func special_kind(order_id: int, level: int) -> String:
+	if level < data.bal_int("special_order_level"):
+		return ""
+	var h := (order_id * 2654435761) % 4294967296
+	if (h % 1000) >= roundi(data.bal_float("special_order_chance") * 1000.0):
+		return ""
+	return Order.FRAGILE if (h / 1000) % 2 == 0 else Order.VIP
 
 
 func _choose_product(pool: Array[String], rng: RandomNumberGenerator, price_overrides: Dictionary) -> String:

@@ -49,6 +49,7 @@ var _ramp_counts: Dictionary[String, int] = {}
 var _ramp_loading: Dictionary[String, bool] = {}   # kamyon yüklerken rampa görseli donuk kalır
 var _truck_jobs: Array[Dictionary] = []
 var _truck_dispatching := false
+var _truck_exit_right := true
 var _picker_route_key := ""
 var _picker_route: Array[Vector2i] = []
 
@@ -81,8 +82,12 @@ var _management: ManagementWindow
 var _rack_tab: RackTab
 var _worker_panel: WorkerPanel
 var _marketing_panel: MarketingPanel
+var _research_panel: ResearchPanel
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
+var _upgrade_dialog: UpgradeDialog
+var _upgrade_speed := -1   # yükseltme penceresi açılınca durdurulan hız
+var _upgrade_pending := false   # bilgi penceresi kapanınca yükseltme penceresi açılacak
 var _info_speed := -1          # bilgi penceresi açılırken durdurulan hız
 var _save_io: SaveIO
 var _autosave_timer := AUTOSAVE_SECONDS
@@ -376,6 +381,8 @@ func _build_ui() -> void:
 	_orders.release_requested.connect(_on_release_order)
 	_orders.putback_requested.connect(_on_putback_excess)
 	_orders.table_requested.connect(_go_to_table)
+	_orders.batch_add_requested.connect(_on_batch_add)
+	_orders.batch_remove_requested.connect(_on_batch_remove)
 	root.add_child(_orders)
 	_orders_toggle = UiStyle.button("Sipariş panelini gizle", 12)
 	_orders_toggle.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -420,7 +427,9 @@ func _build_ui() -> void:
 	_worker_panel.message.connect(_show_message)
 	_marketing_panel = MarketingPanel.new(state)
 	_marketing_panel.message.connect(_show_message)
-	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel]
+	_research_panel = ResearchPanel.new(state)
+	_research_panel.message.connect(_show_message)
+	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -445,6 +454,8 @@ func _build_ui() -> void:
 	msb.content_margin_bottom = 8
 	_message.add_theme_stylebox_override("normal", msb)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_message.custom_minimum_size.x = 600
 	_message.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -452,6 +463,8 @@ func _build_ui() -> void:
 	_message.offset_bottom = -20
 	_message.visible = false
 	root.add_child(_message)
+	get_viewport().size_changed.connect(_fit_message_to_viewport)
+	_fit_message_to_viewport()
 
 	var help := UiStyle.label("Sol tık: yürü / al · Sol sürükle: kaydır · Sağ sürükle: döndür · Tekerlek: yakınlaştır", 12, Color(1, 1, 1, 0.92), true)
 	var hsb := UiStyle.panel(Color(UiStyle.DARK, 0.62), 14, 0)
@@ -503,6 +516,10 @@ func _build_ui() -> void:
 	_info = InfoDialog.new()
 	_info.closed.connect(_on_info_closed)
 	root.add_child(_info)
+	_upgrade_dialog = UpgradeDialog.new(state)
+	_upgrade_dialog.buy_requested.connect(_on_upgrade_buy)
+	_upgrade_dialog.closed.connect(_on_upgrade_closed)
+	root.add_child(_upgrade_dialog)
 	_pause = PauseMenu.new()
 	_pause.resume_requested.connect(_close_pause)
 	_pause.save_requested.connect(func() -> void:
@@ -554,6 +571,12 @@ func _show_message(text: String, seconds := 3.5) -> void:
 	_message_timer = seconds
 	_message.modulate.a = 1.0
 	_message.visible = text != ""
+
+
+func _fit_message_to_viewport() -> void:
+	if _message == null:
+		return
+	_message.custom_minimum_size.x = clampf(get_viewport().get_visible_rect().size.x - 48.0, 240.0, 760.0)
 
 
 func _set_speed(s: int) -> void:
@@ -794,6 +817,7 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			var stack := Node3D.new()
 			stack.name = "Stack"
 			stack.position.y = 0.11
+			stack.scale.z = 0.5
 			root.add_child(stack)
 			var label := _label3d("")
 			label.position.y = 1.7
@@ -950,7 +974,14 @@ func _card_text(text: String, size: int, weight: int, col: Color, px: float) -> 
 
 
 func _refresh_rack_labels() -> void:
-	var active := state.active_order()
+	# Turdaki bütün siparişlerin (etkin + ek) henüz sepette olmayan ürünleri işaretlenir.
+	var need_all := {}
+	for oid in state.picking_orders():
+		var po: Order = state.orders[oid]
+		if po.status != Order.Status.PICKING:
+			continue
+		for pid: String in po.items:
+			need_all[pid] = int(need_all.get(pid, 0)) + maxi(0, int(po.items[pid]) - int(po.staged.get(pid, 0)))
 	for id: int in state.shelves:
 		if not _visuals.has(id):
 			continue
@@ -961,9 +992,7 @@ func _refresh_rack_labels() -> void:
 		if not s.is_assigned():
 			label.text = ""
 			continue
-		var needed: bool = active != null and active.status == Order.Status.PICKING \
-			and active.items.has(s.product_id) \
-			and state.player.cart.get(s.product_id, 0) < active.items[s.product_id]
+		var needed: bool = int(state.player.cart.get(s.product_id, 0)) < int(need_all.get(s.product_id, 0))
 		# Raf kartı adı ve stoğu gösterir; üstteki işaret yalnızca toplanacak ürünün rafında çıkar.
 		label.text = ""
 		var mark := _visuals[id].find_child("Mark", true, false) as Node3D
@@ -1219,7 +1248,12 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String, load_ra
 		return
 	var out := create_tween()
 	out.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
-	out.tween_property(truck, "position:z", Building.ROAD.get_center().y + 4.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	out.tween_property(truck, "position:z", Building.ROAD.get_center().y, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	var exit_right := _truck_exit_right
+	_truck_exit_right = not _truck_exit_right
+	var road_end_x := Building.ROAD.end.x + 6.0 if exit_right else Building.ROAD.position.x - 6.0
+	out.tween_property(truck, "rotation_degrees:y", 90.0 if exit_right else -90.0, 0.45)
+	out.tween_property(truck, "position:x", road_end_x, 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	out.tween_callback(truck.queue_free)
 	await out.finished
 
@@ -1388,6 +1422,17 @@ func _handle_events() -> void:
 					str(e["name"]), int(e["duration_days"]), roundi(float(e["discount"]) * 100.0)], 6.0)
 			"advertising_started":
 				_show_message("%s başladı · %d gün" % [str(e["name"]), int(e["duration_days"])], 5.0)
+			"robot_worn":
+				_show_message("%s yıprandı: işleri yavaşladı. Depo yönetimi → Otomasyon'dan bakım yap ya da teknisyen ata"
+					% _robot_name(str(e["robot"])), 5.0)
+			"robot_broken":
+				Sfx.play("error", -4.0, 0.0)
+				_show_message("%s ARIZALANDI ve durdu. Depo yönetimi → Otomasyon'dan bakım yap" % _robot_name(str(e["robot"])), 7.0)
+			"research_done":
+				Sfx.play("levelup", -6.0, 0.0)
+				_show_message("Ar-Ge tamamlandı: %s" % str(Research.info(data, str(e["id"])).get("name", "")), 6.0)
+			"robot_repaired":
+				_show_message("%s onarıldı%s" % [_robot_name(str(e["robot"])), " (teknisyen)" if str(e["by"]) == "technician" else ""], 3.0)
 			"robot_staged":
 				var so: Order = state.orders.get(e["order_id"])
 				if so != null and not Automation.PACKER in state.automation:
@@ -1758,6 +1803,30 @@ func _on_putback_excess() -> void:
 	_refresh_ui()
 
 
+func _on_batch_add(id: int) -> void:
+	var o: Order = state.orders.get(id)
+	match state.add_to_batch(id):
+		"ok":
+			_show_message("%s tura eklendi — %d sipariş birlikte toplanıyor; sarı raflardan topla" % [o.display_code(), state.picking_orders().size()], 4.0)
+		"full":
+			_show_message("Bir turda en çok %d sipariş toplanır" % state.batch_limit(), 3.5)
+		"cart":
+			_show_message("Sepete sığmaz — turdaki siparişler en çok %d adet olabilir" % state.cart_capacity(), 3.5)
+		"no_active":
+			_on_select_order(id)
+			return
+		_:
+			_show_message("Bu sipariş tura eklenemez", 3.0)
+	_refresh_ui()
+
+
+func _on_batch_remove(id: int) -> void:
+	if state.remove_from_batch(id):
+		var hint := " — fazla ürünleri rafına bırak" if not state.cart_excess().is_empty() else ""
+		_show_message("%s turdan çıktı%s" % [state.orders[id].display_code(), hint], 3.5)
+	_refresh_ui()
+
+
 func _on_release_order() -> void:
 	if state.release_order():
 		_pending = {}
@@ -1940,7 +2009,13 @@ func _on_packing_finished(sent: bool) -> void:
 	if sent:
 		Sfx.play("send")
 	if sent:
-		_show_message("Paket banda kondu — rampaya gidiyor", 2.5)
+		var next := state.active_order()
+		if next != null and next.status == Order.Status.PICKING and state.cart_covers(next):
+			_show_message("Paket banda kondu — sıradaki %s sepette hazır, masada paketle" % next.display_code(), 3.0)
+		elif next != null and next.status == Order.Status.PICKING:
+			_show_message("Paket banda kondu — sıradaki %s için eksikleri topla" % next.display_code(), 3.0)
+		else:
+			_show_message("Paket banda kondu — rampaya gidiyor", 2.5)
 	_refresh_ui()
 
 
@@ -2004,6 +2079,40 @@ func _on_new_day() -> void:
 	_show_message("Gün %d başladı" % state.clock.day(), 2.5)
 	_save_now()
 	_refresh_ui()
+	if not state.upgrade_offer.is_empty():
+		if _info.visible:
+			_upgrade_pending = true
+		else:
+			_open_upgrades()
+
+
+## Haftalık yükseltme penceresi; açıkken oyun durur.
+func _open_upgrades() -> void:
+	if _upgrade_speed < 0:
+		_upgrade_speed = state.clock.speed
+		state.clock.set_speed(0)
+	_open_modal(true)
+	_upgrade_dialog.open()
+
+
+func _on_upgrade_buy(id: String) -> void:
+	var r := Upgrades.buy(state, id)
+	if r == "ok":
+		Sfx.play("cash", -2.0, 0.0)
+		_show_message("%s alındı (kademe %d)" % [str(Upgrades.info(data, id)["name"]), Upgrades.level_of(state, id)], 4.0)
+		_upgrade_dialog.visible = false
+		_on_upgrade_closed()
+	else:
+		_show_message("Kasa yetmiyor" if r == "money" else "Bu yükseltme artık alınamıyor", 3.0)
+
+
+func _on_upgrade_closed() -> void:
+	_open_modal(false)
+	if _upgrade_speed >= 0:
+		state.clock.set_speed(_upgrade_speed)
+		_upgrade_speed = -1
+	_refresh_ui()
+	_pump_info()
 
 
 # --- Kayıt, bilgi pencereleri -------------------------------------------------------------
@@ -2092,6 +2201,9 @@ func _on_info_closed() -> void:
 		state.clock.set_speed(_info_speed)
 		_info_speed = -1
 	_refresh_ui()
+	if _upgrade_pending and _info_queue.is_empty() and not state.upgrade_offer.is_empty():
+		_upgrade_pending = false
+		_open_upgrades()
 
 
 func _on_zone_bought(_id: String) -> void:
@@ -2169,3 +2281,7 @@ func _update_hover() -> void:
 		_tooltip.text = tip
 		_tooltip.visible = true
 		_tooltip.position = mp + Vector2(16, 16)
+
+
+func _robot_name(key: String) -> String:
+	return str(Automation.info(data, Automation.ROBOT_IDS.get(key, "")).get("name", "Robot"))

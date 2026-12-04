@@ -22,7 +22,17 @@ jobs:
         run: ./godot --headless --path . --import
       - name: Testler
         timeout-minutes: 5
-        run: ./godot --headless --path . --script res://tests/test_runner.gd > test.log 2> test.err
+        run: ./godot --headless --path . --script res://tests/test_runner.gd > test.log 2>&1
+      - name: Sahne denetimleri
+        timeout-minutes: 10
+        run: |
+          for s in verify_ui verify_save_flow verify_truck_load; do
+            ./godot --headless --path . --script res://tools/$s.gd >> test.log 2>&1
+          done
       - name: Test çıktısı
         if: always()
-        run: cat test.log test.err
+        run: cat test.log
+      # Godot çalışma anı betik hatasında da 0 ile çıkabiliyor: çıktıda arayıp düşür.
+      - name: SCRIPT ERROR denetimi
+        run: |
+          if grep -n "SCRIPT ERROR" test.log; then echo "::error::Çıktıda SCRIPT ERROR var"; exit 1; fi

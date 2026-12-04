@@ -205,6 +205,43 @@ func test_old_save_gets_current_cart_capacity() -> bool:
 	return true
 
 
+## Eski kayıt: mal kabul Kargola rampasının yerinde (17,0) ve yeni yeri (13,12) dolu.
+## Mal kabul rampa yerlerine basmayan başka bir yere taşınmalı, Kargola rampası kurulmalı, kayıt açılmalı.
+func test_old_receiving_moves_aside_when_new_spot_taken() -> bool:
+	var s := GameState.new_game(data, 96)
+	s.grid.remove(s.ramp_objects["kargola"])
+	s.ramp_objects.erase("kargola")
+	assert_eq(s.grid.move(s.receiving_object, Vector2i(17, 0), 0), WarehouseGrid.PlaceResult.OK, "mal kabul eski yerine kondu")
+	var staging: int = s.grid.objects_of_kind("staging")[0]
+	assert_eq(s.grid.move(staging, GameState.RECEIVING_CELL, 0), WarehouseGrid.PlaceResult.OK, "yeni yer dolduruldu")
+	var r := SaveGame.from_dict(data, JSON.parse_string(SaveGame.to_json(s, 1)))
+	assert_true(r["ok"], "kayıt açılır")
+	if not r["ok"]:
+		return true
+	var loaded: GameState = r["state"]
+	assert_true(loaded.ramp_objects.has("kargola"), "Kargola rampası kuruldu")
+	var ramp_cells := loaded.grid.object_cells(loaded.ramp_objects["kargola"])
+	for c in loaded.grid.object_cells(loaded.receiving_object):
+		assert_false(c in ramp_cells, "mal kabul rampanın üstünde değil")
+	assert_true(loaded.grid.unreachable_objects(loaded.player.cell).is_empty(), "her şeye yol var")
+	return true
+
+
+func test_old_receiving_dock_moves_to_separate_bay() -> bool:
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(GameState.new_game(data, 95), 1))
+	var receiving_id := int(d["receiving_object"])
+	for object: Dictionary in d["grid"]["objects"]:
+		if int(object["id"]) == receiving_id:
+			object["origin"] = [14, 0]
+	var r := SaveGame.from_dict(data, d)
+	assert_true(r["ok"], "eski mal kabul konumlu kayıt yüklenir")
+	var loaded: GameState = r["state"]
+	assert_eq(loaded.grid.objects[loaded.receiving_object]["origin"], GameState.RECEIVING_CELL, "mal kabul yeni bağımsız kapıya taşınır")
+	assert_false(loaded.grid.access_cell(loaded.receiving_object) == loaded.grid.access_cell(loaded.ramp_objects["kargola"]), "erişim kareleri ayrıdır")
+	assert_true(loaded.grid.is_reachable(loaded.player.cell, loaded.grid.access_cell(loaded.receiving_object)), "yeni mal kabul konumuna yol var")
+	return true
+
+
 func test_new_fields_round_trip() -> bool:
 	var s := GameState.new_game(data, 5)
 	s.auto_supply = true

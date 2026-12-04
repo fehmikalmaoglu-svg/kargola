@@ -201,3 +201,83 @@ func test_late_level_content() -> bool:
 		var u := Progression.unlocks_at(data, lvl)
 		assert_false((u["products"] as Array).is_empty(), "seviye %d yeni ürün açar" % lvl)
 	return true
+
+
+func test_rent_grows_with_level() -> bool:
+	var s := GameState.new_game(data, 1)
+	assert_eq(s.rent_today(), data.bal_int("rent_per_day"), "seviye 1'de temel kira")
+	s.level = 5
+	assert_eq(s.rent_today(), data.bal_int("rent_per_day") + 4 * data.bal_int("rent_per_level"), "seviyeyle artar")
+	var m := s.money
+	while not s.clock.day_over:
+		s.step(10.0)
+	assert_eq(int(s.day_stats["rent"]), s.rent_today(), "gün sonunda seviyenin kirası düşer")
+	assert_true(s.money < m, "kasadan çıktı")
+	return true
+
+
+func test_no_late_goal_scales_with_level() -> bool:
+	var low := DailyGoals.target(data, DailyGoals.NO_LATE, 1)
+	var high := DailyGoals.target(data, DailyGoals.NO_LATE, 4)
+	assert_eq(high - low, 3 * data.bal_int("goal_no_late_step"), "her seviye adım kadar artar")
+	assert_true(DailyGoals.target(data, DailyGoals.NO_LATE, 50) <= data.bal_int("goal_on_time_max"), "üst sınırı var")
+	return true
+
+
+func _star_order(s: GameState, id: int, deadline: int) -> Order:
+	var o := Order.new()
+	o.id = id
+	o.carrier_id = "marti"
+	o.items = {"mug": 1}
+	o.deadline = deadline
+	s.orders[id] = o
+	return o
+
+
+func test_low_stars_recover_faster() -> bool:
+	var s := GameState.new_game(data, 1)
+	var on_time := data.bal_float("star_on_time")
+	s.stars = 0.0
+	s.record_star(_star_order(s, 1, 1000), 900)
+	assert_near(s.stars, on_time * data.bal_float("star_recovery_mult"), 0.0001, "düşük memnuniyette toparlanma katı")
+	s.stars = 3.0
+	s.record_star(_star_order(s, 2, 1000), 900)
+	assert_near(s.stars, 3.0 + on_time, 0.0001, "normal memnuniyette tek kat")
+	s.record_star(_star_order(s, 3, 1000), 1100)
+	assert_near(s.stars, 3.0 + on_time + data.bal_float("star_late"), 0.0001, "gecikme toparlanmadan etkilenmez")
+	return true
+
+
+func test_day_summary_explains_star_change() -> bool:
+	var s := GameState.new_game(data, 1)
+	s.stars = 2.0
+	s._reset_day()
+	for i in 3:
+		var o := _star_order(s, 10 + i, 1000)
+		o.status = Order.Status.DELIVERED
+		o.delivered_at = 900 if i < 2 else 1090
+		s.record_star(o, o.delivered_at)
+		s.day_stats["delivered"] += 1
+		if i == 2:
+			s.day_stats["late"] += 1
+	var r := Reputation.day_summary(s)
+	assert_near(float(r["start"]), 2.0, 0.0001, "gün başı yıldızı")
+	assert_near(float(r["gain"]), 2 * data.bal_float("star_on_time"), 0.0001, "zamanında kazanç")
+	assert_near(float(r["loss"]), -data.bal_float("star_late"), 0.0001, "gecikme kaybı")
+	assert_eq(int(r["on_time"]), 2, "zamanında sayısı")
+	assert_eq((r["late_orders"] as Array).size(), 1, "geç sipariş listesi")
+	assert_eq(int(r["late_orders"][0]["minutes"]), 90, "kaç dakika geç")
+	return true
+
+
+func test_old_save_gets_star_stats() -> bool:
+	var s := GameState.new_game(data, 1)
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(s, 1))
+	for k in ["stars_start_c", "star_gain_c", "star_loss_c"]:
+		(d["day_stats"] as Dictionary).erase(k)
+	var r := SaveGame.from_dict(data, d)
+	assert_true(r["ok"], "eski kayıt açılır")
+	if r["ok"]:
+		assert_eq(int(r["state"].day_stats["star_gain_c"]), 0, "varsayılan kazanç")
+		assert_true(r["state"].day_stats.has("stars_start_c"), "gün başı yıldızı eklenir")
+	return true

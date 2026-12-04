@@ -4,7 +4,7 @@ extends PanelContainer
 
 signal closed
 
-const TAB_NAMES: Array[String] = ["Stok", "Otomasyon", "Raflar", "Depo ve seviye", "Çalışanlar", "Reklam"]
+const TAB_NAMES: Array[String] = ["Stok", "Otomasyon", "Raflar", "Depo ve seviye", "Çalışanlar", "Reklam", "Ar-Ge"]
 
 var state: GameState
 var tabs: Array[Control] = []

@@ -85,8 +85,38 @@ func _make_card(parent: Container, a: Dictionary, index: int) -> Dictionary:
 	var id: String = a["id"]
 	btn.pressed.connect(func() -> void: _buy(id))
 	c.add_child(btn)
+	# Robotlarda yıpranma satırı ve bakım düğmesi.
+	var key := _robot_key(id)
+	var health: Label = null
+	var repair: Button = null
+	if key != "":
+		var hr := HBoxContainer.new()
+		hr.add_theme_constant_override("separation", 8)
+		health = UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
+		health.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		health.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hr.add_child(health)
+		repair = UiStyle.button("", 13)
+		repair.pressed.connect(func() -> void: _repair(key))
+		hr.add_child(repair)
+		c.add_child(hr)
 	parent.add_child(card)
-	return {"pill": pill, "button": btn, "work": work, "price": int(a["price"])}
+	return {"pill": pill, "button": btn, "work": work, "price": int(a["price"]), "health": health, "repair": repair}
+
+
+static func _robot_key(id: String) -> String:
+	for key: String in Automation.ROBOT_IDS:
+		if Automation.ROBOT_IDS[key] == id:
+			return key
+	return ""
+
+
+func _repair(key: String) -> void:
+	match Automation.repair(state, key):
+		"ok": message.emit("Robot bakımı yapıldı")
+		"money": message.emit("Bakım için para yetmiyor")
+		"busy": message.emit("Teknisyen bu robotu zaten onarıyor")
+	refresh()
 
 
 func _buy(id: String) -> void:
@@ -136,6 +166,40 @@ func refresh() -> void:
 				btn.disabled = false
 				btn.text = "Satın al · %s ₺" % price
 		(r["work"] as Label).text = _work_text(id) if why == "owned" else ""
+		var key := _robot_key(id)
+		if key != "":
+			_refresh_health(r, key, why == "owned")
+
+
+## Robot kartı: durum yüzdesi, yavaşlama/arıza açıklaması ve parayla bakım düğmesi.
+func _refresh_health(r: Dictionary, key: String, owned: bool) -> void:
+	var health: Label = r["health"]
+	var repair: Button = r["repair"]
+	health.get_parent().visible = owned
+	if not owned:
+		return
+	var c := Automation.condition(state, key)
+	var pct := roundi(c * 100.0)
+	var slow := Automation.slowdown(state, key)
+	if Automation.under_repair(state, key):
+		health.text = "Durum %%%d · teknisyen onarıyor" % pct
+		health.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
+		UiStyle.set_pill(r["pill"], "BAKIMDA", "info")
+	elif Automation.is_broken(state, key):
+		health.text = "ARIZALI — çalışmıyor. Bakım yap ya da bir çalışanı teknisyen yap."
+		health.add_theme_color_override("font_color", UiStyle.BAD)
+		UiStyle.set_pill(r["pill"], "ARIZALI", "bad")
+	else:
+		health.text = "Durum %%%d%s" % [pct, " · işler %%%d yavaş" % roundi((slow - 1.0) * 100.0) if slow > 1.0 else ""]
+		health.add_theme_color_override("font_color", UiStyle.WARN if slow > 1.0 else UiStyle.TEXT_DIM)
+		if slow > 1.0:
+			UiStyle.set_pill(r["pill"], "YIPRANDI", "warn")
+	var cost := Automation.repair_cost(state, key)
+	var why := Automation.can_repair(state, key)
+	repair.text = "Bakım · %s ₺" % TopBar._thousands(cost) if cost > 0 else "Bakım gerekmiyor"
+	repair.disabled = why != "ok"
+	repair.tooltip_text = "Robot her işte biraz yıpranır; %%%d'nin altında yavaşlar, %%0'da durur." % roundi(
+		state.data.bal_float("robot_slow_below") * 100.0) + (" Kasa yetmiyor." if why == "money" else "")
 
 
 func _work_text(id: String) -> String:

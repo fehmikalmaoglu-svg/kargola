@@ -9,6 +9,8 @@ signal courier_requested(order_id: int)
 signal release_requested
 signal putback_requested
 signal table_requested
+signal batch_add_requested(order_id: int)
+signal batch_remove_requested(order_id: int)
 
 const STRIPES := {
 	"Yeni": Color("#8C929B"), "Toplanıyor": Color("#2459B0"), "Arabada": Color("#2459B0"),
@@ -189,10 +191,7 @@ func _status(o: Order) -> String:
 
 
 func _cart_complete(o: Order) -> bool:
-	for pid: String in o.items:
-		if state.player.cart.get(pid, 0) + o.staged.get(pid, 0) < o.items[pid]:
-			return false
-	return true
+	return state.cart_covers(o)
 
 
 const TONES := {
@@ -204,10 +203,12 @@ const TONES := {
 
 func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var active := o.id == state.active_order_id
+	var in_tour := o.id in state.picking_orders()   # etkin ya da aynı turda toplanan ek sipariş
 	var st := _status(o)
-	if r["active"] != active:
-		r["active"] = active
-		var sb := UiStyle.card(11, 9, UiStyle.DARK if active else UiStyle.LINE, 2 if active else 1)
+	var look := "active" if active else ("tour" if in_tour else "")
+	if r["active"] != look:
+		r["active"] = look
+		var sb := UiStyle.card(11, 9, UiStyle.DARK if active else (UiStyle.BLUE if in_tour else UiStyle.LINE), 2 if in_tour else 1)
 		sb.content_margin_left = 6
 		(r["root"] as PanelContainer).add_theme_stylebox_override("panel", sb)
 	var late := o.is_late(now)
@@ -223,9 +224,9 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	timer.add_theme_color_override("font_color", UiStyle.BAD if late else (UiStyle.WARN if left < 60 else UiStyle.TEXT_DIM))
 
 	# Ürün etiketleri (yalnızca değişince yeniden kurulur)
-	var parts: PackedStringArray = []
+	var parts: PackedStringArray = [o.special]
 	for pid: String in o.items:
-		var have: int = state.player.cart.get(pid, 0) + o.staged.get(pid, 0) if active else -1
+		var have: int = int(state.cart_share(o.id).get(pid, 0)) + o.staged.get(pid, 0) if in_tour else -1
 		parts.append("%s:%d:%d" % [pid, o.items[pid], have])
 	var excess: Dictionary = state.cart_excess() if active else {}
 	for pid: String in excess:
@@ -236,13 +237,20 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 		var chips: HFlowContainer = r["chips"]
 		for c in chips.get_children():
 			c.queue_free()
+		if o.is_special():
+			var sp := UiStyle.pill("%s · +%%%d" % [Order.SPECIAL_LABELS[o.special],
+				roundi(state.data.bal_float("special_order_bonus") * 100.0)], "warn", 11, 6)
+			sp.tooltip_text = ("Özel sipariş: robotlar işlemez. Sen ya da ustalığı en az %d olan çalışan yapar; "
+				+ "bedeline prim eklenir.") % state.data.bal_int("special_min_mastery")
+			sp.mouse_filter = Control.MOUSE_FILTER_PASS
+			chips.add_child(sp)
 		for pid: String in o.items:
 			var need: int = o.items[pid]
 			var pname: String = state.data.products[pid]["name"]
 			var text := "%d× %s" % [need, pname]
 			var tone := "muted"
-			if active:
-				var have: int = state.player.cart.get(pid, 0) + o.staged.get(pid, 0)
+			if in_tour:
+				var have: int = int(state.cart_share(o.id).get(pid, 0)) + o.staged.get(pid, 0)
 				if have >= need:
 					text = "✓ " + text
 					tone = "ok"
@@ -255,12 +263,14 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 			chips.add_child(ep)
 
 	var total: Label = r["total"]
-	total.visible = active or o.status == Order.Status.AT_RAMP
-	total.text = "Tutar %s ₺ · %s" % [TopBar._thousands(o.value(state.data)), state.data.carriers[o.carrier_id]["name"]]
+	total.visible = in_tour or o.status == Order.Status.AT_RAMP
+	total.text = "Tutar %s ₺ · %s" % [TopBar._thousands(o.value(state.data) + Delivery.special_bonus(state.data, o)),
+		state.data.carriers[o.carrier_id]["name"]]
 
 	var b1: Button = r["secondary"]
 	var b2: Button = r["action"]
 	b1.visible = false
+	b1.disabled = false
 	(r["putback"] as Button).visible = active and not excess.is_empty()
 	b2.visible = true
 	b2.disabled = false
@@ -269,10 +279,10 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var robot_busy := o.picker == Automation.ROBOT or o.packer == Automation.ROBOT
 	match o.status:
 		Order.Status.NEW, Order.Status.PICKING:
-			if active:
+			if in_tour:
 				b1.visible = true
-				b1.text = "Siparişi bırak"
-				b1.tooltip_text = "Sepetteki ürünler rafına geri konur"
+				b1.text = "Siparişi bırak" if active else "Turdan çıkar"
+				b1.tooltip_text = "Turdaki bütün siparişler bırakılır, sepetteki ürünler rafına geri konur" if active 					else "Bu sipariş turdan çıkar; sepetteki payı fazlaya döner"
 				b2.text = "Masaya git"
 				b2.disabled = not _cart_complete(o)
 				b2.tooltip_text = "" if _cart_complete(o) else "Önce sarı işaretli raflardan ürünleri topla"
@@ -285,6 +295,12 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 				b2.disabled = true
 			else:
 				b2.text = "Hazırla"
+				var a := state.active_order()
+				if a != null and a.status == Order.Status.PICKING and o.status == Order.Status.NEW:
+					b1.visible = true
+					b1.text = "+ Tura ekle"
+					b1.disabled = state.picking_orders().size() >= state.batch_limit()
+					b1.tooltip_text = "En çok %d sipariş aynı turda toplanır (sepet: %d adet)" % [state.batch_limit(), state.cart_capacity()]
 		Order.Status.AT_RAMP:
 			b2.text = "Acil kurye %d ₺" % state.data.bal_int("courier_fee")
 			b2.disabled = state.money < state.data.bal_int("courier_fee")
@@ -357,6 +373,9 @@ func _on_action(id: int) -> void:
 	var o: Order = state.orders[id]
 	if o.status == Order.Status.AT_RAMP:
 		courier_requested.emit(id)
+	elif id in state.batch:
+		state.select_order(id)   # turdaki bu siparişi öne al, masada önce bu paketlensin
+		table_requested.emit()
 	elif id == state.active_order_id or (o.is_staged() and o.status == Order.Status.NEW):
 		table_requested.emit()
 	else:
@@ -366,3 +385,7 @@ func _on_action(id: int) -> void:
 func _on_secondary(id: int) -> void:
 	if id == state.active_order_id:
 		release_requested.emit()
+	elif id in state.batch:
+		batch_remove_requested.emit(id)
+	elif state.orders.has(id) and state.orders[id].status == Order.Status.NEW:
+		batch_add_requested.emit(id)

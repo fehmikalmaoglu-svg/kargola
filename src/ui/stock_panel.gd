@@ -51,7 +51,7 @@ func _init(game_state: GameState) -> void:
 	v.add_child(cols)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
-	for spec: Array in [["ÜRÜN / MALİYET", 0], ["RAFTA", 120], ["YOLDA", 48], ["SATIŞ", 100], ["ADET", 100], ["", 150]]:
+	for spec: Array in [["ÜRÜN / MALİYET", 0], ["RAFTA", 120], ["YOLDA", 48], ["SATIŞ", 150], ["ADET", 100], ["", 150]]:
 		var l := UiStyle.caption(spec[0])
 		if spec[1] == 0:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -59,7 +59,7 @@ func _init(game_state: GameState) -> void:
 			l.custom_minimum_size = Vector2(spec[1], 0)
 		head.add_child(l)
 	_products_box = _column(cols, "Ürünler ve tedarik", head, 3.0)
-	_racks_box = _column(cols, "Raflar", UiStyle.label("Her rafa tek ürün. Dolu rafın ürünü değiştirilemez.", 12, UiStyle.TEXT_DIM, true), 1.3)
+	_racks_box = _column(cols, "Raflar", UiStyle.label("Her rafa tek ürün atanır. Dolu rafı boşaltıp stoğu mal kabulde koruyabilir, sonra ürününü değiştirebilirsin.", 12, UiStyle.TEXT_DIM, true), 1.3)
 
 
 func _column(parent: Container, title: String, sub: Control, ratio: float) -> VBoxContainer:
@@ -119,6 +119,11 @@ func refresh() -> void:
 		var max_price := maxi(min_price, roundi(state.data.product_price(pid) * 2.0))
 		(r["price_minus"] as Button).disabled = sell_price <= min_price
 		(r["price_plus"] as Button).disabled = sell_price >= max_price
+		var suggested_price := state.recommended_product_price(pid)
+		var suggest_button: Button = r["price_suggest"]
+		suggest_button.disabled = suggested_price == sell_price
+		suggest_button.tooltip_text = "Serbest stok + yoldaki: %d/%d · öneri ₺%d · en az %%30 brüt marj" % [
+			state.price_pressure_units(pid), cap, suggested_price]
 		var rec := state.receiving_units(pid)
 		if rec > 0:
 			notes.append("mal kabulde %d" % rec)
@@ -149,6 +154,9 @@ func refresh() -> void:
 		var s := state.shelves[id]
 		(r["name"] as Label).text = "Raf %d" % (i + 1)
 		(r["fill"] as Label).text = "%d/%d" % [s.count, s.capacity]
+		var unload: Button = r["unload"]
+		unload.disabled = s.count <= 0
+		unload.tooltip_text = "Stoku kaybetmeden mal kabule taşı; sonra rafın ürününü değiştir."
 		var opt: OptionButton = r["opt"]
 		if not opt.get_popup().visible:
 			opt.select(maxi(0, _choices.find(s.product_id)))
@@ -190,7 +198,7 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 		inc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(inc)
 		var price_box := HBoxContainer.new()
-		price_box.custom_minimum_size = Vector2(100, 0)
+		price_box.custom_minimum_size = Vector2(150, 0)
 		price_box.add_theme_constant_override("separation", 2)
 		var price_minus := UiStyle.button("−", 12)
 		price_minus.custom_minimum_size = Vector2(24, 28)
@@ -204,6 +212,10 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 		price_plus.custom_minimum_size = Vector2(24, 28)
 		price_plus.pressed.connect(_step_price.bind(pid, 1))
 		price_box.add_child(price_plus)
+		var price_suggest := UiStyle.button("Öner", 11, "ghost")
+		price_suggest.custom_minimum_size = Vector2(48, 28)
+		price_suggest.pressed.connect(_apply_price_suggestion.bind(pid))
+		price_box.add_child(price_suggest)
 		row.add_child(price_box)
 		var qbox := HBoxContainer.new()
 		qbox.custom_minimum_size = Vector2(100, 0)
@@ -230,7 +242,8 @@ func _rebuild_rows(unlocked: Array[String]) -> void:
 		row.add_child(buy)
 		_products_box.add_child(cr[0])
 		_product_rows[pid] = {"info": info, "buy": buy, "bar": bar, "fill": fill, "inc": inc,
-			"price": price, "price_minus": price_minus, "price_plus": price_plus, "qty": qty}
+			"price": price, "price_minus": price_minus, "price_plus": price_plus,
+			"price_suggest": price_suggest, "qty": qty}
 	for id: int in _rack_rows:
 		(_rack_rows[id]["root"] as Node).queue_free()
 	_rack_rows.clear()
@@ -250,12 +263,28 @@ func _make_rack_row(id: int) -> Dictionary:
 		opt.add_item("— Atanmamış —" if pid == "" else state.data.products[pid]["name"])
 	opt.item_selected.connect(_on_assign.bind(id))
 	row.add_child(opt)
+	var unload := UiStyle.button("Boşalt", 12, "secondary")
+	unload.custom_minimum_size = Vector2(70, 28)
+	unload.pressed.connect(_unload_shelf.bind(id))
+	row.add_child(unload)
 	var fill := UiStyle.label("", 13, UiStyle.TEXT_DIM, true)
 	fill.custom_minimum_size = Vector2(44, 0)
 	fill.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(fill)
 	_racks_box.add_child(cr[0])
-	return {"root": cr[0], "name": lbl, "opt": opt, "fill": fill}
+	return {"root": cr[0], "name": lbl, "opt": opt, "unload": unload, "fill": fill}
+
+
+func _unload_shelf(id: int) -> void:
+	var units := state.unload_shelf(id)
+	var left := state.shelves[id].count if state.shelves.has(id) else 0
+	if left > 0:
+		message.emit("%d adet mal kabule taşındı; %d adet açık siparişler için rafta kaldı" % [units, left])
+	elif units > 0:
+		message.emit("%d adet mal kabule taşındı; boş rafın ürününü değiştirebilirsin" % units)
+	else:
+		message.emit("Boşaltılacak raf stoğu yok")
+	refresh()
 
 
 func _on_buy(pid: String) -> void:
@@ -278,6 +307,13 @@ func _step_price(pid: String, direction: int) -> void:
 	var base := state.data.product_price(pid)
 	var step := maxi(1, roundi(base * 0.05))
 	state.set_product_price(pid, state.product_price(pid) + direction * step)
+	refresh()
+
+
+func _apply_price_suggestion(pid: String) -> void:
+	var suggested := state.recommended_product_price(pid)
+	if state.set_product_price(pid, suggested):
+		message.emit("%s fiyatı ₺%d olarak güncellendi" % [state.data.products[pid]["name"], suggested])
 	refresh()
 
 

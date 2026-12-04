@@ -28,6 +28,18 @@ func _init() -> void:
 	v.add_child(_button)
 
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit_to_viewport)
+	_fit_to_viewport()
+
+
+func _fit_to_viewport() -> void:
+	var viewport_width := get_viewport_rect().size.x
+	var dialog_width := clampf(viewport_width - 32.0, 280.0, 460.0)
+	custom_minimum_size.x = dialog_width
+	_body.custom_minimum_size.x = maxf(0.0, dialog_width - 70.0)
+
+
 func show_info(title: String, body: String, button_text := "Tamam") -> void:
 	_title.text = title
 	_body.text = body

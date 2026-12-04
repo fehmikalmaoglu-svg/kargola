@@ -17,7 +17,7 @@ const KINDS := {
 	"conveyor": {"name": "Konveyör bant", "size": Vector2i(8, 1), "access": Vector2i(0, -1), "fixed": true, "no_access": true},
 	"sorter": {"name": "Ayırıcı ve kızaklar", "size": Vector2i(2, 9), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"office": {"name": "Ofis", "size": Vector2i(4, 4), "access": Vector2i(4, 0), "fixed": true, "no_access": true},
-	"receiving": {"name": "Mal kabul alanı", "size": Vector2i(2, 2), "access": Vector2i(2, 0), "fixed": true},
+	"receiving": {"name": "Mal kabul alanı", "size": Vector2i(2, 1), "access": Vector2i(-1, 0), "fixed": true},
 }
 
 

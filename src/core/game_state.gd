@@ -8,7 +8,7 @@ extends RefCounted
 ## arkada üç sıra raf yeri, ön solda ofis, yanında paketleme masası, masadan doğuya yatay bant,
 ## bandın sonunda ayırıcı ve kızaklar, doğuda firma alanları, sağ arkada mal kabul.
 const RAMP_CELLS := {"kargola": Vector2i(17, 0), "marti": Vector2i(17, 3), "cinar": Vector2i(17, 6), "yeni": Vector2i(17, 9)}
-const RECEIVING_CELL := Vector2i(14, 0)
+const RECEIVING_CELL := Vector2i(13, 12)
 const RACK_SLOTS: Array[Vector2i] = [
 	Vector2i(5, 1), Vector2i(7, 1), Vector2i(9, 1), Vector2i(11, 1),
 	Vector2i(5, 4), Vector2i(7, 4), Vector2i(9, 4), Vector2i(11, 4),
@@ -43,6 +43,8 @@ var money := 0
 var stars := 3.0
 var orders: Dictionary[int, Order] = {}
 var active_order_id := -1
+## Etkin siparişle aynı turda toplanan ek siparişler (oyuncunun; ortak sepet). Etkin sipariş paketlenince sıradaki etkin olur.
+var batch: Array[int] = []
 var ramps: Dictionary[String, Array] = {}     # firma -> rampadaki sipariş id'leri
 var ramp_expansion_levels: Dictionary[String, int] = {}
 ## Kapıda bekleyen kamyon: firma -> geliş (alım) dakikası; en geç bant süresi sonra kalkar. Kamyon alım saatinde gelir, bantta
@@ -55,9 +57,18 @@ var receiving: Array[Dictionary] = []           # mal kabuldeki koliler: {"produ
 var receiving_object := -1
 var next_order_at := 0
 var day_stats: Dictionary = {}
+var upgrades: Dictionary = {}                 # haftalık yükseltme id -> kademe (Upgrades)
+var upgrade_offer: Array[String] = []         # açık teklif (en çok iki yükseltme)
+var upgrade_offer_day := 0
 var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
 var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işleri
 var robot_energy: Dictionary[String, float] = {"picker": 100.0, "packer": 100.0}
+## Robot yıpranması 0..1: her işte düşer, yarının altında yavaşlar, 0'da arızalanır (Automation).
+var robot_condition: Dictionary[String, float] = {"picker": 1.0, "packer": 1.0}
+# Ar-Ge (Research): biten araştırmalar, yürüyen araştırma ve kalan günü.
+var research_done: Array[String] = []
+var research_active := ""
+var research_days_left := 0
 var packing_upgrade_level := 0
 var workers: Array[Dictionary] = []
 var worker_candidates: Array[Dictionary] = []
@@ -155,6 +166,47 @@ func ensure_staging() -> bool:
 	return false
 
 
+## Eski kayıtlarda mal kabul başka yerde: önce RECEIVING_CELL'e taşır. Orası doluysa ve mal kabul
+## bir rampa yerini kapatıyorsa, rampa yerlerine ve erişim karelerine basmayan, her şeye yolu kalan
+## en yakın boş yere taşır (yoksa rampa kurulamaz, kayıt açılmaz). Sonunda yerindeyse true.
+func ensure_receiving_placement() -> bool:
+	if not grid.objects.has(receiving_object):
+		return false
+	var cur: Vector2i = grid.objects[receiving_object]["origin"]
+	if cur == RECEIVING_CELL or grid.move(receiving_object, RECEIVING_CELL, 0) == WarehouseGrid.PlaceResult.OK:
+		return true
+	var reserved: Array[Vector2i] = []
+	for cid: String in RAMP_CELLS:
+		reserved.append_array(WarehouseGrid.footprint("ramp", RAMP_CELLS[cid], 0))
+	var blocks_ramp := false
+	for c in grid.object_cells(receiving_object):
+		if c in reserved:
+			blocks_ramp = true
+	if not blocks_ramp:
+		return true   # yeni yer dolu ama eski yer kimseye engel değil: yerinde kalır
+	var taken: Array[Vector2i] = []
+	for id: int in grid.objects:
+		if id != receiving_object and not WarehouseGrid.KINDS[grid.objects[id]["kind"]].get("no_access", false):
+			taken.append(grid.access_cell(id))
+	for r in range(1, maxi(grid.size.x, grid.size.y)):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c := RECEIVING_CELL + Vector2i(dx, dy)
+				var bad := false
+				for f in WarehouseGrid.footprint("receiving", c, 0):
+					if f in reserved or f in taken or f == player.cell:
+						bad = true
+				if bad or grid.move(receiving_object, c, 0) != WarehouseGrid.PlaceResult.OK:
+					continue
+				if not grid.access_cell(receiving_object) in reserved \
+						and grid.unreachable_objects(player.cell).is_empty():
+					return true
+				grid.move(receiving_object, cur, 0)
+	return false
+
+
 ## Yürünemeyen karede kalan karakterleri (ör. yeni bandın üstü) gittikleri yere ya da en yakın boş kareye alır.
 func relocate_stuck_agents() -> void:
 	var agents: Array[Agent] = [player]
@@ -225,12 +277,13 @@ func _close_day() -> void:
 		truck_wait.erase(cid)
 		truck_pickup(cid, clock.minute, slot)
 	DailyGoals.check(self, true)
-	var rent := data.bal_int("rent_per_day")
+	var rent := rent_today()
 	money -= rent
 	day_stats["rent"] = rent
 	var salaries := 0
 	for worker: Dictionary in workers:
 		salaries += int(worker.get("salary", 0))
+	salaries = roundi(salaries * Research.factor(self, "salary"))   # personel akademisi
 	money -= salaries
 	day_stats["salaries"] = salaries
 	# Kasa eksideyse borca günlük faiz işler.
@@ -258,7 +311,8 @@ func tick(minute: int) -> void:
 			var campaign := active_campaign()
 			var campaign_factor := float(campaign.get("order_interval_factor", 1.0))
 			next_order_at = minute + maxi(1, roundi(generator.next_interval(rng)
-				* Reputation.interval_factor(data, stars) * campaign_factor * marketing_interval_factor()))
+				* Reputation.interval_factor(data, stars) * campaign_factor * marketing_interval_factor()
+				* Upgrades.factor(self, Upgrades.SOCIAL_MEDIA)))
 	_advance_conveyor(minute)
 	_advance_supply(minute)
 	if auto_supply:
@@ -290,6 +344,8 @@ func start_next_day() -> void:
 		if orders[id].status == Order.Status.DELIVERED:
 			orders.erase(id)
 	_reset_day()
+	Upgrades.on_day_start(self)
+	Research.on_day_start(self)
 	rescue_if_stuck()
 
 
@@ -298,7 +354,8 @@ func _reset_day() -> void:
 	day_seq = 0
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
 		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0,
-		"tips": 0, "goal_rewards": 0, "interest": 0, "marketing": 0}
+		"tips": 0, "goal_rewards": 0, "interest": 0, "marketing": 0, "maintenance": 0,
+		"stars_start_c": roundi(stars * 100.0), "star_gain_c": 0, "star_loss_c": 0}
 	goals = DailyGoals.make(data, clock.day(), level)
 	if marketing_days_left > 0:
 		marketing_days_left -= 1
@@ -357,6 +414,12 @@ func start_advertising(plan_id: String) -> String:
 
 
 ## Gün sonunda kasa eksideyse işleyecek faiz.
+## Günlük kira: depo büyüdükçe (seviye) artar.
+func rent_today() -> int:
+	var base := data.bal_int("rent_per_day") + data.bal_int("rent_per_level") * (level - 1)
+	return roundi(base * Research.factor(self, "rent"))   # yalın depo
+
+
 func debt_interest() -> int:
 	return ceili(-money * data.bal_float("debt_interest")) if money < 0 else 0
 
@@ -464,7 +527,7 @@ func waiting_for_stock(o: Order) -> bool:
 	if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 		return false
 	for pid: String in o.items:
-		var have: int = o.staged.get(pid, 0) + (player.cart.get(pid, 0) if o.id == active_order_id else 0)
+		var have: int = o.staged.get(pid, 0) + int(cart_share(o.id).get(pid, 0))
 		have += picker_reserved_units(o.id, pid)
 		if have + stock_of(pid) < o.items[pid]:
 			return true
@@ -472,6 +535,10 @@ func waiting_for_stock(o: Order) -> bool:
 
 
 func picker_reserved_units(order_id: int, product_id: String) -> int:
+	# Toplayan çalışanın arabasındaki ürünler raftan düşmüştür: siparişe ayrılmış sayılır.
+	for wjob: Dictionary in worker_jobs.values():
+		if str(wjob.get("type", "")) == WorkerSystem.PICKER and int(wjob.get("order", -1)) == order_id:
+			return int((wjob.get("cart", {}) as Dictionary).get(product_id, 0))
 	var job: Dictionary = robots.get("picker", {})
 	if job.get("type", "") != "pick":
 		return 0
@@ -552,6 +619,13 @@ func select_order(id: int) -> bool:
 		return false
 	if o.picker == Automation.ROBOT or o.picker > 0 or o.packer != 0:
 		return false   # robot ya da çalışan üzerinde çalışıyor
+	if id in batch:
+		# Aynı turdaki başka siparişe geç: eskisi turda kalır.
+		batch.erase(id)
+		if active_order_id >= 0 and orders.has(active_order_id):
+			batch.push_front(active_order_id)
+		active_order_id = id
+		return true
 	if active_order_id >= 0 and orders.has(active_order_id) and active_order_id != id:
 		if player.cart_units() > 0:
 			return false  # eldeki ürünler etkin siparişe aittir; önce tamamla ya da bırak
@@ -559,6 +633,7 @@ func select_order(id: int) -> bool:
 		if prev.status == Order.Status.PICKING:
 			prev.status = Order.Status.NEW
 		prev.picker = 0
+		_clear_batch()
 	active_order_id = id
 	o.status = Order.Status.PICKING
 	o.picker = -1
@@ -569,7 +644,91 @@ func active_order() -> Order:
 	return orders.get(active_order_id)
 
 
-## "Siparişi bırak": etkin sipariş yeniye döner, sepetteki ürünleri rafına geri konur.
+## Oyuncunun bu turda topladığı siparişler: önce etkin, sonra ek siparişler.
+func picking_orders() -> Array[int]:
+	var out: Array[int] = []
+	if active_order_id >= 0 and orders.has(active_order_id):
+		out.append(active_order_id)
+	for id in batch:
+		if orders.has(id) and not id in out:
+			out.append(id)
+	return out
+
+
+## Bir turda en çok kaç sipariş toplanabilir (etkin dahil).
+func batch_limit() -> int:
+	return maxi(1, data.bal_int("batch_max_orders")) if data.balance.has("batch_max_orders") else 3
+
+
+## Siparişi etkin siparişin turuna ekler. Sonuç: "ok", "no_active", "same", "busy", "full", "cart".
+## Turdaki siparişlerin henüz toplanmamış toplam adedi sepet kapasitesini aşamaz.
+func add_to_batch(id: int) -> String:
+	var a := active_order()
+	if a == null or a.status != Order.Status.PICKING:
+		return "no_active"
+	if id == active_order_id or id in batch:
+		return "same"
+	if not orders.has(id):
+		return "busy"
+	var o := orders[id]
+	if o.status != Order.Status.NEW or o.picker != 0 or o.packer != 0 or o.is_staged():
+		return "busy"
+	if picking_orders().size() >= batch_limit():
+		return "full"
+	var units := _unstaged_units(o)
+	for oid in picking_orders():
+		units += _unstaged_units(orders[oid])
+	if units > cart_capacity():
+		return "cart"
+	o.status = Order.Status.PICKING
+	o.picker = -1
+	batch.append(id)
+	return "ok"
+
+
+## Ek siparişi turdan çıkarır (sepetteki payı fazlaya döner; "Fazlaları bırak" ile rafına konur).
+func remove_from_batch(id: int) -> bool:
+	if not id in batch:
+		return false
+	batch.erase(id)
+	if orders.has(id):
+		var o := orders[id]
+		if o.status == Order.Status.PICKING:
+			o.status = Order.Status.NEW
+		o.picker = 0
+	return true
+
+
+func _clear_batch() -> void:
+	for id in batch.duplicate():
+		remove_from_batch(id)
+	batch.clear()
+
+
+func _unstaged_units(o: Order) -> int:
+	var n := 0
+	for pid: String in o.items:
+		n += maxi(0, int(o.items[pid]) - int(o.staged.get(pid, 0)))
+	return n
+
+
+## Sepetteki ürünlerin bu siparişe düşen payı: sepet turdaki siparişlere sırayla (etkin önce) paylaştırılır.
+func cart_share(order_id: int) -> Dictionary:
+	var left := player.cart.duplicate()
+	for oid in picking_orders():
+		var o := orders[oid]
+		var share := {}
+		for pid: String in o.items:
+			var take := mini(int(left.get(pid, 0)), maxi(0, int(o.items[pid]) - int(o.staged.get(pid, 0))))
+			if take > 0:
+				share[pid] = take
+				left[pid] = int(left[pid]) - take
+		if oid == order_id:
+			return share
+	return {}
+
+
+## "Siparişi bırak": etkin sipariş ve turdaki ek siparişler yeniye döner, sepetteki ürünler rafına geri konur.
 func release_order() -> bool:
 	var o := active_order()
 	if o == null or o.status != Order.Status.PICKING:
@@ -577,6 +736,7 @@ func release_order() -> bool:
 	o.status = Order.Status.NEW
 	o.picker = 0
 	active_order_id = -1
+	_clear_batch()
 	for pid: String in player.cart.keys():
 		var left: int = player.cart[pid]
 		for id in shelves_for(pid):
@@ -611,14 +771,18 @@ func take_stock(pid: String, n: int) -> int:
 	return n - need
 
 
-## Sepette etkin siparişin gerektirdiğinden fazla olan (yanlış ya da fazla alınan) adetler.
+## Sepette turdaki siparişlerin gerektirdiğinden fazla olan (yanlış ya da fazla alınan) adetler.
 func cart_excess() -> Dictionary:
-	var o := active_order()
+	var need_all := {}
+	for oid in picking_orders():
+		var o := orders[oid]
+		if o.status != Order.Status.PICKING and o.status != Order.Status.PACKING:
+			continue
+		for pid: String in o.items:
+			need_all[pid] = int(need_all.get(pid, 0)) + maxi(0, int(o.items[pid]) - int(o.staged.get(pid, 0)))
 	var out := {}
 	for pid: String in player.cart:
-		var need := 0
-		if o != null and (o.status == Order.Status.PICKING or o.status == Order.Status.PACKING):
-			need = maxi(0, int(o.items.get(pid, 0)) - int(o.staged.get(pid, 0)))
+		var need := int(need_all.get(pid, 0))
 		var extra := int(player.cart[pid]) - need
 		if extra > 0:
 			out[pid] = extra
@@ -683,6 +847,13 @@ func pick_from(shelf_id: int) -> String:
 func begin_packing() -> Packing:
 	var o := active_order()
 	if o == null or o.status != Order.Status.PICKING or not cart_covers(o):
+		# Etkin siparişin eksiği varsa turdaki tamamlanmış bir ek siparişi öne al.
+		for id in batch:
+			if orders.has(id) and orders[id].status == Order.Status.PICKING and cart_covers(orders[id]):
+				select_order(id)
+				break
+		o = active_order()
+	if o == null or o.status != Order.Status.PICKING or not cart_covers(o):
 		o = ready_order()
 	if o == null:
 		return null
@@ -722,13 +893,14 @@ func put_on_conveyor(p: Packing) -> bool:
 	o.staged.clear()
 	o.picker = 0
 	o.packer = 0
-	var cost := Packing.box_cost(data, p.box_id)
+	var cost := roundi(Packing.box_cost(data, p.box_id) * Upgrades.factor(self, Upgrades.BOX_DEAL))
 	money -= cost
 	day_stats["box_costs"] += cost
 	conveyor.append({"order_id": o.id, "carrier_id": o.carrier_id,
 		"arrive_at": clock.minute + data.bal_int("conveyor_minutes")})
+	batch.erase(o.id)
 	if active_order_id == o.id:
-		active_order_id = -1
+		active_order_id = batch.pop_front() if not batch.is_empty() else -1
 	events.append({"type": "conveyor", "order_id": o.id})
 	return true
 
@@ -800,9 +972,16 @@ func cart_capacity() -> int:
 	return data.bal_int("cart_capacity") + packing_upgrade_level * data.bal_int("packing_upgrade_cart_bonus")
 
 
-func packing_minutes() -> int:
+func packing_minutes(order: Order = null) -> int:
+	var units := order.total_units() if order != null else 1
+	var extra := ceili(maxf(0.0, float(units - 1) * data.bal_float("packer_minutes_per_extra_unit")))
+	var minutes := data.bal_int("packer_minutes") + extra
+	if Automation.TAPE in automation:
+		minutes -= 1
+	if Automation.LABEL in automation:
+		minutes -= 1
 	var multiplier := 1.0 - packing_upgrade_level * data.bal_float("packing_upgrade_speed_bonus")
-	return maxi(2, roundi(data.bal_int("packer_minutes") * multiplier))
+	return maxi(2, roundi(maxi(2, minutes) * multiplier * Research.factor(self, "packing_time")))
 
 
 func packing_upgrade_price() -> int:
@@ -872,16 +1051,60 @@ func assign_shelf(shelf_id: int, pid: String) -> bool:
 	return s.assign(pid)
 
 
+## Raf stoğunu kaybetmeden mal kabule taşır; raf boşalınca ürünü yeniden atanabilir.
+## Açık siparişlerin bu raftan alması gereken adetler rafta kalır (siparişler takılmasın).
+func unload_shelf(shelf_id: int) -> int:
+	var s: Shelf = shelves.get(shelf_id)
+	if s == null or s.count <= 0 or s.product_id.is_empty():
+		return 0
+	var pid := s.product_id
+	var keep := clampi(open_demand(pid) - (stock_of(pid) - s.count), 0, s.count)
+	var units := s.count - keep
+	if units <= 0:
+		return 0
+	s.take(units)
+	receiving.append({"product_id": pid, "units": units})
+	events.append({"type": "shelf_unloaded", "shelf": shelf_id, "product_id": pid, "units": units})
+	return units
+
+
 func carton_price(pid: String) -> int:
 	return unit_cost(pid) * data.bal_int("carton_units")
 
 
 func unit_cost(pid: String) -> int:
-	return int(data.products[pid]["cost"])
+	return maxi(1, roundi(int(data.products[pid]["cost"]) * Upgrades.factor(self, Upgrades.BULK_SUPPLY)))
 
 
 func product_price(pid: String) -> int:
 	return int(product_prices.get(pid, data.product_price(pid)))
+
+
+## Fiyat önerisinin baktığı adet: siparişlere ayrılmamış stok + yoldaki tedarik.
+func price_pressure_units(pid: String) -> int:
+	return maxi(0, int(free_stock().get(pid, 0))) + incoming_units(pid)
+
+
+## Stok baskısına göre fiyat önerir; uygulayıp uygulamamak oyuncuya kalır.
+func recommended_product_price(pid: String) -> int:
+	if not data.products.has(pid) or not data.products_unlocked_at(level).has(pid):
+		return product_price(pid) if data.products.has(pid) else 0
+	var base := data.product_price(pid)
+	var capacity := 0
+	for id in shelves_for(pid):
+		capacity += shelves[id].capacity
+	if capacity <= 0:
+		return product_price(pid)
+	var available := price_pressure_units(pid)
+	var fill_ratio := float(available) / float(capacity)
+	var suggested := base
+	if fill_ratio >= 0.75:
+		suggested = roundi(base * 0.9)
+	elif fill_ratio <= 0.25:
+		suggested = roundi(base * 1.1)
+	var min_price := maxi(roundi(base * 0.5), ceili(float(unit_cost(pid)) / 0.7))
+	var max_price := maxi(min_price, roundi(base * 2.0))
+	return clampi(suggested, min_price, max_price)
 
 
 ## Fiyatı katalog değerinin %50–200 aralığında, birim başına günceller.
@@ -966,17 +1189,32 @@ func next_supply() -> Dictionary:
 func free_stock() -> Dictionary:
 	var free := {}
 	for pid: String in data.products_unlocked_at(level):
-		free[pid] = stock_of(pid) + receiving_units(pid)
+		# Rafı olmayan ürünün mal kabuldeki kolisi toplanamaz: müşteri o üründen sipariş vermez.
+		free[pid] = stock_of(pid) + (receiving_units(pid) if not shelves_for(pid).is_empty() else 0)
+	var demand := _open_demand_all()
+	for pid: String in demand:
+		free[pid] = int(free.get(pid, 0)) - int(demand[pid])
+	return free
+
+
+## Açık (yeni/toplanan) siparişlerin bu üründen henüz toplanmamış adedi.
+func open_demand(pid: String) -> int:
+	return int(_open_demand_all().get(pid, 0))
+
+
+func _open_demand_all() -> Dictionary:
+	var out := {}
+	var shares := {}
+	for oid in picking_orders():
+		shares[oid] = cart_share(oid)
 	for o: Order in orders.values():
 		if o.status != Order.Status.NEW and o.status != Order.Status.PICKING:
 			continue
 		for pid: String in o.items:
-			var have: int = o.staged.get(pid, 0)
-			if o.id == active_order_id:
-				have += int(player.cart.get(pid, 0))
+			var have: int = o.staged.get(pid, 0) + int(shares.get(o.id, {}).get(pid, 0))
 			have += picker_reserved_units(o.id, pid)
-			free[pid] = int(free.get(pid, 0)) - maxi(0, int(o.items[pid]) - have)
-	return free
+			out[pid] = int(out.get(pid, 0)) + maxi(0, int(o.items[pid]) - have)
+	return out
 
 
 ## Yoldaki (henüz gelmemiş) adet.
@@ -1138,12 +1376,18 @@ func truck_pickup(cid: String, minute: int, slot := -1) -> void:
 func _deliver(o: Order, minute: int) -> int:
 	# Bahşiş teslimden önceki memnuniyete göre.
 	var tip := Reputation.tip(data, o, minute, stars)
-	var paid := Delivery.payout(data, o, minute) + tip
+	if tip > 0:   # sadakat programı bahşişi büyütür
+		tip += int(floor(o.value(data) * Upgrades.effect(self, Upgrades.LOYALTY)))
+	var base_pay := Delivery.payout(data, o, minute)
+	if o.is_special():   # özenli ambalaj: özel sipariş primi büyür
+		base_pay += int(floor(o.value(data) * Research.effect(self, "special_bonus")))
+	base_pay = int(floor(base_pay * (1.0 + Research.effect(self, "payout"))))   # premium marka
+	var paid := base_pay + tip
 	var late := minute > o.deadline
 	o.status = Order.Status.DELIVERED
 	o.delivered_at = minute
 	money += paid
-	stars = Delivery.apply_star(stars, Delivery.star_delta(data, o, minute))
+	record_star(o, minute)
 	o.rating = Delivery.rating(o, minute)
 	recent.push_front({"code": o.display_code(), "recipient": o.recipient, "city": o.city,
 		"items": o.items.duplicate(), "carrier_id": o.carrier_id, "rating": o.rating})
@@ -1157,6 +1401,24 @@ func _deliver(o: Order, minute: int) -> int:
 		day_stats["late"] += 1
 	DailyGoals.check(self)
 	return paid
+
+
+## Teslimin memnuniyete etkisi. Memnuniyet düşükken (star_recovery_below altı) zamanında teslim
+## star_recovery_mult kat yıldız kazandırır: gecikmelerden sonra toparlanmak mümkün olsun.
+## Günün kazanç ve kaybı gün raporu için yüzde birim olarak day_stats'a yazılır.
+func record_star(o: Order, minute: int) -> void:
+	var delta := Delivery.star_delta(data, o, minute)
+	if delta > 0.0 and stars < data.bal_float("star_recovery_below"):
+		delta *= data.bal_float("star_recovery_mult")
+	elif delta < 0.0:   # müşteri hizmetleri: kayıp azalır
+		delta *= Research.factor(self, "star_loss")
+	var before := stars
+	stars = Delivery.apply_star(stars, delta)
+	var change := roundi((stars - before) * 100.0)
+	if change > 0:
+		day_stats["star_gain_c"] = int(day_stats.get("star_gain_c", 0)) + change
+	elif change < 0:
+		day_stats["star_loss_c"] = int(day_stats.get("star_loss_c", 0)) - change
 
 
 ## Kaydetme/karşılaştırma için durumun özeti (testlerde determinizm kontrolü).

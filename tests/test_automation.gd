@@ -57,8 +57,9 @@ func test_tape_and_label_assist_player() -> bool:
 	assert_false(Automation.assist_packing(s, p), "bant makinesi banda koymaz")
 	assert_eq(p.step, Packing.Step.TAPED, "bantlandı")
 	Automation.buy(s, Automation.LABEL)
-	assert_true(Automation.assist_packing(s, p), "etiket otomatı banda koydu")
-	assert_true(s.on_conveyor(o.id), "paket bantta")
+	assert_true(Automation.assist_packing(s, p), "etiket otomatı etiketledi")
+	assert_eq(p.step, Packing.Step.LABELED, "etiketlendi")
+	assert_false(s.on_conveyor(o.id), "banda koymak paketleme süresini bekler")
 	return true
 
 
@@ -145,6 +146,28 @@ func test_worker_picker_claims_and_stages_order() -> bool:
 	_run_minutes(s, int(job["total"]))
 	assert_true(order.is_staged(), "çalışan siparişi bekleme alanına bırakır")
 	assert_eq(order.picker, 0, "sipariş sahipliği serbest kalır")
+	return true
+
+
+func test_worker_and_robot_use_order_specific_packing_time() -> bool:
+	var s := GameState.new_game(data, 203)
+	var order := Order.new()
+	order.id = 9203
+	order.recipient = "Can D."
+	order.city = "Ankara"
+	order.carrier_id = "marti"
+	order.items = {"earbuds": 4}
+	order.staged = {"earbuds": 4}
+	s.orders[order.id] = order
+	var worker := {"id": 1, "role": WorkerSystem.PACKER, "packer_skill": 1, "mastery": 0}
+	var job := WorkerSystem._start_job(s, worker)
+	var expected := s.packing_minutes(order)
+	assert_eq(job["total"], expected, "çalışan siparişe özgü süre kullanır")
+	order.packer = 0
+	order.status = Order.Status.NEW
+	s.automation.append(Automation.PACKER)
+	Automation._tick_packer(s)
+	assert_eq(s.robots["packer"]["total"], expected, "robot aynı siparişe özgü süreyi kullanır")
 	return true
 
 
