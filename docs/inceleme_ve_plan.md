@@ -308,3 +308,19 @@ meşgul, robotlar alındıktan sonra çalışanların işi yok.
 - Açık kalan: kasa birikmesi sözleşmelerden bağımsız sürüyor (sözleşmesiz de 60. günde ≈250 bin). Geç oyuna
   sürekli bir gider ya da büyük harcama yeri gerekiyor.
 - 198 test (`tests/test_corporate.gd` 7 test); Sözleşmeler sekmesi ve kurumsal sipariş etiketi görüntüyle kontrol edildi.
+
+## İkinci toplayıcı robot (#3)
+
+- Otomasyona altıncı adım: **İkinci toplayıcı robot** (`picker_robot_2`, 6.500 ₺, şarj istasyonundan sonra,
+  seviye 7). Otomasyon adımlarına isteğe bağlı `level` kilidi eklendi; kart "SEVİYE 7" ile kilitli görünür.
+- Robot durumu anahtarla tutuluyor: `picker`, `picker2`, `packer` (`Automation.ROBOT_KEYS`). İki toplayıcı
+  sırayla iş alır; ikinci robot ilk robot meşgulken bekleyen başka siparişleri (en çok 2'li tur) ya da mal
+  kabuldeki kolileri alır. Her robotun enerjisi, yıpranması, bakımı ve teknisyen onarımı ayrı.
+- Sahne: ikinci robot boştayken bekleme alanının yanında durur; işe çıkış/dönüş sıçramaları kısa yürüyüşle
+  yumuşatıldı. Otomasyon sekmesinde iş durumu, enerji satırı ("Toplayıcı 2") ve bakım düğmesi var.
+- Kayıt: eski kayıtta `picker2` alanları yok; boş iş, %100 enerji ve durumla açılır.
+- 60 günlük ölçüm (tohum 1–2): bot robotu 23.–27. günde alıyor. İyi oyuncuda teslim ve kasa neredeyse aynı
+  (sipariş akışı sınırlıyor, toplama hızı değil); ortalama oyuncuda kendi meşguliyeti %45 → %39, bozulan
+  sözleşme 3–5 → 2–3. Değeri yoğun günlerde (kampanya, sözleşme) bekleme kuyruğunu eritmesi.
+- 201 test (`tests/test_second_picker.gd` 3 test); Otomasyon sekmesi, bekleme alanında iki robot ve aynı anda
+  iki robotun toplaması görüntüyle kontrol edildi.

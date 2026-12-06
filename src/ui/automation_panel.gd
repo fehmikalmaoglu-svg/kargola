@@ -27,7 +27,7 @@ func _init(game_state: GameState) -> void:
 	_status = UiStyle.label("", 12, UiStyle.TEXT_DIM, true)
 	head.add_child(_status)
 	v.add_child(head)
-	var hint := UiStyle.label("Satın alma sırası: bant makinesi → etiket otomatı → toplayıcı robot → paketleme robotu. Kilitli kart, önce gereken adımı gösterir.", 13, UiStyle.TEXT_DIM, true)
+	var hint := UiStyle.label("Satın alma sırası: bant makinesi → etiket otomatı → toplayıcı robot → paketleme robotu → şarj istasyonu → ikinci toplayıcı robot. Kilitli kart, önce gereken adımı ya da seviyeyi gösterir.", 13, UiStyle.TEXT_DIM, true)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
 	var upgrade_row := HBoxContainer.new()
@@ -104,6 +104,9 @@ func _make_card(parent: Container, a: Dictionary, index: int) -> Dictionary:
 	return {"pill": pill, "button": btn, "work": work, "price": int(a["price"]), "health": health, "repair": repair}
 
 
+const ROBOT_SHORT := {"picker": "Toplayıcı", "picker2": "Toplayıcı 2", "packer": "Paketleyici"}
+
+
 static func _robot_key(id: String) -> String:
 	for key: String in Automation.ROBOT_IDS:
 		if Automation.ROBOT_IDS[key] == id:
@@ -155,6 +158,11 @@ func refresh() -> void:
 				var previous_id := ids[ids.find(id) - 1]
 				var previous_name := str(Automation.info(state.data, previous_id).get("name", "önceki adım"))
 				btn.text = "Önce %s al · %s ₺" % [previous_name, price]
+			"level":
+				UiStyle.set_pill(r["pill"], "SEVİYE %d" % int(Automation.info(state.data, id).get("level", 1)), "muted")
+				btn.visible = true
+				btn.disabled = true
+				btn.text = "Seviye %d'de açılır · %s ₺" % [int(Automation.info(state.data, id).get("level", 1)), price]
 			"money":
 				UiStyle.set_pill(r["pill"], "SIRADAKİ", "warn")
 				btn.visible = true
@@ -203,14 +211,14 @@ func _refresh_health(r: Dictionary, key: String, owned: bool) -> void:
 
 
 func _work_text(id: String) -> String:
-	var key := ""
-	if id == Automation.PICKER:
-		key = "picker"
-	elif id == Automation.PACKER:
-		key = "packer"
-	elif id == Automation.CHARGER:
-		return "Toplayıcı %%%d enerji · Paketleyici %%%d enerji" % [roundi(float(state.robot_energy["picker"])), roundi(float(state.robot_energy["packer"]))]
-	else:
+	var key := _robot_key(id)
+	if id == Automation.CHARGER:
+		var parts: PackedStringArray = []
+		for k: String in Automation.ROBOT_KEYS:
+			if Automation.ROBOT_IDS[k] in state.automation:
+				parts.append("%s %%%d" % [ROBOT_SHORT[k], roundi(float(state.robot_energy[k]))])
+		return "Enerji: " + " · ".join(parts)
+	elif key == "":
 		return "Paketleme masasında hazır"
 	var j: Dictionary = state.robots[key]
 	if j.is_empty():

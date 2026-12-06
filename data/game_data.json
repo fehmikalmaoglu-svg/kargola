@@ -165,7 +165,9 @@
 		{ "id": "packer_robot", "name": "Paketleme robotu", "price": 3000, "icon": "arm",
 		  "desc": "Bekleme alanındaki sepeti en küçük yeterli kutuya koyup banda verir." },
 		{ "id": "charger_station", "name": "Robot şarj istasyonu", "price": 900, "icon": "bolt",
-		  "desc": "Robotlar boşta daha hızlı şarj olur; enerji bitince iş durumu korunur." }
+		  "desc": "Robotlar boşta daha hızlı şarj olur; enerji bitince iş durumu korunur." },
+		{ "id": "picker_robot_2", "name": "İkinci toplayıcı robot", "price": 6500, "level": 7, "icon": "robot",
+		  "desc": "İlk toplayıcıyla birlikte çalışır: ikisi ayrı siparişleri aynı anda toplar ve gelen kolileri rafa dizer. Yoğun günlerde bekleme alanı hızla dolar." }
 	],
 	"boxes": [
 		{ "id": "small", "name": "Küçük", "volume": 5.0, "cost": 8 },

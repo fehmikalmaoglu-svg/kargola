@@ -71,10 +71,10 @@ var deal_points := 0                           # kurumsal itibar puanı
 var deals_done := 0
 var deals_failed := 0
 var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
-var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işleri
-var robot_energy: Dictionary[String, float] = {"picker": 100.0, "packer": 100.0}
+var robots: Dictionary = {"picker": {}, "picker2": {}, "packer": {}}  # robotların süren işleri
+var robot_energy: Dictionary[String, float] = {"picker": 100.0, "picker2": 100.0, "packer": 100.0}
 ## Robot yıpranması 0..1: her işte düşer, yarının altında yavaşlar, 0'da arızalanır (Automation).
-var robot_condition: Dictionary[String, float] = {"picker": 1.0, "packer": 1.0}
+var robot_condition: Dictionary[String, float] = {"picker": 1.0, "picker2": 1.0, "packer": 1.0}
 # Ar-Ge (Research): biten araştırmalar, yürüyen araştırma ve kalan günü.
 var research_done: Array[String] = []
 var research_active := ""
@@ -656,16 +656,17 @@ func picker_reserved_units(order_id: int, product_id: String) -> int:
 	for wjob: Dictionary in worker_jobs.values():
 		if str(wjob.get("type", "")) == WorkerSystem.PICKER and int(wjob.get("order", -1)) == order_id:
 			return int((wjob.get("cart", {}) as Dictionary).get(product_id, 0))
-	var job: Dictionary = robots.get("picker", {})
-	if job.get("type", "") != "pick":
-		return 0
-	if job.has("allocations"):
-		for allocation: Dictionary in job["allocations"]:
-			if int(allocation["order_id"]) == order_id:
-				return int((allocation["items"] as Dictionary).get(product_id, 0))
-		return 0
-	if int(job.get("order", -1)) == order_id:
-		return int((job.get("cart", {}) as Dictionary).get(product_id, 0))
+	for key: String in Automation.PICKER_KEYS:
+		var job: Dictionary = robots.get(key, {})
+		if job.get("type", "") != "pick":
+			continue
+		if job.has("allocations"):
+			for allocation: Dictionary in job["allocations"]:
+				if int(allocation["order_id"]) == order_id:
+					return int((allocation["items"] as Dictionary).get(product_id, 0))
+			continue
+		if int(job.get("order", -1)) == order_id:
+			return int((job.get("cart", {}) as Dictionary).get(product_id, 0))
 	return 0
 
 

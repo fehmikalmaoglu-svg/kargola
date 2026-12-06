@@ -145,9 +145,10 @@ static func can_drop(gs: GameState, pid: String) -> String:
 		return "busy"
 	if not gs.player.carton.is_empty() and str(gs.player.carton.get("product_id", "")) == pid:
 		return "busy"
-	var job: Dictionary = gs.robots.get("picker", {})
-	if str(job.get("type", "")) == "putaway" and str(job["carton"].get("product_id", "")) == pid:
-		return "busy"
+	for key: String in Automation.PICKER_KEYS:
+		var job: Dictionary = gs.robots.get(key, {})
+		if str(job.get("type", "")) == "putaway" and str(job["carton"].get("product_id", "")) == pid:
+			return "busy"
 	return "ok"
 
 

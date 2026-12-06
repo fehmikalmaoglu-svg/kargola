@@ -99,10 +99,11 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
 - **Paketleme masası:** masaya gelince kamera açısını bozmadan masaya yaklaşır, panel ekranın altında
   açılır. Masada ürünler durur; kutu seçilince açık kutu belirip ürünler içine dizilir, bantlayınca
   kapaklar kapanır, etiket kutunun üstüne yapışır (`src/game/pack_view.gd`). Bitince kamera eski yerine döner.
-- **Otomasyon** (`src/core/automation.gd`, çalışan sistemi yerine): sırayla alınan dört adım.
+- **Otomasyon** (`src/core/automation.gd`, çalışan sistemi yerine): sırayla alınan altı adım.
   Bant makinesi (kutu seçilince bantlar) → etiket otomatı (etiketleyip banda koyar) → toplayıcı robot
   (alım saati en yakın siparişi 30 dk'da toplayıp bekleme alanına bırakır, boşken koli dizer) →
-  paketleme robotu (bekleme alanındaki sepeti 15 dk'da en küçük kutuya koyup banda verir).
+  paketleme robotu (bekleme alanındaki sepeti 15 dk'da en küçük kutuya koyup banda verir) → şarj istasyonu →
+  ikinci toplayıcı robot (seviye 7, 6.500 ₺; ilk robot meşgulken ayrı siparişleri toplar).
   Süreler `balance` içinde; eski kayıtlardaki çalışanlar yüklenirken kaldırılır.
   Robotlar her işte yıpranır: %50 altında yavaşlar, 0'da arızalanır. Otomasyon sekmesindeki "Bakım"
   düğmesi parayla onarır ya da bir çalışan **Teknisyen** rolüne alınır.

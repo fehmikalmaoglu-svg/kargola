@@ -50,8 +50,7 @@ var _ramp_loading: Dictionary[String, bool] = {}   # kamyon yüklerken rampa gö
 var _truck_jobs: Array[Dictionary] = []
 var _truck_dispatching := false
 var _truck_exit_right := true
-var _picker_route_key := ""
-var _picker_route: Array[Vector2i] = []
+var _picker_routes: Dictionary = {}   # toplayıcı robot anahtarı -> {"key": iş anahtarı, "route": hücreler}
 
 var _pending := {}           # vardığında yapılacak iş: {"type": "pick"|"pack", "id": int}
 var _queued_world_clicks: Array[Dictionary] = []
@@ -1651,6 +1650,7 @@ func _sync_robots(delta: float) -> void:
 	var want := {
 		"tape": Automation.TAPE in state.automation, "label": Automation.LABEL in state.automation,
 		"picker": Automation.PICKER in state.automation, "packer": Automation.PACKER in state.automation,
+		"picker2": Automation.PICKER2 in state.automation,
 	}
 	for k: String in want:
 		if want[k] and not _robot_nodes.has(k):
@@ -1658,12 +1658,12 @@ func _sync_robots(delta: float) -> void:
 			match k:
 				"tape": n = Props.tape_machine()
 				"label": n = Props.label_machine()
-				"picker": n = Props.picker_robot()
+				"picker", "picker2": n = Props.picker_robot()
 				_: n = Props.packer_robot()
 			add_child(n)
 			_robot_nodes[k] = n
-			if k == "picker":
-				n.position = stage_pos
+			if k in Automation.PICKER_KEYS:
+				n.position = stage_pos + _picker_home_offset(k)
 		elif not want[k] and _robot_nodes.has(k):
 			_robot_nodes[k].queue_free()
 			_robot_nodes.erase(k)
@@ -1684,8 +1684,9 @@ func _sync_robots(delta: float) -> void:
 		var working := not (state.robots["packer"] as Dictionary).is_empty()
 		var target_y := sin(_anim_time * 2.4) * 70.0 if working else 0.0
 		arm.rotation_degrees.y = lerpf(arm.rotation_degrees.y, target_y, minf(1.0, delta * 6.0))
-	if _robot_nodes.has("picker"):
-		_move_picker(_robot_nodes["picker"], stage_pos, delta)
+	for pk: String in Automation.PICKER_KEYS:
+		if _robot_nodes.has(pk):
+			_move_picker(_robot_nodes[pk], stage_pos, delta, pk)
 	_refresh_staging(stagings[0])
 
 
@@ -1695,24 +1696,27 @@ func _object_center(id: int) -> Vector3:
 
 ## Toplayıcı robotun yolu: iş yoksa bekleme alanında; toplarken siparişin raflarını sırayla dolaşıp
 ## döner; koli dizerken mal kabulden rafa gider.
-func _move_picker(robot: Node3D, home: Vector3, delta: float) -> void:
-	var job: Dictionary = state.robots["picker"]
-	var target := home
+func _move_picker(robot: Node3D, home: Vector3, delta: float, robot_key := "picker") -> void:
+	var job: Dictionary = state.robots[robot_key]
+	var target := home + _picker_home_offset(robot_key)
 	var carrying := 0
+	var rs: Dictionary = _picker_routes.get(robot_key, {"key": "", "route": [] as Array[Vector2i]})
+	_picker_routes[robot_key] = rs
 	if job.is_empty():
-		_picker_route_key = ""
-		_picker_route.clear()
+		rs["key"] = ""
+		(rs["route"] as Array).clear()
 	else:
 		var key := _picker_job_key(job)
-		if key != _picker_route_key:
-			_picker_route_key = key
-			_picker_route = _build_picker_route(job)
-		if _picker_route.size() > 1:
-			var progress := Automation.progress_smooth(state, "picker")
-			var distance := progress * float(_picker_route.size() - 1)
-			var segment := mini(int(distance), _picker_route.size() - 2)
-			var from := Agent.center(_picker_route[segment])
-			var to := Agent.center(_picker_route[segment + 1])
+		if key != str(rs["key"]):
+			rs["key"] = key
+			rs["route"] = _build_picker_route(job)
+		var route: Array[Vector2i] = rs["route"]
+		if route.size() > 1:
+			var progress := Automation.progress_smooth(state, robot_key)
+			var distance := progress * float(route.size() - 1)
+			var segment := mini(int(distance), route.size() - 2)
+			var from := Agent.center(route[segment])
+			var to := Agent.center(route[segment + 1])
 			target = Vector3(from.x, 0, from.y).lerp(Vector3(to.x, 0, to.y), distance - float(segment))
 			if str(job["type"]) == "pick":
 				carrying = clampi(int(progress * 4.0), 0, 3)
@@ -1721,13 +1725,19 @@ func _move_picker(robot: Node3D, home: Vector3, delta: float) -> void:
 	var dir := target - robot.position
 	if dir.length() > 0.02:
 		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 8.0))
-	robot.position = target
+	# Bekleme yerine dönüş ya da işe çıkış gibi büyük sıçramalar kısa bir yürüyüşle yumuşatılır.
+	robot.position = target if dir.length() < 0.3 else robot.position.move_toward(target, delta * 3.0)
 	var stack: Node3D = robot.get_node("Body/Stack")
 	if stack.get_child_count() != carrying:
 		for c in stack.get_children():
 			c.queue_free()
 		for i in carrying:
 			Props.carton(stack, Vector3(0.24, 0.16, 0.22), Vector3(-0.13 + (i % 2) * 0.26, 0.08 + (i / 2) * 0.17, 0))
+
+
+## İkinci toplayıcı boştayken bekleme alanının yanında durur (iki robot üst üste binmesin).
+func _picker_home_offset(robot_key: String) -> Vector3:
+	return Vector3(0.75, 0, 0) if robot_key == "picker2" else Vector3.ZERO
 
 
 func _picker_job_key(job: Dictionary) -> String:

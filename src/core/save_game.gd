@@ -252,7 +252,7 @@ static func validate(data: GameData, d: Dictionary) -> String:
 		if not a is String or not Automation.info(data, a).size() > 0: return "bilinmeyen otomasyon"
 	var rb: Variant = d.get("robots", {})
 	if not rb is Dictionary: return "robotlar"
-	for k: String in ["picker", "packer"]:
+	for k: String in Automation.ROBOT_KEYS:
 		var j: Variant = (rb as Dictionary).get(k, {})
 		if not j is Dictionary: return "robot işi"
 		var jd: Dictionary = j
@@ -512,13 +512,13 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 		gs.worker_jobs[int(key)] = _load_worker_job(saved_jobs[key])
 	gs.next_worker_id = int(d.get("next_worker_id", 1))
 	var rb: Dictionary = d.get("robots", {})
-	for k: String in ["picker", "packer"]:
+	for k: String in Automation.ROBOT_KEYS:
 		gs.robots[k] = _load_robot_job(rb.get(k, {}))
 	var energy: Dictionary = d.get("robot_energy", {})
-	for k: String in ["picker", "packer"]:
+	for k: String in Automation.ROBOT_KEYS:
 		gs.robot_energy[k] = clampf(float(energy.get(k, 100.0)), 0.0, 100.0)
 	var cond: Variant = d.get("robot_condition", {})   # eski kayıtta yok: yeni gibi
-	for k: String in ["picker", "packer"]:
+	for k: String in Automation.ROBOT_KEYS:
 		var cv: Variant = (cond as Dictionary).get(k, 1.0) if cond is Dictionary else 1.0
 		gs.robot_condition[k] = clampf(float(cv), 0.0, 1.0) if _is_num(cv) else 1.0
 	# Eski kayıtta iş durumu olmayan çalışan siparişlerini serbest bırak.
@@ -641,7 +641,7 @@ static func _check_consistency(gs: GameState) -> String:
 			return "banttaki sipariş %d yok" % c["order_id"]
 	if gs.active_order_id >= 0 and not gs.orders.has(gs.active_order_id):
 		gs.active_order_id = -1
-	for k: String in ["picker", "packer"]:
+	for k: String in Automation.ROBOT_KEYS:
 		var j: Dictionary = gs.robots[k]
 		if j.has("order") and not gs.orders.has(int(j["order"])):
 			gs.robots[k] = {}

@@ -1,5 +1,6 @@
 ## Otomasyon: makineler ve robotlar. Sırayla satın alınır:
-## bant makinesi → etiket otomatı → toplayıcı robot → paketleme robotu.
+## bant makinesi → etiket otomatı → toplayıcı robot → paketleme robotu → şarj istasyonu → ikinci toplayıcı robot.
+## Bir adımın "level" alanı varsa o seviyeden önce alınamaz.
 ## Robotlar dakika dakika ilerler (yol bulmaz); sahne ilerlemeye göre onları hareket ettirir.
 class_name Automation
 extends RefCounted
@@ -9,6 +10,7 @@ const LABEL := "label_machine"
 const PICKER := "picker_robot"
 const PACKER := "packer_robot"
 const CHARGER := "charger_station"
+const PICKER2 := "picker_robot_2"
 const CHARGER_CELL := Vector2i(4, 10)
 const PICKER_BATCH_SIZE := 2
 ## Siparişi robot tutuyorsa Order.picker / Order.packer bu değeri alır.
@@ -29,7 +31,7 @@ static func info(data: GameData, id: String) -> Dictionary:
 	return {}
 
 
-## Satın alma kontrolü: "ok", "owned", "order" (öncekini al), "money", "unknown".
+## Satın alma kontrolü: "ok", "owned", "order" (öncekini al), "level", "money", "unknown".
 static func can_buy(gs: GameState, id: String) -> String:
 	var ids := order_list(gs.data)
 	var i := ids.find(id)
@@ -39,6 +41,8 @@ static func can_buy(gs: GameState, id: String) -> String:
 		return "owned"
 	if i > 0 and not ids[i - 1] in gs.automation:
 		return "order"
+	if gs.level < int(info(gs.data, id).get("level", 1)):
+		return "level"
 	if gs.money < int(info(gs.data, id)["price"]):
 		return "money"
 	return "ok"
@@ -63,9 +67,10 @@ static func buy(gs: GameState, id: String) -> String:
 # --- Robotlar (GameState.tick her oyun dakikasında çağırır) -------------------------------
 
 static func tick(gs: GameState) -> void:
-	if PICKER in gs.automation and _available(gs, "picker"):
-		if _can_work_or_charge(gs, "picker"):
-			_tick_picker(gs)
+	for key: String in PICKER_KEYS:
+		if ROBOT_IDS[key] in gs.automation and _available(gs, key):
+			if _can_work_or_charge(gs, key):
+				_tick_picker(gs, key)
 	if PACKER in gs.automation and _available(gs, "packer"):
 		if _can_work_or_charge(gs, "packer"):
 			_tick_packer(gs)
@@ -73,7 +78,19 @@ static func tick(gs: GameState) -> void:
 
 # --- Yıpranma ve bakım ------------------------------------------------------------------
 
-const ROBOT_IDS := {"picker": PICKER, "packer": PACKER}
+const ROBOT_IDS := {"picker": PICKER, "picker2": PICKER2, "packer": PACKER}
+## Kayıt ve durum sözlüklerindeki bütün robot anahtarları; toplayıcılar sırayla iş alır.
+const ROBOT_KEYS: Array[String] = ["picker", "picker2", "packer"]
+const PICKER_KEYS: Array[String] = ["picker", "picker2"]
+
+
+## Sahibi olunan toplayıcı robot sayısı.
+static func picker_count(gs: GameState) -> int:
+	var n := 0
+	for key: String in PICKER_KEYS:
+		if ROBOT_IDS[key] in gs.automation:
+			n += 1
+	return n
 
 
 static func condition(gs: GameState, key: String) -> float:
@@ -188,11 +205,11 @@ static func progress_smooth(gs: GameState, robot: String) -> float:
 	return clampf(1.0 - (float(j["left"]) - frac) / maxf(1.0, float(j["total"])), 0.0, 1.0)
 
 
-static func _tick_picker(gs: GameState) -> void:
-	var j: Dictionary = gs.robots.get("picker", {})
+static func _tick_picker(gs: GameState, key: String) -> void:
+	var j: Dictionary = gs.robots.get(key, {})
 	if j.is_empty():
-		j = _start_picker_job(gs)
-		gs.robots["picker"] = j
+		j = _start_picker_job(gs, key)
+		gs.robots[key] = j
 		if j.is_empty():
 			return
 	j["left"] = int(j["left"]) - 1
@@ -221,12 +238,12 @@ static func _tick_picker(gs: GameState) -> void:
 				units -= gs.shelves[target].add(units)
 			if units > 0:
 				gs.receiving.append({"product_id": c["product_id"], "units": units})
-	gs.robots["picker"] = {}
-	_wear(gs, "picker")
+	gs.robots[key] = {}
+	_wear(gs, key)
 
 
 ## Sıradaki iş: önce alım saati en yakın, stoğu yeten bekleyen sipariş; yoksa mal kabuldeki bir koli.
-static func _start_picker_job(gs: GameState) -> Dictionary:
+static func _start_picker_job(gs: GameState, key := "picker") -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	for o: Order in gs.orders.values():
 		if o.status != Order.Status.NEW or o.picker != 0 or o.packer != 0 or o.is_staged():
@@ -234,8 +251,8 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 		if o.id == gs.active_order_id or gs.waiting_for_stock(o) or o.is_special():
 			continue
 		var pickup := gs.next_pickup(o.carrier_id)
-		var key := (pickup if pickup >= 0 else 1 << 30) * 4096 + o.deadline
-		candidates.append({"order": o, "key": key})
+		var sort_key := (pickup if pickup >= 0 else 1 << 30) * 4096 + o.deadline
+		candidates.append({"order": o, "key": sort_key})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a["key"]) != int(b["key"]):
 			return int(a["key"]) < int(b["key"])
@@ -272,7 +289,7 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 		var base_minutes := gs.data.bal_int("picker_minutes")
 		var batch_minutes := base_minutes + maxi(2, ceili(base_minutes * 0.5)) * (allocations.size() - 1)
 		batch_minutes += _picker_travel_minutes(gs, cart)
-		batch_minutes = maxi(1, roundi(batch_minutes * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, "picker")))
+		batch_minutes = maxi(1, roundi(batch_minutes * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, key)))
 		return {"type": "pick", "order": order_ids[0], "orders": order_ids,
 			"allocations": allocations, "cart": cart, "left": batch_minutes, "total": batch_minutes}
 	for i in gs.receiving.size():
@@ -280,7 +297,7 @@ static func _start_picker_job(gs: GameState) -> Dictionary:
 		if gs.putaway_target(str(c["product_id"])) >= 0:
 			gs.receiving.remove_at(i)
 			var m := gs.data.bal_int("putaway_minutes") + _putaway_travel_minutes(gs, str(c["product_id"]))
-			m = maxi(1, roundi(m * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, "picker")))
+			m = maxi(1, roundi(m * Upgrades.factor(gs, Upgrades.ROBOT_SOFTWARE) * Research.factor(gs, "robot_time") * slowdown(gs, key)))
 			return {"type": "putaway", "carton": c, "left": m, "total": m}
 	return {}
 
