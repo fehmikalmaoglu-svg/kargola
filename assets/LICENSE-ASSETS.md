@@ -6,7 +6,7 @@ Bu belge, Kargola projesi için üretilen ve projeye ait olan varlıkları kapsa
 
 | Varlık | Yer | Üretim |
 |---|---|---|
-| 3B modeller (40 GLB) | `assets/models/design/` | Proje için Claude Design ile tasarlandı; parça tabloları, ölçüler ve renkler proje sahibinin |
+| 3B modeller (65 GLB) | `assets/models/design/` | Proje için Claude Design ile tasarlandı; parça tabloları, ölçüler ve renkler proje sahibinin |
 | Sesler ve müzik | `assets/sounds/` | Kodla sentezlendi |
 | Dokular ve firma logoları | `assets/textures/` | Kodla üretildi |
 | Kargola logosu ve simgesi | `assets/logo/`, `installer/kargola.ico`, `icon.png` | Proje için Claude Design ile tasarlandı |

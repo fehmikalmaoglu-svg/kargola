@@ -253,3 +253,18 @@ Gerçek sahnede, pencereli çalıştırıp ekran görüntüleriyle bakıldı (6 
 - Aynı 22 modelin dokulu sürümü geldi (geometri aynı; gömülü PNG, en çok 512 px, dokulu her parçada UV var) ve
   düz renkli sürümlerin yerine geçti: cam yansıması, ekran arayüzü, ahşap ve kumaş dokusu.
 - Otopark, ofis, tarayıcı kapı, malzeme rafı ve koniler oyunda görüntüyle kontrol edildi; 191 test geçti.
+
+## Kodla çizilen nesneler modele döndü (2. tur)
+
+- 25 model (`docs/claude_design_promptlari_2.md`): kamyon, depo rafı, paketleme masası, toplayıcı ve paketleme
+  robotu, palet, çalışan (erkek/kadın), konveyör modülü ve ucu, ayırıcı kızağı ve kolu, bantlama/bant/etiket
+  makineleri, el arabası, koli, şarj istasyonu, tavan ve direk lambası, iki ağaç, çalı, varil, soyunma dolabı.
+- Her `Props` işlevi önce modeli dener, dosya yoksa eski kod çizimine düşer. Yeni yardımcılar: `design_raw`,
+  `design_fixed`, `tint` (firma_rengi, yelek, kask, varil; aynı renk paylaşılır), `set_mat` (ampul gece yanar),
+  `repivot` (kapı/uzuv/kol menteşesi parça kutusundan; dosyada pivotlar orijindeydi). `bake` artık yüzey
+  boyamalarını (`get_active_material`) da birleştiriyor.
+- Kamyon 180° çevrilip arka ağzı eski kapı hattına (z −2,05) oturtuldu; kapılar 265° açılıyor, yükleme aracı
+  5/5 paket. Konveyör 1 m modüllerle kuruluyor, kavşak ağzında o yanın korkuluğu kaldırılıyor.
+- Ölçüm (1280×720, varsayılan görünüm): çizim çağrısı 2335 → 2010, kare süresi aynı (~4,2 ms).
+- 191 test, üç doğrulama aracı 0 SCRIPT ERROR; masa, raflar, ayırıcı, kamyon, batı duvarı ve yol görüntüyle
+  kontrol edildi.

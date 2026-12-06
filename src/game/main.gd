@@ -820,8 +820,13 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 		"taper":
 			root.add_child(Props.taper())
 		"charger":
-			Props.box(root, Vector3(0.75, 0.7, 0.55), Color("#3D6077"), Vector3(0.5, 0.35, 0.5))
-			Props.box(root, Vector3(0.24, 0.12, 0.08), Color("#75D6B5"), Vector3(0.5, 0.58, 0.78))
+			var station := Props.design_fixed("charger", 180.0)   # ekran +z'ye bakar
+			if station != null:
+				station.position = Vector3(0.5, 0, 0.5)
+				root.add_child(station)
+			else:
+				Props.box(root, Vector3(0.75, 0.7, 0.55), Color("#3D6077"), Vector3(0.5, 0.35, 0.5))
+				Props.box(root, Vector3(0.24, 0.12, 0.08), Color("#75D6B5"), Vector3(0.5, 0.58, 0.78))
 		"staging":
 			root.add_child(Props.staging())
 			var stack := Node3D.new()

@@ -74,7 +74,7 @@ Lisans: tüm hakları saklıdır, ayrıntı `assets/LICENSE-ASSETS.md` (6 Ara 20
 | Sesler ve müzik | `assets/sounds/` | README: kodla sentezlendi. Üretim betiği `tools/` içinde görülmedi |
 | Dokular ve firma logoları | `assets/textures/` | README: kodla üretildi. Üretim betiği `tools/` içinde görülmedi |
 | Kargola logosu ve simgesi | `assets/logo/`, `installer/kargola.ico` | README: Claude Design'da tasarlandı |
-| Bütün 3B modeller (40 GLB: ürünler, arabalar, ofis, raf, depo süsleri) | `assets/models/design/` | Kullanıcı Claude Design ile proje için üretti (6 Ara 2026); promptlar `docs/claude_design_promptlari.md` |
+| Bütün 3B modeller (65 GLB: ürünler, arabalar, ofis, raflar, kamyon, çalışanlar, robotlar, bantlar, makineler, süsler) | `assets/models/design/` | Kullanıcı Claude Design ile proje için üretti (6 Ara 2026); promptlar `docs/claude_design_promptlari.md`, `docs/claude_design_promptlari_2.md` |
 
 ## 4. Oyunla birlikte dağıtılan metinler
 

@@ -210,6 +210,11 @@ func _build_outside() -> void:
 		Props.bush(_outside, Vector3(bx, 0, bp.y), rng.randf_range(0.7, 1.0))
 	for i in 6:
 		var lx := ROAD.position.x + 4.0 + i * 10.0
+		var street := Props.design_raw("street_lamp")   # kolu -z'ye, yola uzanır
+		if street != null:
+			street.position = Vector3(lx, 0, ROAD.end.y + 0.4)
+			_outside.add_child(street)
+			continue
 		Props.box(_outside, Vector3(0.12, 3.2, 0.12), Props.METAL_DARK, Vector3(lx, 1.6, ROAD.end.y + 0.4))
 		Props.box(_outside, Vector3(0.12, 0.08, 0.9), Props.METAL_DARK, Vector3(lx, 3.2, ROAD.end.y - 0.05))
 		Props.box(_outside, Vector3(0.3, 0.1, 0.4), Color("#F4F2EC"), Vector3(lx, 3.14, ROAD.end.y - 0.4))
@@ -297,6 +302,11 @@ func _door_centers() -> Array[float]:
 func _build_interior() -> void:
 	# Batı duvarı: dolaplar, yangın tüpü, variller
 	for i in 4:
+		var locker := Props.design_fixed("locker", -90.0)   # önü salona (doğuya) bakar
+		if locker != null:
+			locker.position = Vector3(0.26, 0, 0.6 + i * 0.52)
+			_outside.add_child(locker)
+			continue
 		Props.box(_outside, Vector3(0.45, 1.8, 0.5), Color("#3D5A80").darkened(i * 0.04), Vector3(0.26, 0.9, 0.6 + i * 0.52))
 		Props.box(_outside, Vector3(0.02, 0.1, 0.06), Color("#C9CED6"), Vector3(0.5, 1.0, 0.6 + i * 0.52))
 	# Yangın tüpleri (model): batı duvarında, dolapların ve el arabasının yanında
@@ -314,6 +324,13 @@ func _build_interior() -> void:
 		_outside.add_child(supplies)
 	var barrels: Array[Color] = [Color("#2F6FD6"), Color("#2E8B57"), Color("#2F6FD6")]
 	for i in 3:
+		var barrel := Props.design_raw("barrel")
+		if barrel != null:
+			Props.tint(barrel, "varil", barrels[i])
+			barrel.position = Vector3(0.35, 0, 6.6 + i * 0.52)
+			barrel.rotation.y = i * 1.3
+			_outside.add_child(barrel)
+			continue
 		Props.cyl(_outside, 0.24, 0.8, barrels[i], Vector3(0.35, 0.4, 6.6 + i * 0.52), 12)
 	# Palet yığınları ve koliler
 	for spot: Vector3 in [Vector3(2.2, 0.72, 0.6)]:
@@ -370,11 +387,17 @@ func _build_lamps() -> void:
 		for z in LAMP_Z:
 			var lamp := Node3D.new()
 			lamp.position = Vector3(x, 0, z)
-			Props.cyl(lamp, 0.012, 1.0, Props.RUBBER, Vector3(0, 4.1, 0), 4)
-			Props.cyl(lamp, 0.34, 0.26, Color("#2A2E33"), Vector3(0, 3.5, 0), 14, 0.08)
-			var b := Props.ball(lamp, 0.13, Color.WHITE, Vector3(0, 3.36, 0), 8)
-			b.material_override = bulb
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var hang := Props.design_raw("ceiling_lamp")   # orijin tavanda, lamba 1,3 m aşağı sarkar
+			if hang != null:
+				hang.position.y = 4.6
+				Props.set_mat(hang, "ampul", bulb, false)
+				lamp.add_child(hang)
+			else:
+				Props.cyl(lamp, 0.012, 1.0, Props.RUBBER, Vector3(0, 4.1, 0), 4)
+				Props.cyl(lamp, 0.34, 0.26, Color("#2A2E33"), Vector3(0, 3.5, 0), 14, 0.08)
+				var b := Props.ball(lamp, 0.13, Color.WHITE, Vector3(0, 3.36, 0), 8)
+				b.material_override = bulb
+				b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# Aşağı bakan spot: zeminde yumuşak kenarlı sıcak ışık havuzu bırakır.
 			var l := SpotLight3D.new()
 			l.position = Vector3(0, 3.3, 0)
@@ -392,10 +415,16 @@ func _build_lamps() -> void:
 	for z: float in [1.0, 10.0]:
 		var pole := Node3D.new()
 		pole.position = Vector3(TRUCK_LOT.end.x - 0.4, 0, z)
-		Props.cyl(pole, 0.07, 4.2, Props.METAL_DARK, Vector3(0, 2.1, 0), 6)
-		Props.box(pole, Vector3(0.9, 0.06, 0.1), Props.METAL_DARK, Vector3(-0.4, 4.18, 0))
-		var head := Props.box(pole, Vector3(0.4, 0.1, 0.26), Color.WHITE, Vector3(-0.8, 4.1, 0))
-		head.material_override = bulb
+		var post := Props.design_raw("street_lamp")
+		if post != null:
+			post.rotation_degrees.y = 90.0   # kol -x'e, kamyon sahasına uzanır
+			Props.set_mat(post, "ampul", bulb, false)
+			pole.add_child(post)
+		else:
+			Props.cyl(pole, 0.07, 4.2, Props.METAL_DARK, Vector3(0, 2.1, 0), 6)
+			Props.box(pole, Vector3(0.9, 0.06, 0.1), Props.METAL_DARK, Vector3(-0.4, 4.18, 0))
+			var head := Props.box(pole, Vector3(0.4, 0.1, 0.26), Color.WHITE, Vector3(-0.8, 4.1, 0))
+			head.material_override = bulb
 		var l := OmniLight3D.new()
 		l.position = Vector3(-0.8, 3.8, 0)
 		l.omni_range = 9.0

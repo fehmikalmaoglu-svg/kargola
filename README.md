@@ -40,10 +40,11 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · Raflar · Depo ve seviye sekmeleri,
   dişli altında kayıt ayarları.
 - **Yazı tipi:** Rubik (değişken ağırlık, `assets/fonts/Rubik.ttf`, SIL OFL 1.1 — `assets/fonts/OFL.txt`); arayüzde ve 3B yazılarda.
-- **3B modeller** (`assets/models/design/`, 40 GLB, projeye ait — `assets/LICENSE-ASSETS.md`): Claude Design ile
+- **3B modeller** (`assets/models/design/`, 65 GLB, projeye ait — `assets/LICENSE-ASSETS.md`): Claude Design ile
   proje için üretildi. Raf ürünleri, otoparktaki arabalar ve koniler, bant üstündeki tarayıcı kapı, ofis mobilyası,
-  malzeme rafı ve depo süsleri. Pivot/ölçek standardı ve kayıt `assets/models/model-manifest.json` ile
-  `docs/art_direction_models.md` içinde; boyutlar: `tools/inspect_models.gd`. Promptlar: `docs/claude_design_promptlari.md`.
+  malzeme rafı ve depo süsleri; 2. turda kamyon, çalışanlar, robotlar, depo rafı, paketleme masası,
+  konveyör ve ayırıcı, makineler, palet, koli, lambalar, ağaçlar (dosya yoksa kodla çizim yedek kalır). Pivot/ölçek standardı ve kayıt `assets/models/model-manifest.json` ile
+  `docs/art_direction_models.md` içinde; boyutlar: `tools/inspect_models.gd`. Promptlar: `docs/claude_design_promptlari.md`, `docs/claude_design_promptlari_2.md`.
 - **Dokular** (`assets/textures/`, kodla üretildi): firma logoları (martı, çınar yaprağı, kutu) —
   firma tabelasında, zeminde soluk büyük logo olarak ve kamyon kasası kaplamasında; cilalı beton zemin.
 - **Raf ürünleri okunurluk ölçeğinde:** her ürün rafın bir bölmesini dolduracak boyuta getirilir

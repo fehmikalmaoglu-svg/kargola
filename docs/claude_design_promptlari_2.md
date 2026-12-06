@@ -1,5 +1,8 @@
 # Claude Design model promptları — 2. tur (kodla çizilen nesneler)
 
+**Durum (6 Ara 2026):** 25 modelin hepsi teslim edildi ve oyuna bağlandı. Eklem noktaları dosyada orijinde
+geldiği için kapı, uzuv ve kol menteşeleri kodda parça kutusundan hesaplanıyor (`Props.repivot`).
+
 Bu turda oyunda şimdilik kutu ve silindirlerle **kodla çizilen** nesneler modele dönüşüyor. Bunlar zaten
 projeye ait; amaç görünümü iyileştirmek. Ölçüler oyundaki kodla birebir aynıdır: modele geçince yerleşim,
 raf yuvaları ve animasyonlar bozulmasın diye bunlara sadık kal.
