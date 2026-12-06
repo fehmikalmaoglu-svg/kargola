@@ -152,7 +152,7 @@ func _fill_stars() -> void:
 	for lo: Dictionary in s["late_orders"]:
 		if shown == 3:
 			break
-		var cname := str(state.data.carriers.get(lo["carrier_id"], {}).get("name", lo["carrier_id"]))
+		var cname := state.carrier_name(str(lo["carrier_id"]))
 		_row(_stars, "   %s · %s" % [lo["code"], cname], "%s geç" % _late_text(int(lo["minutes"])), UiStyle.TEXT_DIM)
 		shown += 1
 	var notes: PackedStringArray = []

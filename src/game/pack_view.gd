@@ -19,6 +19,7 @@ const CATEGORY_COLORS := {
 }
 
 var data: GameData
+var state: GameState   # firma adları için (kendi kargomuzun adı); yoksa veri adı
 var _key := ""
 var _box: Node3D
 var _box_size := Vector3.ZERO
@@ -258,7 +259,7 @@ func _fill_label(o: Order) -> void:
 	var col: Color = Building.CARRIER_COLORS.get(o.carrier_id, Color("#5F646B"))
 	(_label.get_node("Band") as MeshInstance3D).material_override = Props.mat(col)
 	var tw := sz.x * 0.92
-	var texts := {"Carrier": str(data.carriers[o.carrier_id]["name"]).replace("i", "İ").to_upper(),
+	var texts := {"Carrier": (state.carrier_name(o.carrier_id) if state != null else str(data.carriers[o.carrier_id]["name"])).replace("i", "İ").to_upper(),
 		"ToHead": "ALICI", "To": o.recipient, "City": o.city.replace("i", "İ").to_upper(),
 		"Code": o.display_code(),
 		"Num": "%03d %04d %05d" % [o.id % 1000, (o.id * 7919) % 10000, (o.id * 104729) % 100000]}

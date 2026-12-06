@@ -216,7 +216,7 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	(r["head"] as Label).text = "%s · %s" % [o.recipient, o.city]
 	(r["late"] as Label).visible = false   # gecikme süre satırında kırmızı yazar; başlıkta yer kaplamasın
 	UiStyle.set_pill(r["status"], st.replace("i", "İ").to_upper(), TONES.get(st, "muted"), 6)
-	var cname: String = str(state.data.carriers[o.carrier_id]["name"]).split(" ")[0]
+	var cname: String = state.carrier_name(o.carrier_id).split(" ")[0]
 	(r["info"] as Label).text = "%s · %s" % [o.display_code(), cname]
 	var left := o.remaining_minutes(now)
 	var timer: Label = r["timer"]
@@ -265,7 +265,7 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 	var total: Label = r["total"]
 	total.visible = in_tour or o.status == Order.Status.AT_RAMP
 	total.text = "Tutar %s ₺ · %s" % [TopBar._thousands(o.value(state.data) + Delivery.special_bonus(state.data, o)),
-		state.data.carriers[o.carrier_id]["name"]]
+		state.carrier_name(o.carrier_id)]
 
 	var b1: Button = r["secondary"]
 	var b2: Button = r["action"]

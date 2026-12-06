@@ -50,8 +50,20 @@ Excel maddelerinin uzun günlüğü `docs/oyun_yapilacaklar_plani.md`'de.
 - Raflar: 17 temel yer + 2 satın alınabilir bölge (toplam 27, `RACK_SLOTS`). "Boşalt" stoğu mal kabule
   taşır ama açık siparişlerin adetlerini rafta bırakır. Rafı olmayan ürünün mal kabuldeki adedi satılabilir
   stok sayılmaz (müşteri o ürünü sipariş etmez).
-- Mal kabul (13–14, 12). Eski kayıtlarda `ensure_receiving_placement()` taşır; yer doluysa rampa
-  yerlerine basmayan en yakın boş yere koyar.
+- Mal kabul arka (kuzey) duvarda (13–14, 0), ayırıcının batısında; tedarik kapısı kuzey duvarda
+  (`building._doors` anahtarı "x,0,N"). Tedarik kamyonu `main._drive_supply_truck`: kamyon sahasından kuzeye,
+  `Building.SUPPLY_LANE_Z` şeridinde batıya, kapıya geri geri. Eski kayıtlarda `ensure_receiving_placement()`
+  taşır; yer doluysa rampa yerlerine basmayan en yakın boş yere koyar (o zaman eski doğu kapısı kullanılır).
+  Ayırıcı 2x12, (15,0)'dan başlar (eski kayıtta (15,3) ise `WarehouseGrid.from_dict` kuzeye taşır).
+- Kargo firmaları anlaşmayla açılır (seviyeyle değil): `GameState.contracts`, `sign_contract` (veri
+  `contract_cost` + `min_stars`: Martı 0, Çınar 2.000/3★, Şimşek 6.000/4★). Kendi kargomuz (`"own": true`,
+  kimlik "kargola") `found_own_carrier(ad)` ile 8.000 ₺; ad `own_carrier_name`, `rename_own_carrier` ücretsiz.
+  Ekranda firma adı HER ZAMAN `state.carrier_name(cid)` ile yazılır (veri adı değil). Sipariş üretici
+  `unlocked_carriers()` listesini alır. Eski kayıt: `SaveGame.LEGACY_CARRIER_LEVELS` (1/2/3/5) ile seviyesine
+  göre anlaşmalı sayılır. Arayüz `src/ui/carrier_panel.gd` (Depo yönetimi → Kargo firmaları).
+- Dış çevre (`building.gd`): yalnızca salon ve açık bölgelerin altı beton (`_build_lots`); kilitli genişleme
+  alanı çitli çimen arsa + "GENİŞLEME ALANI" tabelası; satın alınınca `rebuild()` betonlar. Zemin
+  (`main._rebuild_floor`) de yalnızca açık bölgeleri döşer. Yol güneyde z 23.4–26.4 (`Building.ROAD`).
 - Kayıt: `save_game.gd` (şema doğrulama + eski kayıt göçleri); diske yazma `src/game/save_io.gd`
   (geçici dosya → doğrula → yedekle → taşı; bozuk asıl kayıt sağlam yedeği ezmez). Yeni alan eklerken: yaz, oku, eski kayıtta
   varsayılan ver, `_validate`'e bak, `test_save.gd`'ye göç testi ekle.

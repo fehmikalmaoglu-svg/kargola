@@ -4,12 +4,13 @@ extends PanelContainer
 
 signal closed
 
-const TAB_NAMES: Array[String] = ["Stok", "Otomasyon", "Raflar", "Depo ve seviye", "Çalışanlar", "Reklam", "Ar-Ge", "Yeni ürün"]
+const TAB_NAMES: Array[String] = ["Stok", "Otomasyon", "Raflar", "Depo ve seviye", "Çalışanlar", "Reklam", "Ar-Ge", "Yeni ürün", "Kargo firmaları"]
 
 var state: GameState
 var tabs: Array[Control] = []
 var current := 0
 var _tab_buttons: Array[Button] = []
+var _wraps: Array[ScrollContainer] = []   # her sekme kaydırılabilir kapta: sığmayan içerik kesilmez
 var _summary: Label
 
 
@@ -21,7 +22,8 @@ func _init(game_state: GameState, tab_panels: Array[Control]) -> void:
 	set_anchors_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(980, 590)
+	# Taban çözünürlük 1920×1080 (stretch "expand"): pencere her ekranda sığar, üst çubuğun altında kalır.
+	custom_minimum_size = Vector2(1280, 720)
 	clip_contents = true
 	visible = false
 	var v := VBoxContainer.new()
@@ -72,8 +74,14 @@ func _init(game_state: GameState, tab_panels: Array[Control]) -> void:
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bv.add_child(content)
 	for p in tabs:
-		p.set_anchors_preset(Control.PRESET_FULL_RECT)
-		content.add_child(p)
+		var wrap := ScrollContainer.new()
+		wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+		wrap.visible = false
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		wrap.add_child(p)
+		content.add_child(wrap)
+		_wraps.append(wrap)
 
 
 func open(tab: int = -1) -> void:
@@ -84,8 +92,9 @@ func open(tab: int = -1) -> void:
 func close_window() -> void:
 	if visible:
 		visible = false
-		for p in tabs:
-			p.visible = false
+		for k in tabs.size():
+			tabs[k].visible = false
+			_wraps[k].visible = false
 		closed.emit()
 
 
@@ -93,6 +102,9 @@ func show_tab(i: int) -> void:
 	current = i
 	for k in tabs.size():
 		tabs[k].visible = k == i and visible
+		_wraps[k].visible = k == i and visible
+		if k == i:
+			_wraps[k].scroll_vertical = 0
 		UiStyle.style_button(_tab_buttons[k], "primary" if k == i else "secondary")
 		_tab_buttons[k].set_pressed_no_signal(k == i)
 	refresh()

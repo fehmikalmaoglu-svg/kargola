@@ -72,6 +72,7 @@ func refresh() -> void:
 		var p := UiStyle.pill(text, tone, 12, 8)
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p.custom_minimum_size = Vector2(190, 30)
+		p.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_slots.add_child(p)
 	_summary.text = "%d / %d raf" % [state.shelves.size(), GameState.RACK_SLOTS.size()]
 	match state.can_buy_rack():

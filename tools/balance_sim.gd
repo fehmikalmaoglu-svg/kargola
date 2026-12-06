@@ -233,6 +233,9 @@ func _drain_events(s: GameState, sum: Dictionary, notes: Array[String]) -> void:
 			"robot_repaired":
 				if str(e["by"]) == "money":
 					notes.append("bakım %d" % int(e["cost"]))
+			"contract_signed":
+				notes.append("anlaşma %s" % str(e["carrier_id"]))
+				sum["contract_spend"] = int(sum.get("contract_spend", 0)) + int(e["price"])
 			"upgrade_bought":
 				notes.append("+%s%d" % [str(e["id"]), int(e["level"])])
 				sum["upgrade_spend"] = int(sum.get("upgrade_spend", 0)) + int(e["price"])
@@ -386,6 +389,14 @@ func _invest(s: GameState) -> void:
 		var tc: Dictionary = s.worker_candidates[0]
 		if s.money >= int(tc["hire_cost"]) + int(tc["salary"]) * 5 + INVEST_RESERVE:
 			WorkerSystem.hire(s, 0, WorkerSystem.TECHNICIAN)
+	# Kargo anlaşmaları: şartı sağlanan firmayla parası yetince anlaşır; kendi kargosunu da kurar.
+	for cid: String in s.data.carrier_order:
+		if cid in s.contracts or s.money < s.contract_cost(cid) + INVEST_RESERVE:
+			continue
+		if cid == s.data.own_carrier_id():
+			s.found_own_carrier("Sim Kargo")
+		else:
+			s.sign_contract(cid)
 	if buy_upgrades:
 		for uid: String in s.upgrade_offer:
 			if s.money >= Upgrades.price(s, uid) + INVEST_RESERVE and Upgrades.buy(s, uid) == "ok":
@@ -486,6 +497,7 @@ func _print_seed_summary(sum: Dictionary) -> void:
 	print("   yükseltme harcaması %d · robot bakımı %d · arıza %d" % [int(sum.get("upgrade_spend", 0)),
 		int(sum.get("maintenance", 0)), int(sum.get("breakdowns", 0))])
 	print("   ürün çıkarma harcaması %d · lansman %d" % [int(sum.get("launch_spend", 0)), int(sum.get("launched", 0))])
+	print("   kargo anlaşması harcaması %d" % int(sum.get("contract_spend", 0)))
 	print("   Ar-Ge harcaması %d · tamamlanan %d / %d" % [int(sum.get("research_spend", 0)),
 		int(sum.get("research_done", 0)), GameData.load_default().research.size()])
 	print("   raf %d · çalışan %d · otomasyon: %s" % [int(sum["racks"]), int(sum["workers"]), ", ".join(sum["automation"]) if not sum["automation"].is_empty() else "yok"])

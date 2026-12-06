@@ -21,7 +21,7 @@ func test_receiving_area_placed_and_reachable() -> bool:
 	assert_true(WarehouseGrid.is_fixed("receiving"), "sabit")
 	assert_true(s.grid.is_reachable(s.player.cell, s.grid.access_cell(s.receiving_object)), "ulaşılabilir")
 	assert_false(s.grid.access_cell(s.receiving_object) == s.grid.access_cell(s.ramp_objects["kargola"]), "mal kabul Kargola rampasıyla aynı kareyi paylaşmaz")
-	assert_false(s.grid.object_cells(s.receiving_object)[0].y == s.grid.object_cells(s.ramp_objects["kargola"])[0].y, "mal kabul ayrı kapı sırasındadır")
+	assert_eq(s.grid.object_cells(s.receiving_object)[0].y, 0, "mal kabul arka (kuzey) duvardadır, rampalardan ayrı kapı")
 	return true
 
 

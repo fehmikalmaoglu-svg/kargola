@@ -231,7 +231,7 @@ func _carrier_card(cid: String) -> Dictionary:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -3)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	var cname: String = state.data.carriers[cid]["name"]
+	var cname: String = state.carrier_name(cid)
 	v.add_child(UiStyle.caption(cname.to_upper(), CARRIER_TEXT.get(cid, UiStyle.TEXT_DIM)))
 	var t := UiStyle.label("", 12, UiStyle.TEXT, true)
 	v.add_child(t)

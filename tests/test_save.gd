@@ -256,3 +256,19 @@ func test_new_fields_round_trip() -> bool:
 	assert_eq(g.recent[0]["rating"], 4, "son gönderilen")
 	assert_eq(g.incoming_units("mug"), 7, "eksik koli adedi korunur")
 	return true
+
+
+func test_old_sorter_moves_north() -> bool:
+	var s := GameState.new_game(data, 4)
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(s, 1))
+	for o: Dictionary in d["grid"]["objects"]:
+		if o["kind"] == "sorter":
+			o["origin"] = [15, 3]   # eski kayıttaki yeri
+	var r := SaveGame.from_dict(data, d)
+	assert_true(r["ok"], "eski kayıt açılır")
+	if r["ok"]:
+		var l: GameState = r["state"]
+		var id: int = l.grid.objects_of_kind("sorter")[0]
+		assert_eq(l.grid.objects[id]["origin"], Vector2i(15, 0), "ayırıcı kuzeye uzatıldı")
+		assert_eq(l.grid.object_at(Vector2i(15, 1)), id, "kuzey ucu ayırıcıda")
+	return true

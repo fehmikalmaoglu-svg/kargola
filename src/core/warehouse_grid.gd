@@ -15,7 +15,7 @@ const KINDS := {
 	"ramp": {"name": "Kargo alanı", "size": Vector2i(4, 3), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"staging": {"name": "Bekleme alanı", "size": Vector2i(2, 1), "access": Vector2i(0, 1), "fixed": true, "no_access": true},
 	"conveyor": {"name": "Konveyör bant", "size": Vector2i(8, 1), "access": Vector2i(0, -1), "fixed": true, "no_access": true},
-	"sorter": {"name": "Ayırıcı ve kızaklar", "size": Vector2i(2, 9), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
+	"sorter": {"name": "Ayırıcı ve kızaklar", "size": Vector2i(2, 12), "access": Vector2i(-1, 0), "fixed": true, "no_access": true},
 	"office": {"name": "Ofis", "size": Vector2i(4, 4), "access": Vector2i(4, 0), "fixed": true, "no_access": true},
 	"receiving": {"name": "Mal kabul alanı", "size": Vector2i(2, 1), "access": Vector2i(-1, 0), "fixed": true},
 }
@@ -266,10 +266,29 @@ static func from_dict(d: Dictionary) -> WarehouseGrid:
 	for z: Dictionary in d["zones"]:
 		var r: Array = z["rect"]
 		g.add_zone(z["id"], Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), bool(z["unlocked"]))
-	for o: Dictionary in d["objects"]:
-		g._put(int(o["id"]), o["kind"], Vector2i(int(o["origin"][0]), int(o["origin"][1])), int(o["rot"]))
+	var objs: Array = d["objects"]
+	for o: Dictionary in objs:
+		var origin := Vector2i(int(o["origin"][0]), int(o["origin"][1]))
+		# Eski kayıt: ayırıcı 9 hücreydi ve (15,3)'ten başlıyordu; şimdi 12 hücre, (15,0)'dan başlar
+		# (en kuzeydeki rampanın kızağı boşta kalmasın). Kuzeydeki üç sıra boşsa taşınır.
+		if str(o["kind"]) == "sorter" and origin == Vector2i(15, 3) and _cells_free(objs, o, Vector2i(15, 0)):
+			origin = Vector2i(15, 0)
+		g._put(int(o["id"]), o["kind"], origin, int(o["rot"]))
 	g.next_id = int(d["next_id"])
 	return g
+
+
+## Kayıttaki diğer nesneler, verilen nesnenin yeni kökendeki ayak izine basmıyor mu.
+static func _cells_free(objs: Array, moving: Dictionary, origin: Vector2i) -> bool:
+	var want := footprint(str(moving["kind"]), origin, int(moving["rot"]))
+	for o: Dictionary in objs:
+		if o == moving:
+			continue
+		var fp := footprint(str(o["kind"]), Vector2i(int(o["origin"][0]), int(o["origin"][1])), int(o["rot"]))
+		for c in fp:
+			if c in want:
+				return false
+	return true
 
 
 func _put(id: int, kind: String, origin: Vector2i, rot: int) -> void:

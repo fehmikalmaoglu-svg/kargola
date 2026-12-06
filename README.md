@@ -80,7 +80,12 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
 - **Sabit salon** (22x13, genişletme yok): arkada üç sıra 12 raf yeri (5 raf hazır, gerisi Raflar
   sekmesinden satın alınır), ön solda camlı ofis (tıklayınca Depo yönetimi), yanında paketleme masası,
   masadan doğuya yatay bant, bandın sonunda ayırıcı omurgası ve her firmaya inen kızaklar, doğu
-  duvarı boyunca 4x3 firma alanları ve mal kabul. Kamyonlar doğudaki sahadan kapılara geri geri yanaşır.
+  duvarı boyunca 4x3 firma alanları; mal kabul arka duvarda. Kargo kamyonları doğudaki sahadan kapılara,
+  tedarik kamyonu binanın arkasından dolanıp arka kapıya geri geri yanaşır. Kilitli genişleme alanları
+  dışarıda çitli arsa olarak görünür, satın alınınca betonlanır.
+- **Kargo firmaları:** Martı baştan anlaşmalı; Çınar (2.000 ₺, en az 3★) ve Şimşek (6.000 ₺, en az 4★) ile
+  Depo yönetimi → Kargo firmaları sekmesinden anlaşılır. Kendi kargo firmanı 8.000 ₺'ye kurup adını sen
+  verirsin; ad rampa tabelasında, kamyonda, etikette ve raporlarda görünür, sonradan değiştirilebilir.
 - **Işık:** tavandan sarkan 15 sıcak lamba gündüz de yanar, akşam güçlenir; güneş mesai boyunca döner ve
   renk değiştirir, akşam dışarısı kararır. Rafların önü koridor olarak boyanır (sarı şerit, koridor
   harfi); fare altındaki nesnenin dış çizgisi sarı çizilir.

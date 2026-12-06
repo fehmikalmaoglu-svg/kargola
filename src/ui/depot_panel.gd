@@ -161,13 +161,13 @@ func refresh() -> void:
 		var status: Label = r["status"]
 		var button: Button = r["button"]
 		var level := int(state.ramp_expansion_levels.get(cid, 0))
-		status.text = "%s · %d koli kapasiteli · genişletme %d/%d" % [str(data.carriers[cid]["name"]), state.ramp_capacity(cid), level, data.bal_int("ramp_upgrade_max")]
+		status.text = "%s · %d koli kapasiteli · genişletme %d/%d" % [state.carrier_name(cid), state.ramp_capacity(cid), level, data.bal_int("ramp_upgrade_max")]
 		match state.can_buy_ramp_expansion(cid):
 			"max":
 				button.text = "En büyük"
 				button.disabled = true
-			"level":
-				button.text = "Seviye %d gerekli" % int(data.carriers[cid]["level"])
+			"contract":
+				button.text = "Anlaşma gerekli"
 				button.disabled = true
 			"money":
 				button.text = "₺%s" % TopBar._thousands(state.ramp_upgrade_price(cid))
@@ -191,8 +191,8 @@ func _on_buy(id: String) -> void:
 
 func _on_expand_ramp(cid: String) -> void:
 	match state.buy_ramp_expansion(cid):
-		"ok": message.emit("%s rampasının kapasitesi %d oldu" % [str(state.data.carriers[cid]["name"]), state.ramp_capacity(cid)])
+		"ok": message.emit("%s rampasının kapasitesi %d oldu" % [state.carrier_name(cid), state.ramp_capacity(cid)])
 		"money": message.emit("Rampa genişletmesi için para yetmiyor")
 		"max": message.emit("Bu rampa en yüksek kapasitede")
-		"level": message.emit("Bu kargo firmasını açmak için seviye %d gerekli" % int(state.data.carriers[cid]["level"]))
+		"contract": message.emit("Önce bu firmayla anlaşma yap (Kargo firmaları sekmesi)")
 	refresh()

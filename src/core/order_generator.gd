@@ -19,9 +19,10 @@ func next_interval(rng: RandomNumberGenerator) -> int:
 ## stock verilirse (limit_stock) yalnızca serbest stoğu olan ürünlerden ve en fazla o kadar adet
 ## sipariş üretir; hiçbir ürün stokta yoksa null döner.
 ## product_list verilirse havuz odur (lansmanı yapılmış ürünler dahil); weights: ürün -> talep çarpanı.
-func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}, price_overrides: Dictionary = {}, product_list: Array[String] = [], weights: Dictionary = {}) -> Order:
+## carrier_list: anlaşmalı firmalar (boşsa yalnızca başlangıç firmaları).
+func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}, price_overrides: Dictionary = {}, product_list: Array[String] = [], weights: Dictionary = {}, carrier_list: Array[String] = []) -> Order:
 	var products: Array[String] = product_list.duplicate() if not product_list.is_empty() else data.products_unlocked_at(level)
-	var carriers := data.carriers_unlocked_at(level)
+	var carriers: Array[String] = carrier_list if not carrier_list.is_empty() else data.starter_carriers()
 	assert(not products.is_empty() and not carriers.is_empty(), "açık ürün/firma yok")
 	if limit_stock:
 		var avail: Array[String] = []

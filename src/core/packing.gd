@@ -65,10 +65,12 @@ func put_on_conveyor() -> bool:
 	return _advance(Step.LABELED, Step.ON_CONVEYOR)
 
 
-func label_text() -> String:
+## carrier_label: ekranda görünen firma adı (kendi kargomuzun adı); boşsa veri adı.
+func label_text(carrier_label := "") -> String:
 	if step < Step.LABELED:
 		return ""
-	return "%s  %s — %s  [%s]" % [order.display_code(), order.recipient, order.city, data.carriers[order.carrier_id]["name"]]
+	var cname := carrier_label if carrier_label != "" else str(data.carriers[order.carrier_id]["name"])
+	return "%s  %s — %s  [%s]" % [order.display_code(), order.recipient, order.city, cname]
 
 
 func _advance(from: Step, to: Step) -> bool:

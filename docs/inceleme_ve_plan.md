@@ -22,7 +22,7 @@ commit'lenmemiş çalışma ağacı) incelemesi ve buna göre sıradaki iş plan
 | B1 | ✅ Düzeltildi (Yüksek) | `src/ui/rack_tab.gd:50` | Raf yerleri 27'ye çıktı ama sıra adları `["A","B","C"]` ve 4 sütun varsayıyor. 13. yerde `Out of bounds get index '3'` hatası; döngü yarıda kesildiği için özet, fiyat ve "Raf satın al" düğmesi güncellenmiyor. Depo yönetimi → Raflar sekmesi her açılışta bozuk. | Adı dizin yerine sıra/bölgeden üret (ör. `char(65 + i / 4)` ya da bölge adına göre) ve 27 yer için testi ekle. |
 | B2 | ✅ Düzeltildi (Yüksek) | `src/core/game_state.gd:883` (`unload_shelf`) | Boşaltılan stok mal kabule gider; `free_stock()` mal kabulü de saydığı için müşteriler o ürünü sipariş etmeye devam eder. Raf başka ürüne atanınca o ürünün hiç rafı kalmaz: `waiting_for_stock` yalnız rafları saydığından siparişler sonsuza dek bekler → gecikme, yıldız düşüşü. Açık siparişlere ayrılmış adetler de boşaltılabiliyor. | `free_stock()` rafı olmayan ürünün mal kabul adedini saymasın (ya da sipariş üretimi rafı olan ürünlerle sınırlansın); boşaltmada açık siparişlere ayrılan adetleri rafta bırak ya da uyar. Test: boşalt → başka ürüne ata → o üründen yeni sipariş gelmemeli. |
 | B3 | ✅ Düzeltildi (Orta) | `src/core/save_game.gd:379` | Eski kayıtta mal kabul her durumda (13,12)'ye taşınmaya çalışılıyor; `grid.move` başarısız olursa sessizce eski yerinde kalır. Eski yer (17,0) ise ardından Kargola rampası yerleştirilemez ve `ramp_objects`'ta o firma eksik kalır. | Taşıma sonucunu kontrol et; başarısızsa yakın boş yere yerleştir (ensure_staging gibi) ve rampa yerleşemezse firmayı kilitli say. Eski kayıt testi: (13,12) doluyken yükleme. |
-| B4 | Orta | Sahne (`main.gd` `_spawn_supply_truck`, `building.gd` `_doors`) | Mal kabul (13–14,12) güneyde, tedarik kapısı ise doğu duvarında y=12'de: kamyon kapıya, koliler 7 kare içeride beliriyor. Mantık doğru, görünüm kopuk. | Sahnede bak; gerekirse kapıyı/kamyonu mal kabule hizala ya da arada taşıma animasyonu göster. |
+| B4 | ✅ Düzeltildi (Orta) | Sahne (`main.gd` `_spawn_supply_truck`, `building.gd` `_doors`) | Mal kabul (13–14,12) güneyde, tedarik kapısı ise doğu duvarında y=12'de: kamyon kapıya, koliler 7 kare içeride beliriyor. Mantık doğru, görünüm kopuk. | Sahnede bak; gerekirse kapıyı/kamyonu mal kabule hizala ya da arada taşıma animasyonu göster. |
 | B5 | ✅ Düzeltildi: süreli, makine kısaltır | `src/ui/packing_screen.gd:248`, `game_state.gd:803` | Elle paketlemede artık süre bekleniyor, ama bant makinesi + etiket otomatı alınınca kutu seçimi paketi anında gönderiyor (süre atlanıyor). Makineler çalışan/robotta yalnız 1'er dakika kazandırıyor; oyuncuda bütün bekleme kalkıyor. | Karar ver: makineli elle paketleme de `packing_minutes` kadar mı sürsün, yoksa anında mı? Seçilene göre iki yol tutarlı olsun. |
 | B6 | ✅ Düzeltildi (Düşük) | `src/ui/stock_panel.gd:126` | "Öner" ipucu stok + yoldaki adedi gösteriyor, öneri hesabı ise serbest stok (siparişlere ayrılanlar düşülmüş) + yoldakini kullanıyor; sayılar uyuşmayabilir. | İpucunda da `free_stock` kullan. |
 | B7 | ✅ Düzeltildi (Kozmetik) | `tools/balance_sim.gd:17` | Silinen sabitin yorumu kaldı. | Satırı sil. |
@@ -177,3 +177,18 @@ Bulgular:
   tutma değişmedi (87/87/48–55). Simülatör bayrağı `--no-launch`.
 - 187 test (`tests/test_product_launch.gd` 7 test); Yeni ürün sekmesi görüntüyle kontrol edildi (giriş metni
   taşıyordu, satır kaydırma eklendi; aynısı Ar-Ge sekmesine de).
+
+## Arka tedarik kapısı, kargo anlaşmaları, dış çevre
+
+- Bant boşluğu: ayırıcı 2x12'ye uzatıldı, (15,0)'dan başlar; kuzey şeritteki boşluk kapandı (eski kayıt göçü + test).
+- Mal kabul arka (kuzey) duvara (13–14, 0) taşındı; tedarik kapısı orada. Tedarik kamyonu yoldan kamyon sahasına
+  girer, binanın arkasına dolanır, "TEDARİK" park yerine geri geri yanaşır (B4 çözüldü). Eski kayıtlar taşınır.
+- Kargo firmaları seviyeyle değil anlaşmayla: Martı baştan, Çınar 2.000 ₺ + 3★, Şimşek 6.000 ₺ + 4★. Kendi kargo
+  firması 8.000 ₺ + oyuncunun verdiği ad (rampa tabelası, kamyon, etiket, sipariş paneli, raporlar); ad sonradan
+  ücretsiz değişir. Yeni sekme: Depo yönetimi → Kargo firmaları. Eski kayıtta seviyesinde açık firmalar anlaşmalı sayılır.
+- Dış çevre: zemin ve beton yalnızca açık bölgelerin altında; kilitli genişleme alanları çitli çimen arsa ve
+  "GENİŞLEME ALANI" tabelasıyla görünür. Yol güneye alındı, arka asfalt avlu, sokak lambaları, çalılar.
+- 30 günlük ölçüm (tohum 1–3, iyi oyuncu): bot Çınar'la 9–12., Şimşek'le ~22., kendi kargosunu 23–28. günde
+  kuruyor; kazanç 244–273 bin (önce 260–287 bin), seviye 10 yine 24. gün, hedef tutma değişmedi. Son kasa
+  7–26 bin (kendi kargosunu geç kuran tohumda düşük).
+- 190 test; sahne denetimleri 0 SCRIPT ERROR; dış görünüm, tedarik kamyonu ve yeni sekme görüntüyle kontrol edildi.

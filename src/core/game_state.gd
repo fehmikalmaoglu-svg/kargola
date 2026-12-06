@@ -6,9 +6,11 @@ extends RefCounted
 
 ## Sabit salon (22x13; kamera güneyden bakar, doğu duvarında kapılar):
 ## arkada üç sıra raf yeri, ön solda ofis, yanında paketleme masası, masadan doğuya yatay bant,
-## bandın sonunda ayırıcı ve kızaklar, doğuda firma alanları, sağ arkada mal kabul.
+## bandın sonunda ayırıcı ve kızaklar, doğuda firma alanları, arka duvarda (ayırıcının batısında) mal kabul.
 const RAMP_CELLS := {"kargola": Vector2i(17, 0), "marti": Vector2i(17, 3), "cinar": Vector2i(17, 6), "yeni": Vector2i(17, 9)}
-const RECEIVING_CELL := Vector2i(13, 12)
+const OWN_CARRIER_NAME_MIN := 2
+const OWN_CARRIER_NAME_MAX := 24
+const RECEIVING_CELL := Vector2i(13, 0)   # arka (kuzey) duvar: tedarik kamyonu binanın arkasından yanaşır
 const RACK_SLOTS: Array[Vector2i] = [
 	Vector2i(5, 1), Vector2i(7, 1), Vector2i(9, 1), Vector2i(11, 1),
 	Vector2i(5, 4), Vector2i(7, 4), Vector2i(9, 4), Vector2i(11, 4),
@@ -23,7 +25,7 @@ const START_PLAYER := Vector2i(7, 10)
 const OFFICE_CELL := Vector2i(0, 9)
 ## Masadan doğuya yatay bant (x=7..14, y=11), sonunda ayırıcı ve kızaklar (x=15..16, y=3..11).
 const CONVEYOR_CELL := Vector2i(7, 11)
-const SORTER_CELL := Vector2i(15, 3)
+const SORTER_CELL := Vector2i(15, 0)   # en kuzeydeki rampaya (z 0–2) kadar uzanır
 ## Toplayıcı robotun sepeti bıraktığı bekleme alanı (masanın kuzeydoğusunda).
 const STAGING_CELL := Vector2i(8, 9)
 
@@ -41,6 +43,8 @@ var level := 1
 var xp := 0
 var money := 0
 var stars := 3.0
+var contracts: Array[String] = []   # anlaşmalı kargo firmaları (sipariş yalnızca bunlara gelir)
+var own_carrier_name := ""          # kendi kargo firmamızın oyuncunun verdiği adı ("" = kurulmadı)
 var orders: Dictionary[int, Order] = {}
 var active_order_id := -1
 ## Etkin siparişle aynı turda toplanan ek siparişler (oyuncunun; ortak sepet). Etkin sipariş paketlenince sıradaki etkin olur.
@@ -115,6 +119,7 @@ static func new_game(game_data: GameData, seed_value: int) -> GameState:
 		s.ramps[cid] = []
 		s.ramp_expansion_levels[cid] = 0
 	s.receiving_object = s.grid.place("receiving", RECEIVING_CELL, 0)
+	s.contracts = game_data.starter_carriers()
 	s.grid.place("conveyor", CONVEYOR_CELL, 0)
 	s.grid.place("staging", STAGING_CELL, 0)
 	s.player = Agent.new(START_PLAYER)
@@ -300,7 +305,7 @@ func tick(minute: int) -> void:
 	var mod := minute % GameClock.MINUTES_PER_DAY
 	if minute >= next_order_at and open_order_count() < data.bal_int("max_open_orders"):
 		# Müşteri yalnızca depoda serbest stoğu olan ürünleri sipariş eder.
-		var o := generator.generate(rng, minute, level, true, free_stock(), campaign_product_prices(), available_products(), ProductLaunch.weights(self))
+		var o := generator.generate(rng, minute, level, true, free_stock(), campaign_product_prices(), available_products(), ProductLaunch.weights(self), unlocked_carriers())
 		if o == null:
 			next_order_at = minute + 10
 		else:
@@ -477,8 +482,101 @@ func rescue_if_stuck() -> bool:
 
 # --- Sorgular ---------------------------------------------------------------------
 
+## Anlaşmalı (sipariş gelen) kargo firmaları, veri sırasıyla.
 func unlocked_carriers() -> Array[String]:
-	return data.carriers_unlocked_at(level)
+	var out: Array[String] = []
+	for cid in data.carrier_order:
+		if cid in contracts:
+			out.append(cid)
+	return out
+
+
+## Ekranda gösterilen firma adı: kendi kargomuz oyuncunun verdiği adla görünür.
+func carrier_name(cid: String) -> String:
+	if cid == data.own_carrier_id() and own_carrier_name != "":
+		return own_carrier_name
+	return str(data.carriers.get(cid, {}).get("name", cid))
+
+
+## Kargo firması adını temizler: baştaki/sondaki boşluklar, çift boşluklar, en çok 24 karakter.
+static func clean_carrier_name(raw: String) -> String:
+	var parts := raw.strip_edges().split(" ", false)
+	return " ".join(parts).left(OWN_CARRIER_NAME_MAX).strip_edges()
+
+
+func contract_cost(cid: String) -> int:
+	return int(data.carriers.get(cid, {}).get("contract_cost", 0))
+
+
+func contract_min_stars(cid: String) -> float:
+	return float(data.carriers.get(cid, {}).get("min_stars", 0))
+
+
+## "ok" | "unknown" | "signed" | "own" (kendi kargomuz kurulur, imzalanmaz) | "stars" | "money"
+func can_sign_contract(cid: String) -> String:
+	if not data.carriers.has(cid):
+		return "unknown"
+	if cid in contracts:
+		return "signed"
+	if cid == data.own_carrier_id():
+		return "own"
+	if stars + 0.0001 < contract_min_stars(cid):
+		return "stars"
+	if money < contract_cost(cid):
+		return "money"
+	return "ok"
+
+
+func sign_contract(cid: String) -> String:
+	var result := can_sign_contract(cid)
+	if result != "ok":
+		return result
+	var price := contract_cost(cid)
+	money -= price
+	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
+	contracts.append(cid)
+	events.append({"type": "contract_signed", "carrier_id": cid, "price": price})
+	return "ok"
+
+
+## Kendi kargo firmamızı kurar. "ok" | "unknown" | "signed" | "name" | "money"
+func can_found_own_carrier(raw_name: String) -> String:
+	var cid := data.own_carrier_id()
+	if cid == "":
+		return "unknown"
+	if cid in contracts:
+		return "signed"
+	if clean_carrier_name(raw_name).length() < OWN_CARRIER_NAME_MIN:
+		return "name"
+	if money < contract_cost(cid):
+		return "money"
+	return "ok"
+
+
+func found_own_carrier(raw_name: String) -> String:
+	var result := can_found_own_carrier(raw_name)
+	if result != "ok":
+		return result
+	var cid := data.own_carrier_id()
+	var price := contract_cost(cid)
+	money -= price
+	day_stats["investments"] = int(day_stats.get("investments", 0)) + price
+	own_carrier_name = clean_carrier_name(raw_name)
+	contracts.append(cid)
+	events.append({"type": "contract_signed", "carrier_id": cid, "price": price, "name": own_carrier_name})
+	return "ok"
+
+
+## Kurulmuş kendi kargomuzun adını değiştirir (ücretsiz). "ok" | "unknown" | "name"
+func rename_own_carrier(raw_name: String) -> String:
+	if not data.own_carrier_id() in contracts:
+		return "unknown"
+	var n := clean_carrier_name(raw_name)
+	if n.length() < OWN_CARRIER_NAME_MIN:
+		return "name"
+	own_carrier_name = n
+	events.append({"type": "carrier_renamed", "carrier_id": data.own_carrier_id(), "name": n})
+	return "ok"
 
 
 func open_order_count() -> int:
@@ -591,8 +689,8 @@ func ramp_upgrade_price(cid: String) -> int:
 func can_buy_ramp_expansion(cid: String) -> String:
 	if not data.carriers.has(cid):
 		return "unknown"
-	if level < int(data.carriers[cid]["level"]):
-		return "level"
+	if not cid in contracts:
+		return "contract"
 	if int(ramp_expansion_levels.get(cid, 0)) >= data.bal_int("ramp_upgrade_max"):
 		return "max"
 	if money < ramp_upgrade_price(cid):

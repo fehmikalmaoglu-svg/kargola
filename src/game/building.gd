@@ -16,12 +16,16 @@ const ASPHALT := Color("#3F444B")
 const CONCRETE := Color("#B9B2A3")
 const FLOOR := Color("#CDBFA5")
 const CARRIER_COLORS := {"marti": Color("#2F6FD6"), "cinar": Color("#2E8B57"), "kargola": Color("#D08C2D"), "yeni": Color("#8E5CC4")}
-## Doğudaki kamyon sahası ve güneydeki yol (dünya koordinatı, x/z).
+## Doğudaki kamyon sahası ve güneydeki yol (dünya koordinatı, x/z). Yol, genişleme alanlarının
+## (z 13–21) güneyinden geçer; kamyon sahası ve otopark yola birer bağlantıyla iner.
 const TRUCK_LOT := Rect2(22.6, -3.0, 9.0, 18.0)
-const ROAD := Rect2(-14.0, 15.0, 52.0, 3.0)
+const ROAD := Rect2(-16.0, 23.4, 58.0, 3.0)
+## Binanın arkasındaki (kuzey) tedarik sahası: kamyon sahasından dolanılır, tedarik kapısına yanaşılır.
+const NORTH_APRON := Rect2(10.6, -7.6, 21.0, 6.4)
+const SUPPLY_LANE_Z := -5.8   # tedarik kamyonunun arkada doğu-batı yönünde ilerlediği hat
 ## Personel otoparkı (binanın batısı) ve yola bağlanan giriş yolu.
 const CAR_LOT := Rect2(-10.6, 3.6, 8.2, 9.6)
-const CAR_DRIVE := Rect2(-7.9, 13.2, 2.8, 1.8)
+const CAR_DRIVE := Rect2(-7.9, 13.2, 2.8, 10.2)
 ## Tavan lambalarının yerleri (salon içinde).
 const LAMP_X: Array[float] = [2.5, 7.0, 11.5, 16.0, 21.0]   # son sütun firma tabelalarının önünde kalmasın
 const LAMP_Z: Array[float] = [2.6, 6.5, 10.4]
@@ -32,6 +36,7 @@ var data: GameData
 
 var _sides: Array[Dictionary] = []
 var _outside: Node3D
+var _lots: Node3D                       # kaldırım ve kilitli genişleme arsaları (bölge açılınca yeniden kurulur)
 var _walls: Node3D
 var _night: Node3D                      # lambalar (birleştirilmez)
 var _lights: Array[Light3D] = []
@@ -49,6 +54,9 @@ func setup(game_state: GameState) -> void:
 	add_child(_outside)
 	_walls = Node3D.new()
 	add_child(_walls)
+	_lots = Node3D.new()
+	_lots.name = "Lots"
+	add_child(_lots)
 	_build_outside()
 	_build_interior()
 	_build_details()
@@ -64,6 +72,9 @@ func setup(game_state: GameState) -> void:
 func rebuild() -> void:
 	for c in _walls.get_children():
 		c.queue_free()
+	for c in _lots.get_children():
+		c.queue_free()
+	_build_lots()
 	_sides.clear()
 	_build_walls()
 	for side in _sides:
@@ -118,10 +129,26 @@ func _build_outside() -> void:
 	var gw := float(grid.size.x)
 	var gh := float(grid.size.y)
 	_plane(_outside, Rect2(-40, -40, 110, 100), GRASS, -0.03)
-	# Binanın etrafında beton kaldırım
-	_plane(_outside, Rect2(-1.2, -1.2, gw + 2.4, gh + 2.4), CONCRETE, -0.02)
+	# Kaldırım ve genişleme arsaları _build_lots'ta (bölge açılınca değişir).
 	# Kamyon sahası ve yola bağlantısı
 	_plane(_outside, TRUCK_LOT, ASPHALT, -0.015)
+	# Arkadaki tedarik sahası ve tedarik kapısının önünde park çizgileri, tamponlar
+	_plane(_outside, NORTH_APRON, ASPHALT, -0.015)
+	var sx := _supply_door_x()
+	if sx > 0.0:
+		for s in [-1.4, 1.4]:
+			Props.box(_outside, Vector3(0.1, 0.01, 4.6), Color("#F4F2EC"), Vector3(sx + s, -0.008, -3.6))
+		for s in [-1.7, 1.7]:
+			Props.box(_outside, Vector3(0.3, 1.0, 0.3), Props.HAZARD, Vector3(sx + s, 0.5, -0.45))
+			Props.box(_outside, Vector3(0.31, 0.12, 0.31), Props.HAZARD_DARK, Vector3(sx + s, 0.62, -0.45))
+		var tl := Props.label("TEDARİK", 90, false)
+		tl.rotation_degrees.x = -90
+		tl.position = Vector3(sx, -0.004, -4.4)
+		tl.modulate = Color(0.95, 0.93, 0.88, 0.8)
+		tl.outline_size = 0
+		_outside.add_child(tl)
+	for i in 6:   # sahanın kuzey kenarında ikaz çizgileri
+		Props.box(_outside, Vector3(0.9, 0.01, 0.12), Props.HAZARD, Vector3(NORTH_APRON.position.x + 2.0 + i * 3.4, -0.008, NORTH_APRON.position.y + 0.6))
 	_plane(_outside, Rect2(TRUCK_LOT.position.x, TRUCK_LOT.end.y, 4.0, ROAD.position.y - TRUCK_LOT.end.y), ASPHALT, -0.015)
 	for i in 8:
 		var z := TRUCK_LOT.position.y + 1.0 + i * 2.2
@@ -138,9 +165,9 @@ func _build_outside() -> void:
 	for i in 26:
 		Props.box(_outside, Vector3(1.0, 0.01, 0.12), Color("#F4F2EC"), Vector3(ROAD.position.x + 1.0 + i * 2.0, -0.006, ROAD.get_center().y))
 	_build_road_tunnels()
-	# Çöp konteynerleri (bina kuzeydoğusu) ve park etmiş araçlar (güney kaldırımı)
+	# Çöp konteynerleri (binanın kuzeyinde, tedarik sahasının batısında)
 	for i in 2:
-		var cx := gw - 3.0 + i * 1.6
+		var cx := 7.6 + i * 1.6
 		Props.box(_outside, Vector3(1.4, 1.0, 0.9), Color("#2E3A33") if i == 0 else Color("#22303F"), Vector3(cx, 0.5, -2.0))
 		Props.box(_outside, Vector3(1.45, 0.06, 0.95), Props.RUBBER, Vector3(cx, 1.03, -2.0))
 	_build_parking()
@@ -152,8 +179,9 @@ func _build_outside() -> void:
 	# Ağaçlar: bina, saha ve yol dışında, sabit tohumla
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var keep_out: Array[Rect2] = [Rect2(-2.5, -3.5, gw + 5.0, gh + 8.0), TRUCK_LOT.grow(1.2), ROAD.grow(0.8),
-		Rect2(TRUCK_LOT.position.x, TRUCK_LOT.end.y, 4.0, 4.0), CAR_LOT.grow(1.0), CAR_DRIVE.grow(0.6)]
+	var keep_out: Array[Rect2] = [Rect2(-2.5, -3.5, gw + 5.0, gh + 3.5), TRUCK_LOT.grow(1.2), ROAD.grow(0.8),
+		Rect2(TRUCK_LOT.position.x, TRUCK_LOT.end.y, 4.0, ROAD.position.y - TRUCK_LOT.end.y), CAR_LOT.grow(1.0),
+		CAR_DRIVE.grow(0.6), NORTH_APRON.grow(1.2), Rect2(6.5, -3.2, 4.0, 2.4)]
 	var placed := 0
 	var tries := 0
 	while placed < 60 and tries < 900:
@@ -172,8 +200,18 @@ func _build_outside() -> void:
 		t.scale = Vector3.ONE * rng.randf_range(0.9, 1.4)
 		_outside.add_child(t)
 		placed += 1
-	for i in 14:
-		Props.bush(_outside, Vector3(-0.6 + i * 1.3, 0, gh + 1.0), rng.randf_range(0.7, 1.0))
+	# Yol boyunca çalılar ve sokak lambaları (yolun kuzey kenarı, bağlantı yollarının dışında)
+	for i in 30:
+		var bx := ROAD.position.x + 1.0 + i * 1.9
+		var bp := Vector2(bx, ROAD.position.y - 0.7)
+		if CAR_DRIVE.grow(0.8).has_point(bp) or Rect2(TRUCK_LOT.position.x - 0.8, TRUCK_LOT.end.y, 5.6, 10.0).has_point(bp):
+			continue
+		Props.bush(_outside, Vector3(bx, 0, bp.y), rng.randf_range(0.7, 1.0))
+	for i in 6:
+		var lx := ROAD.position.x + 4.0 + i * 10.0
+		Props.box(_outside, Vector3(0.12, 3.2, 0.12), Props.METAL_DARK, Vector3(lx, 1.6, ROAD.end.y + 0.4))
+		Props.box(_outside, Vector3(0.12, 0.08, 0.9), Props.METAL_DARK, Vector3(lx, 3.2, ROAD.end.y - 0.05))
+		Props.box(_outside, Vector3(0.3, 0.1, 0.4), Color("#F4F2EC"), Vector3(lx, 3.14, ROAD.end.y - 0.4))
 
 
 ## Batıdaki otopark: iki sıra park yeri (araçlar doğu-batı yönünde), ortada sürüş şeridi,
@@ -248,7 +286,7 @@ func _door_centers() -> Array[float]:
 	var out: Array[float] = []
 	for cid: String in state.ramp_objects:
 		out.append(_object_center(state.ramp_objects[cid]).z)
-	if state.receiving_object >= 0:
+	if state.receiving_object >= 0 and _supply_door_x() < 0.0:
 		out.append(_object_center(state.receiving_object).z)
 	return out
 
@@ -303,7 +341,7 @@ func _build_interior() -> void:
 		var rc := _object_center(state.receiving_object)
 		var l := Props.label("TEDARİK", 64, false)
 		l.rotation_degrees.x = -90
-		l.position = Vector3(rc.x, 0.012, rc.z + 0.65)
+		l.position = Vector3(rc.x, 0.012, rc.z + (0.75 if rc.z < 1.0 else 0.65))
 		l.modulate = Color(0.45, 0.36, 0.15, 0.65)
 		l.outline_size = 0
 		_outside.add_child(l)
@@ -375,14 +413,82 @@ func _doors() -> Dictionary:
 	var out := {}
 	var east := grid.size.x - 1
 	for cid: String in state.ramp_objects:
-		var info := {"color": CARRIER_COLORS.get(cid, Color("#3d7fd1")), "title": str(data.carriers[cid]["name"]), "cid": cid}
+		var info := {"color": CARRIER_COLORS.get(cid, Color("#3d7fd1")), "title": state.carrier_name(cid), "cid": cid}
 		for c in grid.object_cells(state.ramp_objects[cid]):
 			out["%d,%d,E" % [east, c.y]] = info
 	if state.receiving_object >= 0:
 		var info := {"color": Color("#5F646B"), "title": "Tedarik", "cid": ""}
 		for c in grid.object_cells(state.receiving_object):
-			out["%d,%d,E" % [east, c.y]] = info
+			if c.y == 0:   # arka (kuzey) duvardaki tedarik kapısı
+				out["%d,0,N" % c.x] = info
+			else:          # eski kayıtta taşınamadıysa doğu duvarında
+				out["%d,%d,E" % [east, c.y]] = info
 	return out
+
+
+## Tedarik kapısının x merkezi (mal kabul kuzey duvarındaysa), yoksa -1.
+func _supply_door_x() -> float:
+	if state.receiving_object < 0 or not grid.objects.has(state.receiving_object):
+		return -1.0
+	var rc := _object_center(state.receiving_object)
+	return rc.x if rc.z < 1.0 else -1.0
+
+
+# --- Kaldırım ve genişleme arsaları ---------------------------------------------------
+
+## Açık bölgelerin çevresinde beton kaldırım; kilitli bölgeler çimenli arsa: alçak çit, köşelerde
+## direk, ortada "GENİŞLEME ALANI" tabelası ve birkaç koni. Bölge alınınca rebuild() yeniden kurar.
+func _build_lots() -> void:
+	var hall := Rect2(0, 0, float(grid.size.x), 13.0)
+	var open: Array[Rect2] = [hall]
+	var locked: Array[Dictionary] = []
+	for z: Dictionary in grid.zones:
+		var r: Rect2i = z["rect"]
+		var rect := Rect2(Vector2(r.position), Vector2(r.size))
+		if str(z["id"]) == "hall":
+			hall = rect
+			open[0] = rect
+		elif bool(z["unlocked"]):
+			open.append(rect)
+		else:
+			locked.append({"id": str(z["id"]), "rect": rect})
+	for r in open:
+		_plane(_lots, r.grow(1.2), CONCRETE, -0.02)
+	for z: Dictionary in locked:
+		var r: Rect2 = z["rect"]
+		var plot := r.grow_individual(-0.4, -0.8, -0.4, -0.4)
+		_plane(_lots, plot, GRASS.lightened(0.08), -0.025)
+		# Alçak çit: köşe ve ara direkler, üstte iki tel
+		var posts := int(plot.size.x / 2.0)
+		for k in posts + 1:
+			var x := plot.position.x + k * plot.size.x / posts
+			for zz in [plot.position.y, plot.end.y]:
+				Props.box(_lots, Vector3(0.08, 0.7, 0.08), Color("#C9B48A"), Vector3(x, 0.35, zz))
+		for zz in [plot.position.y, plot.end.y]:
+			for h in [0.3, 0.6]:
+				Props.box(_lots, Vector3(plot.size.x, 0.04, 0.03), Color("#B59E72"), Vector3(plot.get_center().x, h, zz))
+		for xx in [plot.position.x, plot.end.x]:
+			for h in [0.3, 0.6]:
+				Props.box(_lots, Vector3(0.03, 0.04, plot.size.y), Color("#B59E72"), Vector3(xx, h, plot.get_center().y))
+		# Tabela: iki ayak üstünde levha
+		var name := str(data.zones.get(z["id"], {}).get("name", "Genişleme alanı"))
+		var sign := Node3D.new()
+		sign.position = Vector3(plot.get_center().x, 0, plot.get_center().y)
+		for sx in [-0.9, 0.9]:
+			Props.box(sign, Vector3(0.08, 1.3, 0.08), Props.METAL_DARK, Vector3(sx, 0.65, 0))
+		Props.box(sign, Vector3(2.4, 0.8, 0.06), Color("#F2C230"), Vector3(0, 1.45, 0))
+		var l := Props.label("GENİŞLEME ALANI\n" + tr_upper(name), 44, false)
+		l.outline_size = 0
+		l.modulate = Color("#1F2328")
+		l.position = Vector3(0, 1.45, 0.04)
+		Props.fit_text(l, 2.2)
+		sign.add_child(l)
+		_lots.add_child(sign)
+		for k in 3:
+			var cone := Props.kenney("car/cone.glb", 0.7)
+			cone.position = Vector3(plot.position.x + 1.5 + k * 1.2, 0, plot.end.y - 0.8)
+			_lots.add_child(cone)
+	Props.bake(_lots)
 
 
 func _build_walls() -> void:

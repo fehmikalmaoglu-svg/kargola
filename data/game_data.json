@@ -158,10 +158,10 @@
 		{ "id": "large", "name": "Büyük", "volume": 40.0, "cost": 25 }
 	],
 	"carriers": [
-		{ "id": "marti", "name": "Martı Kargo", "level": 1, "pickups": [660, 840, 1050], "ramp_capacity": 12 },
-		{ "id": "cinar", "name": "Çınar Lojistik", "level": 2, "pickups": [720, 1020], "ramp_capacity": 16 },
-		{ "id": "kargola", "name": "Kargola Kendi Kargom", "level": 3, "pickups": [630, 900], "ramp_capacity": 12, "courier_fee": 30 },
-		{ "id": "yeni", "name": "Şimşek Ekspres", "level": 5, "pickups": [600, 900, 1060], "ramp_capacity": 20 }
+		{ "id": "marti", "name": "Martı Kargo", "contract_cost": 0, "min_stars": 0, "pickups": [660, 840, 1050], "ramp_capacity": 12 },
+		{ "id": "cinar", "name": "Çınar Lojistik", "contract_cost": 2000, "min_stars": 3, "pickups": [720, 1020], "ramp_capacity": 16 },
+		{ "id": "kargola", "name": "Kendi Kargom", "own": true, "contract_cost": 8000, "min_stars": 0, "pickups": [630, 900], "ramp_capacity": 12, "courier_fee": 30 },
+		{ "id": "yeni", "name": "Şimşek Ekspres", "contract_cost": 6000, "min_stars": 4, "pickups": [600, 900, 1060], "ramp_capacity": 20 }
 	],
 	"categories": [
 		{ "id": "electronics", "name": "Elektronik" },

@@ -178,7 +178,7 @@ func refresh() -> void:
 	if packing == null:
 		return
 	var o := packing.order
-	_sub.text = "%s · %s · %s · %s" % [o.display_code(), o.recipient, o.city, state.data.carriers[o.carrier_id]["name"]]
+	_sub.text = "%s · %s · %s · %s" % [o.display_code(), o.recipient, o.city, state.carrier_name(o.carrier_id)]
 	var cur := _current_step()
 	for i in _steps.size():
 		var tone := "ok" if i < cur else ("dark" if i == cur else "muted")
@@ -219,7 +219,7 @@ func refresh() -> void:
 	UiStyle.style_button(_tape, "primary" if cur == 1 else "secondary")
 	UiStyle.style_button(_label_btn, "primary" if cur == 2 else "secondary")
 	UiStyle.style_button(_send, "primary" if cur == 3 else "secondary")
-	var lt := packing.label_text()
+	var lt := packing.label_text(state.carrier_name(packing.order.carrier_id)) if packing.order != null else ""
 	_label_preview.text = lt if lt != "" else "Etiket henüz yazdırılmadı"
 	_label_preview.add_theme_color_override("font_color", UiStyle.TEXT if lt != "" else UiStyle.TEXT_DIM)
 	_update_work_progress()

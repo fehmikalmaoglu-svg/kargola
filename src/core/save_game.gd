@@ -4,6 +4,9 @@
 class_name SaveGame
 extends RefCounted
 
+## Anlaşma sisteminden önce kargo firmalarının açıldığı seviyeler (eski kayıtları taşımak için).
+const LEGACY_CARRIER_LEVELS := {"marti": 1, "cinar": 2, "kargola": 3, "yeni": 5}
+
 const VERSION := 1
 
 ## Her alanın beklenen türü: "n" sayı, "s" metin, "b" mantıksal, "a" dizi, "d" sözlük.
@@ -70,6 +73,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"worker_jobs": gs.worker_jobs.duplicate(true), "next_worker_id": gs.next_worker_id,
 		"active_marketing_id": gs.active_marketing_id, "marketing_days_left": gs.marketing_days_left,
 		"ramp_expansion_levels": gs.ramp_expansion_levels.duplicate(),
+		"contracts": gs.contracts.duplicate(), "own_carrier_name": gs.own_carrier_name,
 	}
 
 
@@ -353,6 +357,21 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	gs.xp = int(d["xp"])
 	gs.money = int(d["money"])
 	gs.stars = float(d["stars"])
+	# Kargo anlaşmaları. Eski kayıtlarda firmalar seviyeyle açılıyordu: o seviyede açık olanlar anlaşmalı sayılır.
+	gs.contracts.clear()
+	var saved_contracts: Variant = d.get("contracts", null)
+	if saved_contracts is Array:
+		for cid: Variant in saved_contracts:
+			if data.carriers.has(str(cid)) and not str(cid) in gs.contracts:
+				gs.contracts.append(str(cid))
+	else:
+		for cid: String in LEGACY_CARRIER_LEVELS:
+			if data.carriers.has(cid) and gs.level >= int(LEGACY_CARRIER_LEVELS[cid]):
+				gs.contracts.append(cid)
+	for cid in data.starter_carriers():
+		if not cid in gs.contracts:
+			gs.contracts.append(cid)
+	gs.own_carrier_name = GameState.clean_carrier_name(str(d.get("own_carrier_name", "")))
 	for od: Dictionary in d["orders"]:
 		var o := Order.from_dict(od)
 		gs.orders[o.id] = o

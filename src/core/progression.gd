@@ -33,9 +33,6 @@ static func unlocks_at(data: GameData, lvl: int) -> Dictionary:
 	for id in data.product_order:
 		if int(data.products[id]["level"]) == lvl and not data.is_launch_product(id):
 			out["products"].append(id)
-	for id in data.carrier_order:
-		if int(data.carriers[id]["level"]) == lvl:
-			out["carriers"].append(id)
 	for id in data.zone_order:
 		if int(data.zones[id]["level"]) == lvl:
 			out["zones"].append(id)

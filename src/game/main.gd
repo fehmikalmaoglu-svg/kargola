@@ -84,6 +84,7 @@ var _worker_panel: WorkerPanel
 var _marketing_panel: MarketingPanel
 var _research_panel: ResearchPanel
 var _launch_panel: LaunchPanel
+var _carrier_panel: CarrierPanel
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
 var _upgrade_dialog: UpgradeDialog
@@ -114,7 +115,7 @@ func _ready() -> void:
 	_build_environment()
 	_cam = IsoCamera.new()
 	_cam.name = "IsoCamera"
-	_cam.bounds = Rect2(Vector2(-12, -4), Vector2(grid.size) + Vector2(22, 8))   # otopark ve kamyon sahası dahil
+	_cam.bounds = Rect2(Vector2(-12, -9), Vector2(grid.size) + Vector2(22, 17))   # otopark ve kamyon sahası dahil
 	_cam.position = Vector3(11.5, 0, 7.0)
 	_cam.yaw_deg = 340.0
 	add_child(_cam)
@@ -286,29 +287,39 @@ static func _box(size: Vector3, c: Color) -> MeshInstance3D:
 func _rebuild_floor() -> void:
 	for ch in _floor_root.get_children():
 		ch.queue_free()
-	var plane := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(grid.size)
+	# Yalnızca açık bölgeler döşenir; kilitli genişleme alanı dışarıda çimenli arsa olarak görünür.
+	var rects: Array[Rect2i] = []
+	for z: Dictionary in grid.zones:
+		if bool(z["unlocked"]):
+			rects.append(z["rect"])
+	if rects.is_empty():
+		rects.append(Rect2i(Vector2i.ZERO, grid.size))
 	# Cilalı beton: dokulu (4 m'de bir tekrar), hafif parlak; ekran uzayı yansıması lambaları yansıtır.
 	var fm := StandardMaterial3D.new()
 	fm.albedo_color = Color("#FFF8EE")
 	fm.albedo_texture = load("res://assets/textures/concrete.png") as Texture2D
-	fm.uv1_scale = Vector3(grid.size.x / 4.0, grid.size.y / 4.0, 1.0)
+	fm.uv1_world_triplanar = true
+	fm.uv1_triplanar = true
+	fm.uv1_scale = Vector3(0.25, 0.25, 0.25)
 	fm.roughness = 0.42
 	fm.metallic_specular = 0.6
-	pm.material = fm
-	plane.mesh = pm
-	plane.position = Vector3(grid.size.x * 0.5, 0, grid.size.y * 0.5)
-	_floor_root.add_child(plane)
-	# Beton döşeme derzleri (4 karede bir, çok hafif)
 	var im := ImmediateMesh.new()
 	im.surface_begin(Mesh.PRIMITIVE_LINES, _mat(COLOR_GRID, true))
-	for x in range(0, grid.size.x + 1, 2):
-		im.surface_add_vertex(Vector3(x, 0.006, 0))
-		im.surface_add_vertex(Vector3(x, 0.006, grid.size.y))
-	for y in range(0, grid.size.y + 1, 2):
-		im.surface_add_vertex(Vector3(0, 0.006, y))
-		im.surface_add_vertex(Vector3(grid.size.x, 0.006, y))
+	for r in rects:
+		var plane := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(r.size)
+		pm.material = fm
+		plane.mesh = pm
+		plane.position = Vector3(r.position.x + r.size.x * 0.5, 0, r.position.y + r.size.y * 0.5)
+		_floor_root.add_child(plane)
+		# Beton döşeme derzleri (2 karede bir, çok hafif)
+		for x in range(r.position.x, r.end.x + 1, 2):
+			im.surface_add_vertex(Vector3(x, 0.006, r.position.y))
+			im.surface_add_vertex(Vector3(x, 0.006, r.end.y))
+		for y in range(r.position.y, r.end.y + 1, 2):
+			im.surface_add_vertex(Vector3(r.position.x, 0.006, y))
+			im.surface_add_vertex(Vector3(r.end.x, 0.006, y))
 	im.surface_end()
 	var lines := MeshInstance3D.new()
 	lines.mesh = im
@@ -409,6 +420,9 @@ func _build_ui() -> void:
 	_table_quick.offset_bottom = 182
 	_table_quick.pressed.connect(_go_to_table)
 	root.add_child(_table_quick)
+	# Hızlı düğmeler yalnızca sipariş paneli gizliyken: açık panelin başlığını örtmesin.
+	_orders_quick.visible = not _orders.visible
+	_table_quick.visible = not _orders.visible
 	_refresh_orders_quick()
 
 	_goals_card = GoalsCard.new(state)
@@ -432,7 +446,10 @@ func _build_ui() -> void:
 	_research_panel.message.connect(_show_message)
 	_launch_panel = LaunchPanel.new(state)
 	_launch_panel.message.connect(_show_message)
-	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel]
+	_carrier_panel = CarrierPanel.new(state)
+	_carrier_panel.message.connect(_show_message)
+	_carrier_panel.carriers_changed.connect(_on_carriers_changed)
+	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel, _carrier_panel]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -857,7 +874,7 @@ func _make_piece_mesh(kind: String, id: int) -> Node3D:
 			root.add_child(ol)
 		"ramp":
 			var cid := state.carrier_of_ramp_object(id)
-			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW), str(data.carriers[cid]["name"]), cid))
+			root.add_child(Props.ramp(CARRIER_COLORS.get(cid, Color.YELLOW), state.carrier_name(cid), cid))
 			# Doluluk ve alım saati tabelanın alt satırında (havada yazı yok).
 			var label := _card_text("", 30, 500, Color.WHITE, 0.006)
 			label.position = Vector3(Props.SIGN_X - 0.5, Props.SIGN_Y - 0.15, 0.035)
@@ -1012,7 +1029,7 @@ func _refresh_ramps() -> void:
 		var node := _visuals[id]
 		var label: Label3D = node.get_node("Label")
 		if not cid in unlocked:
-			label.text = "Kilitli · Seviye %d" % int(data.carriers[cid]["level"])
+			label.text = "Anlaşma yok · Kargo firmaları sekmesi"
 			label.modulate = Color(1, 1, 1, 0.7)
 			Props.fit_text(label, 1.6)
 			continue
@@ -1160,13 +1177,16 @@ func _spawn_truck(cid: String, on_done := Callable()) -> void:
 		if on_done.is_valid():
 			on_done.call()
 	_queue_truck({"door_z": rc.z, "color": CARRIER_COLORS.get(cid, Color.WHITE),
-		"title": str(data.carriers[cid]["name"]), "carrier_id": cid, "load_ramp": cid, "on_done": done})
+		"title": state.carrier_name(cid), "carrier_id": cid, "load_ramp": cid, "on_done": done})
 
 
 func _spawn_supply_truck() -> void:
 	var rc := _footprint_center(grid.object_cells(state.receiving_object))
-	_queue_truck({"door_z": rc.z, "color": Color("#7F8C8D"), "title": "Tedarik",
-		"carrier_id": "", "load_ramp": "", "on_done": Callable()})
+	var job := {"door_z": rc.z, "color": Color("#7F8C8D"), "title": "Tedarik",
+		"carrier_id": "", "load_ramp": "", "on_done": Callable()}
+	if rc.z < 1.0:   # mal kabul arka duvarda: kamyon binanın arkasına dolanır
+		job["north_x"] = rc.x
+	_queue_truck(job)
 
 
 ## Araçlar tek bir yükleme yolunu ve kapı alanını paylaşır; tüm gelişler FIFO kuyruğundan geçer.
@@ -1186,8 +1206,11 @@ func _dispatch_next_truck() -> void:
 	var vehicle_color: Color = job["color"]
 	if carrier_id != "":
 		_ramp_loading[carrier_id] = true
-	await _drive_truck(float(job["door_z"]), vehicle_color, str(job["title"]),
-		str(job["carrier_id"]), str(job["load_ramp"]), on_done)
+	if job.has("north_x"):
+		await _drive_supply_truck(float(job["north_x"]), vehicle_color, str(job["title"]))
+	else:
+		await _drive_truck(float(job["door_z"]), vehicle_color, str(job["title"]),
+			str(job["carrier_id"]), str(job["load_ramp"]), on_done)
 	if not is_inside_tree():
 		return
 	_truck_dispatching = false
@@ -1257,6 +1280,68 @@ func _drive_truck(door_z: float, col: Color, title: String, cid: String, load_ra
 	var road_end_x := Building.ROAD.end.x + 6.0 if exit_right else Building.ROAD.position.x - 6.0
 	out.tween_property(truck, "rotation_degrees:y", 90.0 if exit_right else -90.0, 0.45)
 	out.tween_property(truck, "position:x", road_end_x, 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	out.tween_callback(truck.queue_free)
+	await out.finished
+
+
+## Tedarik kamyonu: yoldan kamyon sahasına girer, kuzeye sürüp binanın arkasına dolanır, tedarik
+## kapısının hizasında burnu kuzeye dönük durur ve geri geri kapıya yanaşır. Şoför iner, kapıları
+## açar, kısa bir bekleme (koliler mal kabule iner), sonra aynı yoldan sahaya ve yola döner.
+func _drive_supply_truck(door_x: float, col: Color, title: String) -> void:
+	var truck := Props.truck(col, title, "")
+	var lane_x := Building.TRUCK_LOT.position.x + 5.2
+	var lane_z := Building.SUPPLY_LANE_Z
+	var dock_z := -0.35 - 2.1
+	truck.position = Vector3(lane_x, 0, Building.ROAD.get_center().y)
+	truck.rotation_degrees.y = 180.0
+	add_child(truck)
+	Sfx.play("truck_engine", -6.0, 0.05)
+	var tw := create_tween()
+	tw.tween_property(truck, "position:z", lane_z, 2.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(truck, "rotation_degrees:y", 270.0, 0.5)
+	tw.tween_property(truck, "position:x", door_x, 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(truck, "rotation_degrees:y", 180.0, 0.5)
+	await tw.finished
+	if not is_instance_valid(truck):
+		return
+	await _truck_doors(truck, true)
+	if not is_instance_valid(truck):
+		return
+	Sfx.play("truck_beep", -8.0, 0.0)
+	var back := create_tween()
+	back.tween_property(truck, "position:z", dock_z, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await back.finished
+	if not is_instance_valid(truck):
+		return
+	var driver := Props.person(col.lightened(0.15), Color("#F4F4F2"))
+	add_child(driver)
+	driver.global_position = truck.to_global(Vector3(1.05, 0, 1.6))
+	Sfx.play("door", -6.0)
+	await _walk(driver, truck.to_global(Vector3(0.0, 0, -2.6)))
+	await get_tree().create_timer(1.4).timeout
+	if not is_instance_valid(truck):
+		return
+	await _walk(driver, truck.to_global(Vector3(1.05, 0, 1.6)))
+	driver.queue_free()
+	Sfx.play("door", -6.0)
+	Sfx.play("truck_engine", -7.0, 0.05)
+	var pull := create_tween()
+	pull.tween_property(truck, "position:z", lane_z, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	await pull.finished
+	if not is_instance_valid(truck):
+		return
+	await _truck_doors(truck, false)
+	if not is_instance_valid(truck):
+		return
+	var out := create_tween()
+	out.tween_property(truck, "rotation_degrees:y", 90.0, 0.5)
+	out.tween_property(truck, "position:x", lane_x, 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	out.tween_property(truck, "rotation_degrees:y", 0.0, 0.5)
+	out.tween_property(truck, "position:z", Building.ROAD.get_center().y, 2.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	var exit_right := _truck_exit_right
+	_truck_exit_right = not _truck_exit_right
+	out.tween_property(truck, "rotation_degrees:y", 90.0 if exit_right else -90.0, 0.45)
+	out.tween_property(truck, "position:x", Building.ROAD.end.x + 6.0 if exit_right else Building.ROAD.position.x - 6.0, 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	out.tween_callback(truck.queue_free)
 	await out.finished
 
@@ -1404,7 +1489,7 @@ func _handle_events() -> void:
 					Sfx.play("order", -3.0, 0.0)
 					_show_message("Yeni sipariş %s — %s, %s" % [o.display_code(), o.recipient, o.city], 2.5)
 			"truck":
-				var cname: String = data.carriers[e["carrier_id"]]["name"]
+				var cname: String = state.carrier_name(str(e["carrier_id"]))
 				var cnt := int(e["count"])
 				var paid := int(e["paid"])
 				if cnt > 0:
@@ -1961,6 +2046,7 @@ func _open_pack_view(p: Packing) -> void:
 	if tables.is_empty() or not _visuals.has(tables[0]):
 		return
 	_pack_view = PackView.new(data)
+	_pack_view.state = state
 	_visuals[tables[0]].add_child(_pack_view)
 	_pack_view.rotation_degrees.y = 90.0 * int(grid.objects[tables[0]]["rot"])   # dünya yönünde: önü kameraya
 	_pack_view.sync(p)
@@ -2214,9 +2300,18 @@ func _on_info_closed() -> void:
 
 func _on_zone_bought(_id: String) -> void:
 	_rebuild_floor()
-	_cam.bounds = Rect2(Vector2(-12, -4), Vector2(grid.size) + Vector2(22, 8))
+	_cam.bounds = Rect2(Vector2(-12, -9), Vector2(grid.size) + Vector2(22, 17))
 	_building.rebuild()
 	_aisles_dirty = true
+	_handle_events()
+	_refresh_ui()
+
+
+## Anlaşma imzalandı ya da kendi kargomuzun adı değişti: rampa tabelaları ve kapı yazıları yenilenir.
+func _on_carriers_changed() -> void:
+	for cid: String in state.ramp_objects:
+		_refresh_visual(state.ramp_objects[cid])
+	_building.rebuild()
 	_handle_events()
 	_refresh_ui()
 
@@ -2271,7 +2366,7 @@ func _update_hover() -> void:
 	elif id >= 0 and grid.objects[id]["kind"] == "ramp":
 		var cid := state.carrier_of_ramp_object(id)
 		var nxt := state.next_pickup(cid)
-		tip = "%s alanı\nPaket: %d/%d\nSonraki alım: %s" % [data.carriers[cid]["name"], state.ramps[cid].size(),
+		tip = "%s alanı\nPaket: %d/%d\nSonraki alım: %s" % [state.carrier_name(cid), state.ramps[cid].size(),
 			state.ramp_capacity(cid), UiStyle.clock_text(nxt) if nxt >= 0 else "yarın"]
 	elif id >= 0 and grid.objects[id]["kind"] == "receiving":
 		tip = "Mal kabul alanı: %d koli\nTıkla: koliyi alıp rafına taşı" % state.receiving.size()

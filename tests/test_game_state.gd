@@ -208,8 +208,9 @@ func test_price_recommendation_tracks_stock_and_margin_floor() -> bool:
 
 func test_kargola_carrier_unlock_and_courier_fee() -> bool:
 	var s := GameState.new_game(data, 21)
-	s.level = 3
-	assert_true(s.unlocked_carriers().has("kargola"), "kendi kargom seviye 3'te açılır")
+	s.money = 20000
+	assert_eq(s.found_own_carrier("Deniz Ekspres"), "ok", "kendi kargom kurulur")
+	assert_true(s.unlocked_carriers().has("kargola"), "kendi kargom anlaşmalı")
 	var order := Order.new()
 	order.id = 5001
 	order.carrier_id = "kargola"
@@ -381,3 +382,53 @@ func test_release_order_returns_cart_to_shelves() -> bool:
 	assert_true(s.player.cart.is_empty(), "sepet boşaldı")
 	assert_eq(s.stock_units(pid), before, "ürün rafına döndü")
 	return true
+
+
+func test_carrier_contracts() -> bool:
+	var s := GameState.new_game(data, 22)
+	assert_eq(s.unlocked_carriers(), ["marti"] as Array[String], "başta yalnızca Martı anlaşmalı")
+	s.money = 10000
+	s.stars = 2.5
+	assert_eq(s.sign_contract("cinar"), "stars", "Çınar 3 yıldız ister")
+	s.stars = 3.0
+	assert_eq(s.sign_contract("cinar"), "ok", "şart sağlanınca anlaşılır")
+	assert_eq(s.money, 8000, "anlaşma ücreti düşer")
+	assert_eq(s.sign_contract("cinar"), "signed", "ikinci kez imzalanmaz")
+	assert_eq(s.sign_contract("yeni"), "stars", "Şimşek 4 yıldız ister")
+	s.stars = 4.2
+	s.money = 5000
+	assert_eq(s.sign_contract("yeni"), "money", "para yetmezse anlaşılmaz")
+	assert_eq(s.sign_contract("kargola"), "own", "kendi kargomuz imzayla değil kurulumla açılır")
+	assert_true("cinar" in s.unlocked_carriers() and not "yeni" in s.unlocked_carriers(), "liste anlaşmalara göre")
+	return true
+
+
+func test_own_carrier_name() -> bool:
+	var s := GameState.new_game(data, 23)
+	s.money = 9000
+	assert_eq(s.found_own_carrier("  a "), "name", "ad çok kısa")
+	assert_eq(s.found_own_carrier("  Deniz   Ekspres  "), "ok", "kurulur")
+	assert_eq(s.money, 1000, "kuruluş ücreti 8.000")
+	assert_eq(s.carrier_name("kargola"), "Deniz Ekspres", "ad temizlenip gösterilir")
+	assert_eq(s.rename_own_carrier("Mavi Kargo"), "ok", "ad değiştirilir")
+	assert_eq(s.carrier_name("kargola"), "Mavi Kargo", "yeni ad")
+	assert_eq(s.carrier_name("marti"), "Martı Kargo", "diğer firmalar veri adıyla")
+	var r := SaveGame.from_dict(data, JSON.parse_string(SaveGame.to_json(s, 1)))
+	assert_true(r["ok"], "kayıt açılır")
+	if r["ok"]:
+		var loaded: GameState = r["state"]
+		assert_eq(loaded.carrier_name("kargola"), "Mavi Kargo", "ad kayıtla korunur")
+		assert_true("kargola" in loaded.contracts, "anlaşma kayıtla korunur")
+	# Eski kayıt (anlaşma alanı yok): seviyesinde açık olan firmalar anlaşmalı sayılır.
+	s.level = 3
+	var d: Dictionary = JSON.parse_string(SaveGame.to_json(s, 1))
+	d.erase("contracts")
+	d.erase("own_carrier_name")
+	var r2 := SaveGame.from_dict(data, d)
+	assert_true(r2["ok"], "eski kayıt açılır")
+	if r2["ok"]:
+		var old: GameState = r2["state"]
+		assert_eq(old.unlocked_carriers(), ["marti", "cinar", "kargola"] as Array[String], "seviye 3: eski açık firmalar")
+		assert_eq(old.carrier_name("kargola"), "Kendi Kargom", "adsız eski kendi kargom")
+	return true
+

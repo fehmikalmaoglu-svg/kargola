@@ -228,7 +228,7 @@ func refresh() -> void:
 		cells[0].text = o.display_code()
 		cells[1].text = "%s · %s" % [o.recipient, o.city]
 		cells[1].add_theme_color_override("font_color", Color("#DDE5F0"))
-		cells[2].text = str(state.data.carriers[o.carrier_id]["name"]).get_slice(" ", 0)
+		cells[2].text = state.carrier_name(o.carrier_id).get_slice(" ", 0)
 		cells[2].add_theme_color_override("font_color", ccol.lightened(0.35))
 		cells[3].text = st[0]
 		cells[3].add_theme_color_override("font_color", st[1])
@@ -254,7 +254,7 @@ func refresh() -> void:
 			val.text = ""
 			continue
 		var cid: String = carriers[k]
-		t.text = "%s KAMYONU" % str(state.data.carriers[cid]["name"]).get_slice(" ", 0).to_upper()
+		t.text = "%s KAMYONU" % state.carrier_name(cid).get_slice(" ", 0).to_upper()
 		t.add_theme_color_override("font_color", (Building.CARRIER_COLORS.get(cid, DIM) as Color).lightened(0.35))
 		var nxt := state.next_pickup(cid)
 		val.text = "%s · %s" % [UiStyle.clock_text(nxt), left_text(nxt - now)] if nxt >= 0 else "yarın"

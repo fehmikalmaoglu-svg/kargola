@@ -22,7 +22,7 @@ func test_unlocks_cover_all_content() -> bool:
 		products += u["products"].size()
 		carriers += u["carriers"].size()
 	assert_eq(products, data.product_order.size() - data.launch_products().size(), "her katalog ürünü bir seviyede açılır")
-	assert_eq(carriers, data.carrier_order.size(), "her firma bir seviyede açılır")
+	assert_eq(carriers, 0, "kargo firmaları seviyeyle değil anlaşmayla açılır")
 	return true
 
 
@@ -36,9 +36,9 @@ func test_level_up_on_delivery_emits_event() -> bool:
 	for e in s.events:
 		if e["type"] == "level_up" and e["level"] == 2:
 			found = true
-			assert_true("cinar" in e["unlocks"]["carriers"], "Çınar açıldı")
+			assert_false("cinar" in e["unlocks"]["carriers"], "firmalar seviyeyle değil anlaşmayla açılır")
 	assert_true(found, "level_up olayı")
-	assert_true("cinar" in s.unlocked_carriers(), "firma etkin")
+	assert_false("cinar" in s.unlocked_carriers(), "anlaşma yapılmadan firma etkin değil")
 	assert_true("towel" in data.products_unlocked_at(s.level), "yeni ürün")
 	return true
 

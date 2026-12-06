@@ -136,9 +136,18 @@ func products_unlocked_at(level: int) -> Array[String]:
 	return out
 
 
-func carriers_unlocked_at(level: int) -> Array[String]:
+## Anlaşma gerektirmeyen (oyun başında açık) kargo firmaları.
+func starter_carriers() -> Array[String]:
 	var out: Array[String] = []
 	for id in carrier_order:
-		if int(carriers[id]["level"]) <= level:
+		if int(carriers[id].get("contract_cost", 0)) <= 0 and not bool(carriers[id].get("own", false)):
 			out.append(id)
 	return out
+
+
+## Oyuncunun kendi adıyla kurduğu kargo firmasının kimliği ("" yoksa).
+func own_carrier_id() -> String:
+	for id in carrier_order:
+		if bool(carriers[id].get("own", false)):
+			return id
+	return ""

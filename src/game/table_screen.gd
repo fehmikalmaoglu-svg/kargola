@@ -102,7 +102,7 @@ func refresh(packing: Packing) -> void:
 	var data := state.data
 	var col: Color = Building.CARRIER_COLORS.get(o.carrier_id, Color.WHITE)
 	_code.text = o.display_code()
-	_carrier.text = str(data.carriers[o.carrier_id]["name"]).get_slice(" ", 0).to_upper()
+	_carrier.text = state.carrier_name(o.carrier_id).get_slice(" ", 0).to_upper()
 	_carrier.add_theme_stylebox_override("normal", LiveBoard._box(col.lightened(0.35), Color(0, 0, 0, 0), 4))
 	var left := o.remaining_minutes(now)
 	_timer.text = LiveBoard.left_text(left)
