@@ -50,6 +50,7 @@ var _ramp_loading: Dictionary[String, bool] = {}   # kamyon yüklerken rampa gö
 var _truck_jobs: Array[Dictionary] = []
 var _truck_dispatching := false
 var _truck_exit_right := true
+const PICKER_LANE_OFFSET := 0.2   # iki toplayıcı robotun koridordaki şerit kayması (m)
 var _picker_routes: Dictionary = {}   # toplayıcı robot anahtarı -> {"key": iş anahtarı, "route": hücreler}
 
 var _pending := {}           # vardığında yapılacak iş: {"type": "pick"|"pack", "id": int}
@@ -1700,6 +1701,7 @@ func _move_picker(robot: Node3D, home: Vector3, delta: float, robot_key := "pick
 	var job: Dictionary = state.robots[robot_key]
 	var target := home + _picker_home_offset(robot_key)
 	var carrying := 0
+	var heading := Vector3.ZERO
 	var rs: Dictionary = _picker_routes.get(robot_key, {"key": "", "route": [] as Array[Vector2i]})
 	_picker_routes[robot_key] = rs
 	if job.is_empty():
@@ -1718,15 +1720,38 @@ func _move_picker(robot: Node3D, home: Vector3, delta: float, robot_key := "pick
 			var from := Agent.center(route[segment])
 			var to := Agent.center(route[segment + 1])
 			target = Vector3(from.x, 0, from.y).lerp(Vector3(to.x, 0, to.y), distance - float(segment))
+			# Rotanın başı ve sonu robotun kendi bekleme yerine kayar (ikinci robot bekleme alanının yanından çıkar).
+			var edge := minf(distance, float(route.size() - 1) - distance)
+			target += _picker_home_offset(robot_key) * clampf(1.0 - edge, 0.0, 1.0)
+			if to != from:
+				heading = Vector3(to.x - from.x, 0, to.y - from.y)
 			if str(job["type"]) == "pick":
 				carrying = clampi(int(progress * 4.0), 0, 3)
 			else:
 				carrying = 1
+	# İki toplayıcı varsa her biri koridorun kendi şeridinden gider (biri bir yanda, öteki öbür yanda), böylece
+	# karşılaşınca ya da aynı rafa gidince iç içe girmezler. Şerit dönüşlerde yumuşakça değişir.
+	var lane_target := Vector3.ZERO
+	if not job.is_empty() and heading != Vector3.ZERO and Automation.picker_count(state) >= 2:
+		var side := -1.0 if robot_key == "picker" else 1.0
+		var perp := Vector3(0, 0, 1) if absf(heading.x) > absf(heading.z) else Vector3(1, 0, 0)
+		lane_target = perp * PICKER_LANE_OFFSET * side
+	var lane: Vector3 = rs.get("lane", Vector3.ZERO)
+	lane = lane.lerp(lane_target, minf(1.0, delta * 6.0))
+	rs["lane"] = lane
+	target += lane
+	# Yön, rotanın o anki parçasından alınır: kare başına adım çok küçük olsa da robot gittiği yöne bakar.
+	var turn := minf(1.0, delta * 10.0 * maxf(1.0, float(state.clock.speed)))
+	if heading != Vector3.ZERO:
+		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-heading.x, -heading.z), turn)
 	var dir := target - robot.position
-	if dir.length() > 0.02:
-		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 8.0))
-	# Bekleme yerine dönüş ya da işe çıkış gibi büyük sıçramalar kısa bir yürüyüşle yumuşatılır.
-	robot.position = target if dir.length() < 0.3 else robot.position.move_toward(target, delta * 3.0)
+	# İşteyken robot rotanın (ve şeridinin) üstünde durur, köşe kesmez; iş yokken kısa adımlar yürüyerek yumuşatılır.
+	if job.is_empty() and dir.length() > 0.05 and dir.length() < 1.0:
+		if dir.length() > 0.1:
+			robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.z), turn)
+		robot.position = robot.position.move_toward(target, delta * 8.0)
+	else:
+		robot.position = target
 	var stack: Node3D = robot.get_node("Body/Stack")
 	if stack.get_child_count() != carrying:
 		for c in stack.get_children():

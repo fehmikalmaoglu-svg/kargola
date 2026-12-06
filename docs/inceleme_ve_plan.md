@@ -60,7 +60,7 @@ sırası açıklaması, #7 araç kuyruğu, #8 üst bar/bildirim, #9 raf ürün �
 5b. **Araştırma belgelerinden (`arastirma_acik_kaynak.md`):** ✅ kayıt atomik yazılıyor; ✅ test koşucusu ve
    CI `SCRIPT ERROR` görünce başarısız. Açık: model lisansları (`lisans_kaydi.md`, kullanıcı kaynağı bulmalı),
    ✅ kullanılmayan `lowpoly_objects_pack.glb` ve `phone/` silindi.
-6. **Kalan içerik:** ✅ #29 ürün çıkarma, #25 diğer ürün modelleri, ✅ 0.5.0 kurulumu
+6. **Kalan içerik:** ✅ #29 ürün çıkarma, #25 diğer ürün modelleri, ✅ 0.5.0 kurulumu, ✅ 0.6.0 kurulumu (sözleşmeler, ikinci robot, 3. tur modeller)
    (imza için sertifika kararı ayrı).
 
 ## Ekonomi turu ölçümü (30 gün, tohum 1 2 3)
