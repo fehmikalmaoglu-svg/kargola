@@ -10,6 +10,6 @@
 
 ## Seçilen varlıklar
 
-Bütün ürün ve süs modelleri projeye aittir ve `assets/models/design/` altındadır (Claude Design, 6 Ara 2026; lisans `assets/LICENSE-ASSETS.md`). 22 model (arabalar, ofis, raf, tarayıcı kapı, koni ve 8 ürün) GLB içine gömülü küçük PNG dokularla gelir (en çok 512 px), diğerleri düz renkli; önleri -z, taban ortası (0,0,0). Ürün gösterim ölçeği ve raf hizası `ProductModels.fit` ile korunur.
+Bütün ürün ve süs modelleri projeye aittir ve `assets/models/design/` altındadır (Claude Design, 6 Ara 2026; lisans `assets/LICENSE-ASSETS.md`). 22 model (arabalar, ofis, raf, tarayıcı kapı, koni ve 8 ürün) GLB içine gömülü küçük PNG dokularla gelir (en çok 512 px), diğerleri düz renkli; önleri -z, taban ortası (0,0,0). Ürün gösterim ölçeği ve raf hizası `ProductModels.fit` ile korunur. Modüler çitler (tel ve ahşap, 2 m) Z boyunca uzanır, direkleri -z ucundadır; oyun bunları kenar boyunca dizip uzunluğa göre esnetir.
 
 Makinece okunabilir kaynak, rol, pivot ve doğrulama durumu `assets/models/model-manifest.json` içindedir. Bu üç yeni kullanımda geometri sınırları ve raf gösterim ölçüleri test edilir; nihai oyundaki görünüm için gerçek çözünürlükte görsel kontrol ayrıca gerekir.

@@ -140,8 +140,7 @@ func _build_outside() -> void:
 		for s in [-1.4, 1.4]:
 			Props.box(_outside, Vector3(0.1, 0.01, 4.6), Color("#F4F2EC"), Vector3(sx + s, -0.008, -3.6))
 		for s in [-1.7, 1.7]:
-			Props.box(_outside, Vector3(0.3, 1.0, 0.3), Props.HAZARD, Vector3(sx + s, 0.5, -0.45))
-			Props.box(_outside, Vector3(0.31, 0.12, 0.31), Props.HAZARD_DARK, Vector3(sx + s, 0.62, -0.45))
+			_bumper(Vector3(sx + s, 0, -0.45), 0.0)   # kauçuk yüz kuzeye, gelen kamyona
 		var tl := Props.label("TEDARİK", 90, false)
 		tl.rotation_degrees.x = -90
 		tl.position = Vector3(sx, -0.004, -4.4)
@@ -159,8 +158,7 @@ func _build_outside() -> void:
 		for s in [-1.4, 1.4]:
 			Props.box(_outside, Vector3(5.0, 0.01, 0.1), Color("#F4F2EC"), Vector3(gw + 3.2, -0.008, z0 + s))
 		for s in [-1.7, 1.7]:
-			Props.box(_outside, Vector3(0.3, 1.0, 0.3), Props.HAZARD, Vector3(gw + 0.45, 0.5, z0 + s))
-			Props.box(_outside, Vector3(0.31, 0.12, 0.31), Props.HAZARD_DARK, Vector3(gw + 0.45, 0.62, z0 + s))
+			_bumper(Vector3(gw + 0.45, 0, z0 + s), -90.0)   # kauçuk yüz doğuya, geri yanaşan kamyona
 	# Yol
 	_plane(_outside, ROAD, Color("#4A4F57"), -0.012)
 	for i in 26:
@@ -169,15 +167,73 @@ func _build_outside() -> void:
 	# Çöp konteynerleri (binanın kuzeyinde, tedarik sahasının batısında)
 	for i in 2:
 		var cx := 7.6 + i * 1.6
+		var bin_col := Color("#2E6B4A") if i == 0 else Color("#2B4A6F")
+		var dumpster := Props.design_raw("dumpster")
+		if dumpster != null:
+			Props.tint(dumpster, "govde", bin_col)
+			dumpster.position = Vector3(cx, 0, -2.0)
+			dumpster.rotation_degrees.y = 180.0 + (i * 2 - 1) * 4.0   # önü binaya, hafif dağınık
+			_outside.add_child(dumpster)
+			continue
 		Props.box(_outside, Vector3(1.4, 1.0, 0.9), Color("#2E3A33") if i == 0 else Color("#22303F"), Vector3(cx, 0.5, -2.0))
 		Props.box(_outside, Vector3(1.45, 0.06, 0.95), Props.RUBBER, Vector3(cx, 1.03, -2.0))
 	_build_parking()
 	# Kamyon sahasının doğusunda çit
+	var fx := TRUCK_LOT.end.x + 0.3
+	if _fence_run(_outside, "wire_fence", Vector3(fx, 0, TRUCK_LOT.position.y), Vector3(fx, 0, TRUCK_LOT.position.y + 18.0),
+			Vector3(0.06, 1.3, 0.06), Props.METAL_DARK):
+		pass
+	else:
+		_coded_truck_fence()
+	# Ağaçlar: bina, saha ve yol dışında, sabit tohumla
+	_build_trees()
+
+
+## Kapı önü tampon direği (model; yoksa sarı-siyah kutu). rot: kauçuk yüzün (-z) döndürülmesi.
+func _bumper(pos: Vector3, rot: float) -> void:
+	var b := Props.design_raw("dock_bumper")
+	if b != null:
+		b.position = pos
+		b.rotation_degrees.y = rot
+		_outside.add_child(b)
+		return
+	Props.box(_outside, Vector3(0.3, 1.0, 0.3), Props.HAZARD, pos + Vector3(0, 0.5, 0))
+	Props.box(_outside, Vector3(0.31, 0.12, 0.31), Props.HAZARD_DARK, pos + Vector3(0, 0.62, 0))
+
+
+## a'dan b'ye düz çit: 2 m'lik model modülleri uç uca (uzunluğa göre esnetilir; direk modülün -z ucunda),
+## sonda tek direk. Model yoksa false döner (çağıran kod çizimine düşer).
+func _fence_run(parent: Node3D, model: String, a: Vector3, b: Vector3, post: Vector3, post_col: Color) -> bool:
+	var probe := Props.design_raw(model)
+	if probe == null:
+		return false
+	var mlen := maxf(ProductModels.aabb_of(probe).size.z, 0.1)
+	probe.free()
+	var length := a.distance_to(b)
+	var dir := (b - a) / maxf(length, 0.001)
+	var n := maxi(1, roundi(length / 2.0))
+	var seg := length / n
+	for i in n:
+		var m := Props.design_raw(model)
+		m.position = a + dir * seg * (i + 0.5)
+		m.rotation.y = atan2(dir.x, dir.z)
+		m.scale = Vector3(1, 1, seg / mlen)
+		parent.add_child(m)
+	Props.box(parent, post, post_col, b + Vector3(0, post.y * 0.5, 0))
+	return true
+
+
+func _coded_truck_fence() -> void:
 	for i in 10:
 		Props.box(_outside, Vector3(0.06, 1.3, 0.06), Props.METAL_DARK, Vector3(TRUCK_LOT.end.x + 0.3, 0.65, TRUCK_LOT.position.y + i * 2.0))
 	var fence := Props.box(_outside, Vector3(0.02, 1.1, 18.0), Color(0.55, 0.6, 0.65, 0.4), Vector3(TRUCK_LOT.end.x + 0.3, 0.7, TRUCK_LOT.get_center().y))
 	fence.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Ağaçlar: bina, saha ve yol dışında, sabit tohumla
+
+
+## Ağaçlar (bina, saha ve yol dışında, sabit tohumla), yol boyu çalılar ve sokak lambaları.
+func _build_trees() -> void:
+	var gw := float(grid.size.x)
+	var gh := float(grid.size.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var keep_out: Array[Rect2] = [Rect2(-2.5, -3.5, gw + 5.0, gh + 3.5), TRUCK_LOT.grow(1.2), ROAD.grow(0.8),
@@ -269,6 +325,12 @@ func _build_road_tunnels() -> void:
 		var edge_x := ROAD.end.x if is_right else ROAD.position.x
 		var direction := 1.0 if is_right else -1.0
 		var center_x := edge_x + direction * tunnel_len * 0.5
+		var tunnel := Props.design_raw("tunnel")   # 8 m, ağzı -z; ağız yola bakacak şekilde çevrilir
+		if tunnel != null:
+			tunnel.position = Vector3(center_x, 0, road_z)
+			tunnel.rotation_degrees.y = 90.0 if is_right else -90.0
+			_outside.add_child(tunnel)
+			continue
 		_plane(_outside, Rect2(minf(edge_x, edge_x + direction * tunnel_len), road_z - 1.65, tunnel_len, 3.3), Color("#3E444C"), -0.01)
 		for side in [-1.0, 1.0]:
 			Props.box(_outside, Vector3(tunnel_len, 2.8, 0.16), tunnel_color, Vector3(center_x, 1.4, road_z + side * 1.57))
@@ -342,6 +404,12 @@ func _build_interior() -> void:
 		var base: Vector3 = spec[0]
 		var n: int = spec[1]
 		for k in n:
+			var pal := Props.design_raw("pallet")   # 1,2 × 0,144 × 0,8 m; üst üste, hafif kaymalı
+			if pal != null:
+				pal.position = base + Vector3(sin(k * 2.3) * 0.03, k * 0.144, cos(k * 1.7) * 0.03)
+				pal.rotation.y = sin(k * 3.1) * 0.04
+				_outside.add_child(pal)
+				continue
 			Props.box(_outside, Vector3(1.2, 0.12, 0.9), Props.WOOD_DARK, base + Vector3(0, 0.06 + k * 0.14, 0))
 		for k in int(spec[2]):
 			Props.carton(_outside, Vector3(0.5, 0.4, 0.4), base + Vector3(-0.28 + (k % 2) * 0.56, 0.12 + n * 0.14 + (k / 2) * 0.4, 0))
@@ -488,7 +556,18 @@ func _build_lots() -> void:
 		var r: Rect2 = z["rect"]
 		var plot := r.grow_individual(-0.4, -0.8, -0.4, -0.4)
 		_plane(_lots, plot, GRASS.lightened(0.08), -0.025)
-		# Alçak çit: köşe ve ara direkler, üstte iki tel
+		# Alçak çit: köşe ve ara direkler, üstte iki tel (model varsa 2 m'lik ahşap modüller)
+		var c0 := Vector3(plot.position.x, 0, plot.position.y)
+		var c1 := Vector3(plot.end.x, 0, plot.position.y)
+		var c2 := Vector3(plot.end.x, 0, plot.end.y)
+		var c3 := Vector3(plot.position.x, 0, plot.end.y)
+		var wood_post := Vector3(0.08, 0.7, 0.08)
+		if _fence_run(_lots, "wood_fence", c0, c1, wood_post, Color("#C9B48A")):
+			_fence_run(_lots, "wood_fence", c1, c2, wood_post, Color("#C9B48A"))
+			_fence_run(_lots, "wood_fence", c2, c3, wood_post, Color("#C9B48A"))
+			_fence_run(_lots, "wood_fence", c3, c0, wood_post, Color("#C9B48A"))
+			_lot_sign(z, plot)
+			continue
 		var posts := int(plot.size.x / 2.0)
 		for k in posts + 1:
 			var x := plot.position.x + k * plot.size.x / posts
@@ -500,25 +579,31 @@ func _build_lots() -> void:
 		for xx in [plot.position.x, plot.end.x]:
 			for h in [0.3, 0.6]:
 				Props.box(_lots, Vector3(0.03, 0.04, plot.size.y), Color("#B59E72"), Vector3(xx, h, plot.get_center().y))
-		# Tabela: iki ayak üstünde levha
-		var name := str(data.zones.get(z["id"], {}).get("name", "Genişleme alanı"))
-		var sign := Node3D.new()
-		sign.position = Vector3(plot.get_center().x, 0, plot.get_center().y)
-		for sx in [-0.9, 0.9]:
-			Props.box(sign, Vector3(0.08, 1.3, 0.08), Props.METAL_DARK, Vector3(sx, 0.65, 0))
-		Props.box(sign, Vector3(2.4, 0.8, 0.06), Color("#F2C230"), Vector3(0, 1.45, 0))
-		var l := Props.label("GENİŞLEME ALANI\n" + tr_upper(name), 44, false)
-		l.outline_size = 0
-		l.modulate = Color("#1F2328")
-		l.position = Vector3(0, 1.45, 0.04)
-		Props.fit_text(l, 2.2)
-		sign.add_child(l)
-		_lots.add_child(sign)
-		for k in 3:
-			var cone := Props.design("traffic_cone", 0.42)
-			cone.position = Vector3(plot.position.x + 1.5 + k * 1.2, 0, plot.end.y - 0.8)
-			_lots.add_child(cone)
+		_lot_sign(z, plot)
 	Props.bake(_lots)
+
+
+
+## Kilitli arsanın tabelası ve önündeki dubalar.
+func _lot_sign(z: Dictionary, plot: Rect2) -> void:
+	# Tabela: iki ayak üstünde levha
+	var name := str(data.zones.get(z["id"], {}).get("name", "Genişleme alanı"))
+	var sign := Node3D.new()
+	sign.position = Vector3(plot.get_center().x, 0, plot.get_center().y)
+	for sx in [-0.9, 0.9]:
+		Props.box(sign, Vector3(0.08, 1.3, 0.08), Props.METAL_DARK, Vector3(sx, 0.65, 0))
+	Props.box(sign, Vector3(2.4, 0.8, 0.06), Color("#F2C230"), Vector3(0, 1.45, 0))
+	var l := Props.label("GENİŞLEME ALANI\n" + tr_upper(name), 44, false)
+	l.outline_size = 0
+	l.modulate = Color("#1F2328")
+	l.position = Vector3(0, 1.45, 0.04)
+	Props.fit_text(l, 2.2)
+	sign.add_child(l)
+	_lots.add_child(sign)
+	for k in 3:
+		var cone := Props.design("traffic_cone", 0.42)
+		cone.position = Vector3(plot.position.x + 1.5 + k * 1.2, 0, plot.end.y - 0.8)
+		_lots.add_child(cone)
 
 
 func _build_walls() -> void:

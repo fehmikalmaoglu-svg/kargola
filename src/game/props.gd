@@ -674,10 +674,15 @@ static func office() -> Node3D:
 		box(root, Vector3(0.06, 2.0, 0.06), frame, Vector3(w * 0.5, 1.0, -d * 0.5 + 1.1 + i * (d - 1.1) / 3.0))
 	box(root, Vector3(w, 0.06, 0.08), frame, Vector3(0, 2.0, -d * 0.5))
 	box(root, Vector3(0.08, 0.06, d - 1.1), frame, Vector3(w * 0.5, 2.0, 0.55))
-	# Su sebili (kuzeydoğu köşe)
-	box(root, Vector3(0.32, 0.9, 0.32), Color("#ECECEC"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.35))
-	cyl(root, 0.14, 0.4, Color("#8FC6F0"), Vector3(w * 0.5 - 0.35, 1.1, -d * 0.5 + 0.35), 10)
+	# Su sebili (kuzeydoğu köşe; model önü odanın ortasına bakar)
+	var cooler := design_fixed("water_cooler", 135.0)
+	if cooler == null:
+		box(root, Vector3(0.32, 0.9, 0.32), Color("#ECECEC"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.35))
+		cyl(root, 0.14, 0.4, Color("#8FC6F0"), Vector3(w * 0.5 - 0.35, 1.1, -d * 0.5 + 0.35), 10)
 	var out := bake(root)
+	if cooler != null:
+		cooler.position = Vector3(w * 0.5 - 0.35, 0, -d * 0.5 + 0.35)
+		out.add_child(cooler)
 	# Masalar, ekranlar (kameraya, güneye bakar), klavyeler, sandalyeler (assets/models/design)
 	for i in 2:
 		var dx := -0.9 + i * 1.6

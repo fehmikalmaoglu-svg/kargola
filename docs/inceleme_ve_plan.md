@@ -268,3 +268,17 @@ Gerçek sahnede, pencereli çalıştırıp ekran görüntüleriyle bakıldı (6 
 - Ölçüm (1280×720, varsayılan görünüm): çizim çağrısı 2335 → 2010, kare süresi aynı (~4,2 ms).
 - 191 test, üç doğrulama aracı 0 SCRIPT ERROR; masa, raflar, ayırıcı, kamyon, batı duvarı ve yol görüntüyle
   kontrol edildi.
+
+## Son kod çizimleri modele döndü (3. tur)
+
+- 6 model (`docs/claude_design_promptlari_3.md`): yol tüneli, çöp konteyneri, rampa tamponu, su sebili, tel çit
+  ve alçak ahşap çit. Dosya yoksa her biri eski kod çizimine düşer.
+- Tünel yolun iki ucunda, ağzı yola bakacak şekilde ±90° çevrilir; içindeki `ampul` bantları gece yanar.
+  Konteynerlerin `govde` malzemesi yeşil/laciverte boyanır; tamponlar tedarik ve kamyon kapılarının iki yanında.
+- Çitler `Building._fence_run` ile kurulur: 2 m'lik modüller uç uca dizilir, kenar uzunluğuna göre z'de hafifçe
+  esnetilir, sonda tek direk eklenir. Tel çit kamyon sahasının doğusunda (örgü alfa maskeli), ahşap çit kilitli
+  genişleme arsalarının dört kenarında. Arsa tabelası ve dubalar `_lot_sign`'a, ağaç/çalı/sokak lambası
+  `_build_trees`'e ayrıldı.
+- Kalan kod çizimleri bilinçli: duvarlar, zemin ve çizgiler, yazılı tabelalar, paketleme ekranındaki koli.
+- 191 test, üç doğrulama aracı 0 SCRIPT ERROR; tünel, kapı tamponları, tel çit, arsalar, ofis ve konteyner
+  görüntüyle kontrol edildi.
