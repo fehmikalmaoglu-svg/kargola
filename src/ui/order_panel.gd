@@ -240,8 +240,9 @@ func _fill_row(r: Dictionary, o: Order, now: int) -> void:
 		if o.is_special():
 			var sp := UiStyle.pill("%s · +%%%d" % [Order.SPECIAL_LABELS[o.special],
 				roundi(state.data.bal_float("special_order_bonus") * 100.0)], "warn", 11, 6)
-			sp.tooltip_text = ("Özel sipariş: robotlar işlemez. Sen ya da ustalığı en az %d olan çalışan yapar; "
-				+ "bedeline prim eklenir.") % state.data.bal_int("special_min_mastery")
+			sp.tooltip_text = ("%s: robotlar işlemez. Sen ya da ustalığı en az %d olan çalışan yapar; "
+				+ "bedeline prim eklenir.") % ["Kurumsal sözleşme siparişi" if o.special == Order.CORPORATE else "Özel sipariş",
+				state.data.bal_int("special_min_mastery")]
 			sp.mouse_filter = Control.MOUSE_FILTER_PASS
 			chips.add_child(sp)
 		for pid: String in o.items:

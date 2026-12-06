@@ -64,6 +64,12 @@ var day_stats: Dictionary = {}
 var upgrades: Dictionary = {}                 # haftalık yükseltme id -> kademe (Upgrades)
 var upgrade_offer: Array[String] = []         # açık teklif (en çok iki yükseltme)
 var upgrade_offer_day := 0
+var deal_offer: Array[Dictionary] = []        # kurumsal sözleşme teklifi (Corporate)
+var deal_offer_day := 0
+var deal: Dictionary = {}                      # süren kurumsal sözleşme ({} yok)
+var deal_points := 0                           # kurumsal itibar puanı
+var deals_done := 0
+var deals_failed := 0
 var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
 var robots: Dictionary = {"picker": {}, "packer": {}}  # robotların süren işleri
 var robot_energy: Dictionary[String, float] = {"picker": 100.0, "packer": 100.0}
@@ -284,6 +290,7 @@ func _close_day() -> void:
 		truck_wait.erase(cid)
 		truck_pickup(cid, clock.minute, slot)
 	DailyGoals.check(self, true)
+	Corporate.on_day_close(self)
 	var rent := rent_today()
 	money -= rent
 	day_stats["rent"] = rent
@@ -320,6 +327,7 @@ func tick(minute: int) -> void:
 			next_order_at = minute + maxi(1, roundi(generator.next_interval(rng)
 				* Reputation.interval_factor(data, stars) * campaign_factor * marketing_interval_factor()
 				* Upgrades.factor(self, Upgrades.SOCIAL_MEDIA) / (1.0 + ProductLaunch.traffic(self))))
+	Corporate.tick(self, minute)
 	_advance_conveyor(minute)
 	_advance_supply(minute)
 	if auto_supply:
@@ -354,6 +362,7 @@ func start_next_day() -> void:
 	Upgrades.on_day_start(self)
 	Research.on_day_start(self)
 	ProductLaunch.on_day_start(self)
+	Corporate.on_day_start(self)
 	rescue_if_stuck()
 
 
@@ -362,7 +371,7 @@ func _reset_day() -> void:
 	day_seq = 0
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
 		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0,
-		"tips": 0, "goal_rewards": 0, "interest": 0, "marketing": 0, "maintenance": 0,
+		"tips": 0, "goal_rewards": 0, "deal_rewards": 0, "interest": 0, "marketing": 0, "maintenance": 0,
 		"stars_start_c": roundi(stars * 100.0), "star_gain_c": 0, "star_loss_c": 0}
 	goals = DailyGoals.make(data, clock.day(), level)
 	if marketing_days_left > 0:
@@ -1508,6 +1517,7 @@ func _deliver(o: Order, minute: int) -> int:
 	day_stats["delivered"] += 1
 	if late:
 		day_stats["late"] += 1
+	Corporate.on_delivered(self, o, late)
 	DailyGoals.check(self)
 	return paid
 

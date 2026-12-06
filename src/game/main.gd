@@ -85,6 +85,7 @@ var _marketing_panel: MarketingPanel
 var _research_panel: ResearchPanel
 var _launch_panel: LaunchPanel
 var _carrier_panel: CarrierPanel
+var _corporate_panel: CorporatePanel
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
 var _upgrade_dialog: UpgradeDialog
@@ -449,7 +450,9 @@ func _build_ui() -> void:
 	_carrier_panel = CarrierPanel.new(state)
 	_carrier_panel.message.connect(_show_message)
 	_carrier_panel.carriers_changed.connect(_on_carriers_changed)
-	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel, _carrier_panel]
+	_corporate_panel = CorporatePanel.new(state)
+	_corporate_panel.message.connect(_show_message)
+	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel, _carrier_panel, _corporate_panel]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -1541,6 +1544,20 @@ func _handle_events() -> void:
 				Sfx.play("cash", -2.0, 0.0)
 				var co: Order = state.orders.get(e["order_id"])
 				_show_message("Acil kurye %s siparişini götürdü: +%d ₺, ücret %d ₺" % [co.display_code() if co != null else "", e["paid"], e["fee"]], 4.0)
+			"deal_offer":
+				_show_message("Yeni kurumsal sözleşme teklifi var. Depo yönetimi → Sözleşmeler", 6.0)
+			"deal_short":
+				Sfx.play("error", -4.0, 0.0)
+				_show_message("Sözleşme ürünü %s tükendi: kurumsal sipariş gelemiyor, tedarik ver"
+					% str(data.products[str(e["product"])]["name"]), 6.0)
+			"deal_done":
+				Sfx.play("levelup", -6.0, 0.0)
+				_show_message("Sözleşme tamamlandı: %s — ödül %s ₺ + teminat geri%s" % [str(e["client"]),
+					TopBar._thousands(int(e["reward"])), (" · yeni kademe: %s" % Corporate.TIER_NAMES[int(e["tier"])]) if bool(e["tier_up"]) else ""], 7.0)
+			"deal_failed":
+				Sfx.play("error", -4.0, 0.0)
+				_show_message("Sözleşme bozuldu: %s — %s. Teminat yandı, memnuniyet düştü" % [str(e["client"]),
+					"çok gecikme oldu" if str(e["reason"]) == "late" else "süre içinde stok yetmedi"], 7.0)
 			"goal_done":
 				Sfx.play("cash", -2.0, 0.0)
 				_show_message("Günün hedefi tamam: %s — %s" % [DailyGoals.title(e["goal"]), DailyGoals.reward_text(e["goal"])], 4.5)

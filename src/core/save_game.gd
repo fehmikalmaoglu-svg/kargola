@@ -62,6 +62,8 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"automation": gs.automation.duplicate(), "robots": gs.robots.duplicate(true),
 		"upgrades": gs.upgrades.duplicate(), "upgrade_offer": gs.upgrade_offer.duplicate(),
 		"upgrade_offer_day": gs.upgrade_offer_day,
+		"deal_offer": gs.deal_offer.duplicate(true), "deal_offer_day": gs.deal_offer_day, "deal": gs.deal.duplicate(true),
+		"deal_points": gs.deal_points, "deals_done": gs.deals_done, "deals_failed": gs.deals_failed,
 		"research_done": gs.research_done.duplicate(), "research_active": gs.research_active,
 		"research_days_left": gs.research_days_left, "launches": gs.launches.duplicate(true),
 		"robot_energy": gs.robot_energy.duplicate(), "robot_condition": gs.robot_condition.duplicate(),
@@ -457,6 +459,18 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 			if not Upgrades.info(data, str(id)).is_empty() and gs.upgrade_offer.size() < 2:
 				gs.upgrade_offer.append(str(id))
 	gs.upgrade_offer_day = int(d.get("upgrade_offer_day", 0)) if _is_num(d.get("upgrade_offer_day", 0)) else 0
+	# Kurumsal sözleşmeler (eski kayıtta yok): eksik ya da bilinmeyen ürünlü sözleşme atılır.
+	var doffer: Variant = d.get("deal_offer", [])
+	if doffer is Array:
+		for e: Variant in doffer:
+			if Corporate.valid_deal(data, e, false) and gs.deal_offer.size() < 2:
+				gs.deal_offer.append(_deal_ints(e))
+	gs.deal_offer_day = int(d.get("deal_offer_day", 0)) if _is_num(d.get("deal_offer_day", 0)) else 0
+	if Corporate.valid_deal(data, d.get("deal", {}), true):
+		gs.deal = _deal_ints(d["deal"])
+	for key: String in ["deal_points", "deals_done", "deals_failed"]:
+		var v: Variant = d.get(key, 0)
+		gs.set(key, maxi(0, int(v)) if _is_num(v) else 0)
 	# Ar-Ge (eski kayıtta yok): bilinmeyen ya da yinelenen id atılır; yürüyen araştırma geçerli olmalı.
 	var rdone: Variant = d.get("research_done", [])
 	if rdone is Array:
@@ -655,3 +669,17 @@ static func _check_consistency(gs: GameState) -> String:
 				order.status = Order.Status.NEW
 			gs.worker_jobs.erase(worker_id)
 	return ""
+
+
+## Kayıttan gelen sözleşme: sayılar tamsayıya, metinler metne çevrilir.
+static func _deal_ints(e: Dictionary) -> Dictionary:
+	var out := {}
+	for k: Variant in e:
+		var v: Variant = e[k]
+		if k == "client" or k == "product":
+			out[str(k)] = str(v)
+		elif v is bool:
+			out[str(k)] = v
+		elif v is int or v is float:
+			out[str(k)] = int(v)
+	return out

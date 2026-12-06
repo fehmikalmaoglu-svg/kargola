@@ -282,3 +282,29 @@ Gerçek sahnede, pencereli çalıştırıp ekran görüntüleriyle bakıldı (6 
 - Kalan kod çizimleri bilinçli: duvarlar, zemin ve çizgiler, yazılı tabelalar, paketleme ekranındaki koli.
 - 191 test, üç doğrulama aracı 0 SCRIPT ERROR; tünel, kapı tamponları, tel çit, arsalar, ofis ve konteyner
   görüntüyle kontrol edildi.
+
+## Kurumsal sözleşmeler (geç oyun, #15 devamı)
+
+Sorun: iyi oyuncu seviye 10'a 23.–24. günde ulaşıyor, sonra açılacak bir şey kalmıyor; oyuncu günün ≈%25'inde
+meşgul, robotlar alındıktan sonra çalışanların işi yok.
+
+- Seviye 8'de Depo yönetimi → **Sözleşmeler** sekmesi (`src/core/corporate.gd`, `src/ui/corporate_panel.gd`).
+  3 günde bir (ya da açık teklif yokken ertesi sabah) iki teklif: biri normal, biri daha büyük ve bir gün uzun.
+  Teklif rng kullanmaz (gün + oyun tohumu); ürün, satışta ve rafı olan ürünlerden seçilir.
+- Kabulde teminat (ödülün %30'u) yatırım olarak ödenir. Sözleşme siparişleri (`S-gün-sıra`, tür `corporate`,
+  etiket "Kurumsal · +%30") süre boyunca eşit aralıkla gelir, yalnız sözleşme ürününden oluşur. Robotlar işlemez;
+  oyuncu ya da ustalığı ≥1 çalışan hazırlar — geç oyunda oyuncuya ve çalışanlara iş.
+- Hepsi en çok `deal_allowed_late` (1) gecikmeyle teslim edilince ödül + teminat ("Sözleşme ödülü" satırı),
+  +1 itibar puanı, 60 XP. Fazla gecikme ya da bitiş gününe kadar stok yetmeyip siparişlerin açılamaması:
+  teminat yanar, itibar −1, memnuniyet −0,3; açık kalan kurumsal siparişler sıradan siparişe döner.
+- İtibar kademeleri (0/2/5/9/14 puan): Yeni tedarikçi → Güvenilir → Tercih edilen → Stratejik ortak → Kurumsal
+  lider. Kademe başına +2 sipariş, ödül +%25, iki kademede bir +1 gün.
+- Kayıt: `deal_offer`, `deal_offer_day`, `deal`, `deal_points`, `deals_done`, `deals_failed`; eski kayıtta yok,
+  bozuk ya da bilinmeyen ürünlü sözleşme atılır.
+- 60 günlük ölçüm (tohum 1–2): iyi oyuncu 15–16 sözleşme, 0–1 bozulma, kademeler 19–23 / 25–29 / 37–41 /
+  52–56. günlerde; ortalama oyuncu (`--sloppy=0.1`) 13–14 tamam, 3–5 bozulma, 60. günde en üst kademeye
+  ulaşamıyor. Meşguliyet %26 → %29. Ödül sipariş başına 700 ₺ ile kasa 60. günde 500 bine çıkıyordu; 300 ₺'ye
+  indirildi.
+- Açık kalan: kasa birikmesi sözleşmelerden bağımsız sürüyor (sözleşmesiz de 60. günde ≈250 bin). Geç oyuna
+  sürekli bir gider ya da büyük harcama yeri gerekiyor.
+- 198 test (`tests/test_corporate.gd` 7 test); Sözleşmeler sekmesi ve kurumsal sipariş etiketi görüntüyle kontrol edildi.

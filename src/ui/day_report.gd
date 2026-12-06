@@ -91,6 +91,7 @@ func show_report() -> void:
 	var invest: int = d.get("investments", 0)
 	var tips: int = d.get("tips", 0)
 	var rewards: int = d.get("goal_rewards", 0)
+	var deal_rewards: int = int(d.get("deal_rewards", 0))
 	var interest: int = d.get("interest", 0)
 	var salaries: int = d.get("salaries", 0)
 	var marketing: int = int(d.get("marketing", 0))
@@ -109,6 +110,8 @@ func show_report() -> void:
 		_row(_income, "Bahşiş", "%s ₺" % TopBar._thousands(tips), UiStyle.OK)
 	if rewards > 0:
 		_row(_income, "Hedef ödülü", "%s ₺" % TopBar._thousands(rewards), UiStyle.OK)
+	if deal_rewards > 0:
+		_row(_income, "Sözleşme ödülü", "%s ₺" % TopBar._thousands(deal_rewards), UiStyle.OK)
 	_row(_income, "Teslim edilen", str(d["delivered"]))
 	_row(_income, "Geç teslim", str(d["late"]), UiStyle.WARN if d["late"] > 0 else UiStyle.TEXT)
 	_row(_income, "Bekleyen geciken", str(open_late), UiStyle.BAD if open_late > 0 else UiStyle.TEXT)

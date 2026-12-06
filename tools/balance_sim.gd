@@ -3,13 +3,14 @@
 ## faizi, tedarikçi desteği) yazdırır. Kayıt dosyalarına dokunmaz.
 ##
 ##   godot --headless --path . --script res://tools/balance_sim.gd -- [gün] [tohum...] [--sloppy[=oran]]
-##       [--ads[=plan]] [--workers=N] [--technician] [--no-upgrades] [--csv <yol>]
+##       [--ads[=plan]] [--workers=N] [--technician] [--no-upgrades] [--no-deals] [--csv <yol>]
 ##
 ## Varsayılan: 15 gün, tohumlar 1 2 3, iyi oyuncu. --sloppy: siparişlerin bir kısmını (varsayılan %30)
 ## bilerek teslim saatinden sonraya bırakan ve daha yavaş çalışan dikkatsiz oyuncu.
 ## --ads[=plan]: reklam bitince parası yetiyorsa yenisini başlatır (varsayılan local_ad).
 ## --workers=N: parası yettikçe N çalışana kadar işe alır (sırayla toplayıcı/paketleyici).
 ## Haftalık yükseltme teklifinden parası yetenini alır; --no-upgrades almaz.
+## Kurumsal sözleşme teklifinin küçüğünü teminatı yetiyorsa kabul eder; --no-deals almaz.
 ## Robot durumu %35'in altına inince parayla bakım yaptırır; --technician bir teknisyen işe alır (bakımı o yapar).
 ## Kampanyalar (Kara Cuma vb.) takvimden kendiliğinden işler. "meşg": botun gün içinde meşgul olduğu oran.
 extends SceneTree
@@ -36,6 +37,7 @@ var sloppy_rate := 0.3
 var ads_plan := ""
 var bot_workers := 0
 var buy_upgrades := true
+var do_deals := true
 var hire_technician := false
 var do_research := true
 var do_launch := true
@@ -83,6 +85,8 @@ func _parse_args(args: PackedStringArray) -> void:
 			do_launch = false
 		elif a == "--no-research":
 			do_research = false
+		elif a == "--no-deals":
+			do_deals = false
 		elif a == "--no-upgrades":
 			buy_upgrades = false
 		elif a.begins_with("--workers="):
@@ -249,6 +253,17 @@ func _drain_events(s: GameState, sum: Dictionary, notes: Array[String]) -> void:
 					sum["launched"] = int(sum.get("launched", 0)) + 1
 			"research_done":
 				sum["research_done"] = int(sum.get("research_done", 0)) + 1
+			"deal_started":
+				notes.append("sözleşme %s (%d)" % [str(e["client"]), int(e["orders"])])
+			"deal_done":
+				notes.append("SÖZLEŞME ✓ +%d%s" % [int(e["reward"]), " kademe↑" if bool(e["tier_up"]) else ""])
+				sum["deals_done"] = int(sum.get("deals_done", 0)) + 1
+				sum["deal_rewards"] = int(sum.get("deal_rewards", 0)) + int(e["reward"])
+				if bool(e["tier_up"]) and not sum.has("tier_day_%d" % int(e["tier"])):
+					sum["tier_day_%d" % int(e["tier"])] = s.clock.day()
+			"deal_failed":
+				notes.append("SÖZLEŞME ✗ (%s)" % str(e["reason"]))
+				sum["deals_failed"] = int(sum.get("deals_failed", 0)) + 1
 	s.events.clear()
 
 
@@ -397,6 +412,8 @@ func _invest(s: GameState) -> void:
 			s.found_own_carrier("Sim Kargo")
 		else:
 			s.sign_contract(cid)
+	if do_deals and not Corporate.is_active(s) and not s.deal_offer.is_empty() 			and s.money >= int(s.deal_offer[0]["deposit"]) + INVEST_RESERVE:
+		Corporate.accept(s, 0)
 	if buy_upgrades:
 		for uid: String in s.upgrade_offer:
 			if s.money >= Upgrades.price(s, uid) + INVEST_RESERVE and Upgrades.buy(s, uid) == "ok":
@@ -500,6 +517,11 @@ func _print_seed_summary(sum: Dictionary) -> void:
 	print("   kargo anlaşması harcaması %d" % int(sum.get("contract_spend", 0)))
 	print("   Ar-Ge harcaması %d · tamamlanan %d / %d" % [int(sum.get("research_spend", 0)),
 		int(sum.get("research_done", 0)), GameData.load_default().research.size()])
+	var tdays: PackedStringArray = []
+	for t in range(1, Corporate.TIER_NAMES.size()):
+		tdays.append("%d: %s" % [t, str(sum.get("tier_day_%d" % t, "—"))])
+	print("   kurumsal sözleşme: tamam %d · bozuldu %d · ödül %d · kademe günleri %s" % [int(sum.get("deals_done", 0)),
+		int(sum.get("deals_failed", 0)), int(sum.get("deal_rewards", 0)), ", ".join(tdays)])
 	print("   raf %d · çalışan %d · otomasyon: %s" % [int(sum["racks"]), int(sum["workers"]), ", ".join(sum["automation"]) if not sum["automation"].is_empty() else "yok"])
 
 

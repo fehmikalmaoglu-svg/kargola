@@ -7,7 +7,8 @@ enum Status { NEW, PICKING, PACKING, AT_RAMP, DELIVERED }
 ## Özel sipariş: robot işlemez; oyuncu ya da ustalığı yeten çalışan yapar, bedeli primlidir.
 const FRAGILE := "fragile"
 const VIP := "vip"
-const SPECIAL_LABELS := {FRAGILE: "Kırılgan", VIP: "VIP"}
+const CORPORATE := "corporate"   # kurumsal sözleşme siparişi (Corporate)
+const SPECIAL_LABELS := {FRAGILE: "Kırılgan", VIP: "VIP", CORPORATE: "Kurumsal"}
 
 const STATUS_LABELS := {
 	Status.NEW: "Yeni",
@@ -32,7 +33,7 @@ var packer: int = 0    # paketleyen: 0 yok, -1 oyuncu, >0 çalışan id
 var staged: Dictionary[String, int] = {}  # masaya bırakılmış ürünler
 var code: String = ""      # ekranda görünen no: K-<gün>-<sıra>
 var rating: int = 0        # teslimde verilen yıldız (1-5), teslim edilmediyse 0
-var special: String = ""   # "" normal, FRAGILE ya da VIP
+var special: String = ""   # "" normal, FRAGILE, VIP ya da CORPORATE
 
 
 func is_special() -> bool:
