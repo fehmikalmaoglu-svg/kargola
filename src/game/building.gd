@@ -70,10 +70,11 @@ func setup(game_state: GameState) -> void:
 
 
 func rebuild() -> void:
-	for c in _walls.get_children():
-		c.queue_free()
-	for c in _lots.get_children():
-		c.queue_free()
+	# Önce ağaçtan çıkar: Props.bake aynı karede eski (silinmeyi bekleyen) ağları yenisine katmasın.
+	for parent: Node3D in [_walls, _lots]:
+		for c in parent.get_children():
+			parent.remove_child(c)
+			c.queue_free()
 	_build_lots()
 	_sides.clear()
 	_build_walls()

@@ -112,3 +112,26 @@ func test_grid_roundtrip() -> bool:
 	assert_eq(back.to_dict(), g.to_dict(), "birebir geri gelir")
 	assert_eq(back.is_reachable(Vector2i(0, 0), Vector2i(5, 15)), g.is_reachable(Vector2i(0, 0), Vector2i(5, 15)), "yol bulma da aynı")
 	return true
+
+
+func test_orthogonal_route_has_no_diagonal_steps() -> bool:
+	var s := GameState.new_game(GameData.load_default(), 1)
+	var g := s.grid
+	var pairs := [[Vector2i(4, 12), Vector2i(12, 3)], [Vector2i(2, 11), Vector2i(14, 6)], [Vector2i(9, 12), Vector2i(4, 2)]]
+	for pr: Array in pairs:
+		var raw := g.find_path(pr[0], pr[1])
+		if raw.is_empty():
+			continue
+		var route := g.orthogonal_route(raw)
+		assert_eq(route[0], raw[0], "başlangıç korunur")
+		assert_eq(route[route.size() - 1], raw[raw.size() - 1], "bitiş korunur")
+		var turns := 0
+		for i in range(1, route.size()):
+			var d: Vector2i = route[i] - route[i - 1]
+			assert_eq(absi(d.x) + absi(d.y), 1, "yalnızca dik tek kare adım %s" % str(d))
+			assert_true(g.is_walkable(route[i]) or i == route.size() - 1, "boş kareden geçer")
+			if i >= 2 and d != route[i - 1] - route[i - 2]:
+				turns += 1
+		assert_true(turns <= raw.size(), "dönüş sayısı makul")
+	return true
+

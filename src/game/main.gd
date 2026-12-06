@@ -1742,7 +1742,8 @@ func _build_picker_route(job: Dictionary) -> Array[Vector2i]:
 			stops.append(grid.access_cell(target_shelf))
 	stops.append(home)
 	for destination: Vector2i in stops:
-		var path := grid.find_path(current, destination)
+		# Robot koridorlarda dik gider (insan gibi çapraz kesmez).
+		var path := grid.orthogonal_route(grid.find_path(current, destination))
 		if path.is_empty():
 			var fallback: Array[Vector2i] = [home]
 			return fallback
@@ -2094,7 +2095,10 @@ func _on_packing_finished(sent: bool) -> void:
 	_open_modal(false)
 	_modal.color.a = 0.35
 	_cam.unfocus()
-	_set_world_labels(true)
+	# Havadaki yazılar kamera geri çekildikten sonra açılır (yakındayken dev görünmesinler).
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if not _cam.focused:
+			_set_world_labels(true))
 	# Gönderilen kutuyu banttaki paket görseli aynı yerden devralır (iki kutu görünmez).
 	_free_pack_view()
 	_last_pack_step = -1

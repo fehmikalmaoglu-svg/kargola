@@ -205,3 +205,24 @@ Bulgular:
 - Kalan 13 ürün (şarj aleti, kalem seti, havlu, boya seti, su ısıtıcı, masa düzenleyici, akıllı saat ve
   yeni ürünler) kodla çizilmiş; uygun CC0 model bulunursa `ProductModels.MODELS`'e eklenir.
 - 190 test (model testi beş yeni ürünün raf sınırını da denetliyor); raflar görüntüyle kontrol edildi.
+
+## Sahne turu (#30) — otomatik kısım
+
+Gerçek sahnede, pencereli çalıştırıp ekran görüntüleriyle bakıldı (6 Ara 2026):
+
+- Bakıldı, sorun yok: paketleme yakın planı ve paneli, otomasyon sekmesi, gün sonu raporu, Esc menüsü,
+  Boşalt → yeniden ata (stok mal kabule geçti, Stok sekmesinde "mal kabulde 10 · rafı yok"), iki bölge satın alma,
+  toplayıcı robot ve şarj istasyonu (iş alıyor, pil düşüyor ve doluyor), 11:00 Martı alımında 2 teslim, tedarik
+  kamyonunun arka kapıya yanaşması, 1280×720 pencerede üst bar ve Stok sekmesi.
+- Düzeltilen 1: genişleme bölgesi satın alınınca dışarıdaki çit, "GENİŞLEME ALANI" tabelası ve dubalar bina
+  içinde kalıyordu (`Building.rebuild` eski parçaları silinmeden `Props.bake` yeni ağa katıyordu).
+- Düzeltilen 2: paketleme bitince kamera geri çekilirken "Paketleme" ve "Bekleme alanı" yazıları dev boyutta
+  görünüyordu; yazılar artık kamera geri çekildikten sonra açılıyor.
+- Düzeltilen 3 (araç): `tools/verify_ui.gd` profil ekranını kapatmadığı için ekran görüntüleri profil penceresi
+  altında kalıyordu; artık oyunu başlatıp öyle çekiyor.
+- Düzeltilen 4: toplayıcı robot açık zeminde çapraz gidiyordu (yol bulucu `AStarGrid2D` çapraza izin veriyor;
+  insan için doğal, robot için tuhaf). Robotun görsel rotası `WarehouseGrid.orthogonal_route` ile yalnızca dik,
+  az dönüşlü L parçalarına çevriliyor. Oyuncunun yürüyüşü ve iş süreleri değişmedi (191 test).
+- Hâlâ elle bakılmalı (oyun hissi): çoklu tıklama kuyruğu, kamyonun tünelden çıkışı, ses dengesi, düşük kalite
+  ayarında kare hızı, uzun oturumda (birkaç gün) akıcılık.
+

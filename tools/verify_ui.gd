@@ -16,6 +16,13 @@ func _initialize() -> void:
 	var main: Node = load("res://src/game/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(3)
+	# Yeni oyun profil ekranıyla açılır: oyuncu gibi ad yazıp başlat (yoksa ekran görüntülerini kapatır).
+	main._profile_screen._name.text = "Deniz Kaya"
+	main._profile_screen._on_name_changed("Deniz Kaya")
+	main._profile_screen._on_start()
+	await _frames(3)
+	if main._tutorial_card.visible:
+		main._tutorial_card.skip_pressed.emit()
 	var st: GameState = main.state
 	await _shot("hud")
 

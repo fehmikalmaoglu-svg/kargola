@@ -224,6 +224,61 @@ func find_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return path
 
 
+## Yolu yalnızca dik (yatay/dikey) adımlara çevirir ve dönüşleri azaltır: robot koridorlarda düz gider,
+## açık zeminde çapraz kesmez. Her noktadan, yolun ilerisinde L biçiminde (önce x ya da önce y) boş
+## karelerden ulaşılabilen en uzak noktaya gidilir. Başlangıç ve bitiş korunur.
+func orthogonal_route(path: Array[Vector2i]) -> Array[Vector2i]:
+	if path.size() < 2:
+		return path.duplicate()
+	var out: Array[Vector2i] = [path[0]]
+	var i := 0
+	while i < path.size() - 1:
+		var a := path[i]
+		var best := -1
+		var best_cells: Array[Vector2i] = []
+		for j in range(path.size() - 1, i, -1):
+			var cells := _l_cells(a, path[j])
+			if not cells.is_empty():
+				best = j
+				best_cells = cells
+				break
+		if best < 0:
+			# L ile geçilemiyorsa (köşe dolu) bir sonraki adıma çapraz yerine iki dik adımla git.
+			var b := path[i + 1]
+			var corner := Vector2i(b.x, a.y) if is_walkable(Vector2i(b.x, a.y)) else Vector2i(a.x, b.y)
+			if corner != a and corner != b:
+				out.append(corner)
+			out.append(b)
+			i += 1
+			continue
+		out.append_array(best_cells)
+		i = best
+	return out
+
+
+## a'dan b'ye L biçiminde (önce x, olmazsa önce y) boş kareler; a hariç, b dahil. Geçilemezse boş.
+func _l_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	for x_first in [true, false]:
+		var corner := Vector2i(b.x, a.y) if x_first else Vector2i(a.x, b.y)
+		var cells: Array[Vector2i] = []
+		var ok := true
+		for seg in [[a, corner], [corner, b]]:
+			var p: Vector2i = seg[0]
+			var q: Vector2i = seg[1]
+			var step := (q - p).sign()
+			while p != q:
+				p += step
+				if not is_walkable(p) and p != b:
+					ok = false
+					break
+				cells.append(p)
+			if not ok:
+				break
+		if ok:
+			return cells
+	return []
+
+
 func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 	return from == to or not find_path(from, to).is_empty()
 
