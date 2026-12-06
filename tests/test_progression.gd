@@ -21,7 +21,7 @@ func test_unlocks_cover_all_content() -> bool:
 		var u := Progression.unlocks_at(data, lvl)
 		products += u["products"].size()
 		carriers += u["carriers"].size()
-	assert_eq(products, data.product_order.size(), "her ürün bir seviyede açılır")
+	assert_eq(products, data.product_order.size() - data.launch_products().size(), "her katalog ürünü bir seviyede açılır")
 	assert_eq(carriers, data.carrier_order.size(), "her firma bir seviyede açılır")
 	return true
 

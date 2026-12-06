@@ -38,6 +38,7 @@ var bot_workers := 0
 var buy_upgrades := true
 var hire_technician := false
 var do_research := true
+var do_launch := true
 var csv_path := ""
 var csv_lines: PackedStringArray = []
 
@@ -78,6 +79,8 @@ func _parse_args(args: PackedStringArray) -> void:
 			ads_plan = a.get_slice("=", 1) if a.contains("=") else "local_ad"
 		elif a == "--technician":
 			hire_technician = true
+		elif a == "--no-launch":
+			do_launch = false
 		elif a == "--no-research":
 			do_research = false
 		elif a == "--no-upgrades":
@@ -119,6 +122,8 @@ func _run(seed_value: int) -> Dictionary:
 		profile_name += "+teknisyen"
 	if not do_research:
 		profile_name += " (Ar-Gesiz)"
+	if not do_launch:
+		profile_name += " (ürün çıkarmasız)"
 	print("")
 	print("=== Tohum %d · %s oyuncu · %d gün ===" % [seed_value, profile_name, days])
 	print("%3s %4s %4s %7s %6s %6s %7s %8s %3s %4s %4s %-14s %s" % ["gün", "sip", "geç", "kazanç", "bahş", "hedef", "gider", "kasa", "sv", "★", "meşg", "hedefler", "notlar"])
@@ -234,6 +239,11 @@ func _drain_events(s: GameState, sum: Dictionary, notes: Array[String]) -> void:
 			"research_started":
 				notes.append("Ar-Ge %s" % str(e["id"]))
 				sum["research_spend"] = int(sum.get("research_spend", 0)) + int(e["price"])
+			"launch_sampled", "launch_live":
+				notes.append(("numune %s" if e["type"] == "launch_sampled" else "lansman %s") % str(e["product_id"]))
+				sum["launch_spend"] = int(sum.get("launch_spend", 0)) + int(e["price"])
+				if e["type"] == "launch_live":
+					sum["launched"] = int(sum.get("launched", 0)) + 1
 			"research_done":
 				sum["research_done"] = int(sum.get("research_done", 0)) + 1
 	s.events.clear()
@@ -323,7 +333,7 @@ func _may_touch(s: GameState, o: Order) -> bool:
 ## Rafı olan her ürün stok + yoldaki SUPPLY_AT'e inince rafları dolduracak kadar (koli katı) tedarik.
 func _resupply(s: GameState) -> void:
 	var cu := s.data.bal_int("carton_units")
-	for pid in s.data.products_unlocked_at(s.level):
+	for pid in s.available_products():
 		var ids := s.shelves_for(pid)
 		if ids.is_empty():
 			continue
@@ -343,7 +353,7 @@ func _resupply(s: GameState) -> void:
 ## Her alımdan sonra kasada INVEST_RESERVE kalmalı.
 func _invest(s: GameState) -> void:
 	var cu := s.data.bal_int("carton_units")
-	for pid in s.data.products_unlocked_at(s.level):
+	for pid in s.available_products():
 		if not s.shelves_for(pid).is_empty():
 			continue
 		var free_id := _empty_shelf(s)
@@ -380,6 +390,19 @@ func _invest(s: GameState) -> void:
 		for uid: String in s.upgrade_offer:
 			if s.money >= Upgrades.price(s, uid) + INVEST_RESERVE and Upgrades.buy(s, uid) == "ok":
 				break
+	# Ürün çıkarma: talebi orta/yüksek çıkanın lansmanını yapar; yoksa en ucuz numuneyi alır (aynı anda bir).
+	if do_launch and ProductLaunch.is_unlocked(s):
+		var waiting := false
+		for pid: String in s.data.launch_products():
+			if ProductLaunch.stage(s, pid) == ProductLaunch.SAMPLE:
+				waiting = true
+			elif ProductLaunch.stage(s, pid) == ProductLaunch.TESTED and ProductLaunch.demand_tier(s, pid) >= 1 					and s.money >= ProductLaunch.launch_cost(s, pid) + INVEST_RESERVE * 3:
+				ProductLaunch.launch(s, pid)
+		if not waiting:
+			for pid: String in s.data.launch_products():
+				if ProductLaunch.can_sample(s, pid) == "ok" and s.money >= ProductLaunch.sample_cost(s, pid) + INVEST_RESERVE * 3:
+					ProductLaunch.sample(s, pid)
+					break
 	# Ar-Ge: başlatılabilenlerin en ucuzu, kasada yedek kalıyorsa.
 	if do_research and s.research_active == "" and Research.is_unlocked(s):
 		var best := ""
@@ -462,6 +485,7 @@ func _print_seed_summary(sum: Dictionary) -> void:
 		int(sum["salaries"]), int(sum["marketing"]), int(sum["investments"]), roundi(float(sum["busy"]) / maxi(1, int(sum["days"])))])
 	print("   yükseltme harcaması %d · robot bakımı %d · arıza %d" % [int(sum.get("upgrade_spend", 0)),
 		int(sum.get("maintenance", 0)), int(sum.get("breakdowns", 0))])
+	print("   ürün çıkarma harcaması %d · lansman %d" % [int(sum.get("launch_spend", 0)), int(sum.get("launched", 0))])
 	print("   Ar-Ge harcaması %d · tamamlanan %d / %d" % [int(sum.get("research_spend", 0)),
 		int(sum.get("research_done", 0)), GameData.load_default().research.size()])
 	print("   raf %d · çalışan %d · otomasyon: %s" % [int(sum["racks"]), int(sum["workers"]), ", ".join(sum["automation"]) if not sum["automation"].is_empty() else "yok"])

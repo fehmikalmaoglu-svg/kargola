@@ -31,6 +31,10 @@ Excel maddelerinin uzun günlüğü `docs/oyun_yapilacaklar_plani.md`'de.
   oyun tohumundan, rng kullanmaz); biri alınır, teklif sonraki teklif gününe kadar geçerli, her sabah yeniden
   sorulur (`src/ui/upgrade_dialog.gd`). Fiyat = taban × 1,6^kademe × (1 + 0,25 × (seviye−1)). Etkiler:
   `unit_cost`, kutu maliyeti, bahşiş, sipariş aralığı, robot süreleri, çalışan hızı.
+- Ürün çıkarma: `product_launch.gd` (`ProductLaunch`), veride `"launch": true` ürünler katalogda yok
+  (`GameData.products_unlocked_at` atlar). Satılabilir liste her yerde `GameState.available_products()`
+  (katalog + satıştaki ürünler). `launches[pid]` aşamaları sample → tested → live; talep kademesi tohumdan.
+  Sipariş üretimi `generate(..., product_list, weights)`; sipariş aralığı `/ (1 + ProductLaunch.traffic)`.
 - Ar-Ge: `research.gd` (`Research`), veri `research` listesi (branch, level, price, days, requires, stat, effect).
   Tek araştırma (`research_active`, `research_days_left`), bitince `research_done`; gün başında
   `Research.on_day_start`. Etkiler `Research.factor/effect(gs, stat)`: robot_wear, repair_cost, robot_time,
@@ -58,7 +62,7 @@ Excel maddelerinin uzun günlüğü `docs/oyun_yapilacaklar_plani.md`'de.
   Dikkat: `_initialize` içinde `quit()`'ten önce hata olursa Godot kapanmaz, takılır.
 - Gerçek sahne, başsız (oyuncu kaydına dokunmaz): `tools/verify_ui.gd`, `verify_save_flow.gd`,
   `verify_truck_load.gd`. Çıktıda `SCRIPT ERROR` sayısı 0 olmalı (çıkış kodu hatada da 0 olabiliyor).
-- Denge simülatörü: `tools/balance_sim.gd -- [gün] [tohum...] [--sloppy[=oran]] [--ads[=plan]] [--workers=N] [--technician] [--no-upgrades] [--no-research] [--csv yol]`.
+- Denge simülatörü: `tools/balance_sim.gd -- [gün] [tohum...] [--sloppy[=oran]] [--ads[=plan]] [--workers=N] [--technician] [--no-upgrades] [--no-research] [--no-launch] [--csv yol]`.
   İyi bot (kusursuz oyuncu), `--sloppy=0.1` ortalama oyuncu, `--sloppy` (0.3) dikkatsiz; seviye günleri,
   kasa, borç, maaş/reklam, meşguliyet, hedef tutma oranı.
 - Sürüm: `tools/build_release.ps1` (testler + Godot dışa aktarım + Inno Setup). Kurulum imzasız:

@@ -14,7 +14,8 @@ func test_data_loads() -> bool:
 	assert_eq(data.boxes.size(), 3, "3 kutu boyu")
 	assert_eq(data.carriers.size(), 4, "4 kargo firması")
 	assert_eq(data.categories.size(), 3, "3 kategori")
-	assert_true(data.products.size() >= 15 and data.products.size() <= 20, "15–20 ürün")
+	var catalog := data.products.size() - data.launch_products().size()
+	assert_true(catalog >= 15 and catalog <= 20, "15–20 katalog ürünü")
 	assert_eq(data.boxes[0]["id"], "small", "kutular küçükten büyüğe")
 	return true
 

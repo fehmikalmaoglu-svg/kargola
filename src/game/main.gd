@@ -83,6 +83,7 @@ var _rack_tab: RackTab
 var _worker_panel: WorkerPanel
 var _marketing_panel: MarketingPanel
 var _research_panel: ResearchPanel
+var _launch_panel: LaunchPanel
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
 var _upgrade_dialog: UpgradeDialog
@@ -429,7 +430,9 @@ func _build_ui() -> void:
 	_marketing_panel.message.connect(_show_message)
 	_research_panel = ResearchPanel.new(state)
 	_research_panel.message.connect(_show_message)
-	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel]
+	_launch_panel = LaunchPanel.new(state)
+	_launch_panel.message.connect(_show_message)
+	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -1428,6 +1431,9 @@ func _handle_events() -> void:
 			"robot_broken":
 				Sfx.play("error", -4.0, 0.0)
 				_show_message("%s ARIZALANDI ve durdu. Depo yönetimi → Otomasyon'dan bakım yap" % _robot_name(str(e["robot"])), 7.0)
+			"launch_tested":
+				_show_message("%s numunesi geldi: talep %s. Depo yönetimi → Yeni ürün" % [str(data.products[str(e["product_id"])]["name"]),
+					ProductLaunch.DEMAND_NAMES[int(e["tier"])]], 6.0)
 			"research_done":
 				Sfx.play("levelup", -6.0, 0.0)
 				_show_message("Ar-Ge tamamlandı: %s" % str(Research.info(data, str(e["id"])).get("name", "")), 6.0)

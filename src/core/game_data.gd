@@ -103,6 +103,19 @@ func mastery_thresholds() -> Array[int]:
 	return out
 
 
+## Ürün çıkarma (ProductLaunch) ürünü: seviyeyle kendiliğinden açılmaz, oyuncu numune alıp lansman yapar.
+func is_launch_product(id: String) -> bool:
+	return bool(products.get(id, {}).get("launch", false))
+
+
+func launch_products() -> Array[String]:
+	var out: Array[String] = []
+	for id in product_order:
+		if is_launch_product(id):
+			out.append(id)
+	return out
+
+
 func product_volume(id: String) -> float:
 	return float(products[id]["volume"])
 
@@ -118,7 +131,7 @@ func max_box_volume() -> float:
 func products_unlocked_at(level: int) -> Array[String]:
 	var out: Array[String] = []
 	for id in product_order:
-		if int(products[id]["level"]) <= level:
+		if int(products[id]["level"]) <= level and not is_launch_product(id):
 			out.append(id)
 	return out
 

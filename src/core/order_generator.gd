@@ -18,8 +18,9 @@ func next_interval(rng: RandomNumberGenerator) -> int:
 
 ## stock verilirse (limit_stock) yalnızca serbest stoğu olan ürünlerden ve en fazla o kadar adet
 ## sipariş üretir; hiçbir ürün stokta yoksa null döner.
-func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}, price_overrides: Dictionary = {}) -> Order:
-	var products := data.products_unlocked_at(level)
+## product_list verilirse havuz odur (lansmanı yapılmış ürünler dahil); weights: ürün -> talep çarpanı.
+func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := false, stock: Dictionary = {}, price_overrides: Dictionary = {}, product_list: Array[String] = [], weights: Dictionary = {}) -> Order:
+	var products: Array[String] = product_list.duplicate() if not product_list.is_empty() else data.products_unlocked_at(level)
 	var carriers := data.carriers_unlocked_at(level)
 	assert(not products.is_empty() and not carriers.is_empty(), "açık ürün/firma yok")
 	if limit_stock:
@@ -45,7 +46,7 @@ func generate(rng: RandomNumberGenerator, now: int, level: int, limit_stock := f
 	var pool := products.duplicate()
 	var vol := 0.0
 	for i in lines:
-		var pid := _choose_product(pool, rng, price_overrides)
+		var pid := _choose_product(pool, rng, price_overrides, weights)
 		var qty := rng.randi_range(1, data.bal_int("order_qty_max"))
 		if limit_stock:
 			qty = mini(qty, int(stock[pid]))
@@ -82,10 +83,10 @@ func special_kind(order_id: int, level: int) -> String:
 	return Order.FRAGILE if (h / 1000) % 2 == 0 else Order.VIP
 
 
-func _choose_product(pool: Array[String], rng: RandomNumberGenerator, price_overrides: Dictionary) -> String:
+func _choose_product(pool: Array[String], rng: RandomNumberGenerator, price_overrides: Dictionary, demand: Dictionary = {}) -> String:
 	var changed := false
 	for pid: String in pool:
-		if int(price_overrides.get(pid, data.product_price(pid))) != data.product_price(pid):
+		if int(price_overrides.get(pid, data.product_price(pid))) != data.product_price(pid) or demand.has(pid):
 			changed = true
 			break
 	if not changed:
@@ -95,7 +96,7 @@ func _choose_product(pool: Array[String], rng: RandomNumberGenerator, price_over
 	for pid: String in pool:
 		var base := float(data.product_price(pid))
 		var asking := maxf(1.0, float(price_overrides.get(pid, base)))
-		var weight := clampf(base / asking, 0.5, 2.0)
+		var weight := clampf(base / asking, 0.5, 2.0) * float(demand.get(pid, 1.0))
 		weights.append(weight)
 		total_weight += weight
 	var roll := rng.randf() * total_weight

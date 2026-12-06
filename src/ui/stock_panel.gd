@@ -95,7 +95,7 @@ static func _card_row() -> Array:
 func refresh() -> void:
 	if not visible:
 		return
-	var unlocked := state.data.products_unlocked_at(state.level)
+	var unlocked := state.available_products()
 	if unlocked != _choices.slice(1):
 		_rebuild_rows(unlocked)
 	_auto.set_pressed_no_signal(state.auto_supply)

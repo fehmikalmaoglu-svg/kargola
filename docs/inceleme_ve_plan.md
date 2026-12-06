@@ -42,7 +42,7 @@ sırası açıklaması, #7 araç kuyruğu, #8 üst bar/bildirim, #9 raf ürün �
   ortak sepet, sırayla paketleme, kayıtta korunur; `tests/test_batch.gd`). Sahnede elle görülmesi gerekiyor.
 - #15 ekonomi: ✅ 30 günlük ekonomi turu yapıldı (aşağıda "Ekonomi turu ölçümü"). Açık kalan: geç oyunda
   para harcanacak yer azlığı ve robotlardan sonra oyuncunun boşta kalması (içerik işi).
-- #29 pazarlama/reklam/ürün çıkarma: reklam planları var; "ürün çıkarma" tasarlanmadı.
+- #29 pazarlama/reklam/ürün çıkarma: reklam planları var; ✅ ürün çıkarma eklendi (aşağıda).
 - #30 genel oyun testi: otomatik kısmı tamam; baştan sona elle oynanış yapılmadı.
 
 ## Sıradaki plan
@@ -60,7 +60,7 @@ sırası açıklaması, #7 araç kuyruğu, #8 üst bar/bildirim, #9 raf ürün �
 5b. **Araştırma belgelerinden (`arastirma_acik_kaynak.md`):** ✅ kayıt atomik yazılıyor; ✅ test koşucusu ve
    CI `SCRIPT ERROR` görünce başarısız. Açık: model lisansları (`lisans_kaydi.md`, kullanıcı kaynağı bulmalı),
    ✅ kullanılmayan `lowpoly_objects_pack.glb` ve `phone/` silindi.
-6. **Kalan içerik:** #29 ürün çıkarma tasarımı, #25 diğer ürün modelleri, sürüm notu ve 0.5.0 kurulumu
+6. **Kalan içerik:** ✅ #29 ürün çıkarma, #25 diğer ürün modelleri, ✅ 0.5.0 kurulumu
    (imza için sertifika kararı ayrı).
 
 ## Ekonomi turu ölçümü (30 gün, tohum 1 2 3)
@@ -161,3 +161,19 @@ Bulgular:
   (iyi 97/92/98, ortalama 87/87/53). Kalan araştırmalar 30. günden sonrasına harcama yeri bırakıyor.
 - Etkiler küçük; Ar-Ge kendini 30 günde geri ödemiyor (bilinçli: kasa birikmesini emen kalıcı ilerleme).
 - 180 test (`tests/test_research.gd` 7 test); Ar-Ge sekmesi görüntüyle kontrol edildi.
+
+## Ürün çıkarma (#29)
+
+- Seviye 5'te Depo yönetimi → **Yeni ürün** sekmesi. Katalog dışı altı ürün (veride `"launch": true`):
+  Telefon Kılıfı, Ajanda, Termos (sv 5), Çizim Kalemi Seti, Yoga Matı (sv 6), Taşınabilir Şarj (sv 7).
+- Akış: **numune** (1–2,5 bin ₺) → ertesi sabah talep belli olur (düşük ×0,5 / orta ×1 / yüksek ×1,6; oyunun
+  tohumundan türetilir, rng kullanmaz) → **lansman** (3–7 bin ₺) → ürün sipariş havuzuna girer, ilk 3 gün talep
+  ×1,5 → oyuncu raf atar ve tedarik verir → kartta satış adedi ve günlük ortalama → tutmazsa **tasfiye**
+  (açık siparişte değilse; raf, mal kabul ve yoldaki stok maliyetin %50'sine satılır, yeniden lansman yapılabilir).
+- Yeni müşteri: rafı olan her satıştaki ürün sipariş sıklığını talep × %10 artırır (`launch_traffic`). İlk
+  denemede bu yoktu; ucuz yeni ürünler havuzu sulandırıp kazancı düşürüyordu (201 bin / 246 bin).
+- 30 günlük ölçüm (tohum 1–3, iyi oyuncu): ürün çıkarmaya 29–31 bin ₺, 4 lansman; kazanç 260–287 bin
+  (ürün çıkarmasız 241–251 bin), son kasa 22–25 bin (13–23 bin). Ortalama oyuncu 22–31 bin harcıyor, hedef
+  tutma değişmedi (87/87/48–55). Simülatör bayrağı `--no-launch`.
+- 187 test (`tests/test_product_launch.gd` 7 test); Yeni ürün sekmesi görüntüyle kontrol edildi (giriş metni
+  taşıyordu, satır kaydırma eklendi; aynısı Ar-Ge sekmesine de).

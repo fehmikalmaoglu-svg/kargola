@@ -31,7 +31,7 @@ static func piece_level(data: GameData, kind: String) -> int:
 static func unlocks_at(data: GameData, lvl: int) -> Dictionary:
 	var out := {"products": [], "carriers": [], "zones": [], "pieces": []}
 	for id in data.product_order:
-		if int(data.products[id]["level"]) == lvl:
+		if int(data.products[id]["level"]) == lvl and not data.is_launch_product(id):
 			out["products"].append(id)
 	for id in data.carrier_order:
 		if int(data.carriers[id]["level"]) == lvl:

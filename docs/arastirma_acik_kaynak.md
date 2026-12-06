@@ -127,7 +127,7 @@ simülasyonda yaklaşık %28 yol tasarrufu sağladı.
 | 5 | 11.11, bayram öncesi yığılma, bayramda kargo yok, okul açılışı | Orta–yüksek / düşük |
 | 6 | Hasarlı koli: kutu ve dolgu seçimi | Orta / düşük |
 | 7 | Dalga planı: kargo alımına göre robot önceliği | Orta / orta |
-| 8 | Ürün çıkarma (#29): numune → ilan/reklam → talep → tut ya da tasfiye et | Yüksek / yüksek |
+| 8 | ✅ Ürün çıkarma (#29): numune → ilan/reklam → talep → tut ya da tasfiye et | Yüksek / yüksek |
 | 9 | Kapıda ödeme (nadir): ek ücret, geç tahsilat, reddetme | Düşük–orta / düşük |
 
 2027 bayramları: Ramazan 9–11 Mart, Kurban 16–19 Mayıs

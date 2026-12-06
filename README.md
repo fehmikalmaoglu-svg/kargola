@@ -102,6 +102,8 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   düğmesi parayla onarır ya da bir çalışan **Teknisyen** rolüne alınır.
 - **Ar-Ge** (`src/core/research.gd`, seviye 6): Depo yönetimi → Ar-Ge sekmesinde üç dallı kalıcı araştırma
   ağacı (otomasyon, operasyon, müşteri). Bir anda tek araştırma; bedel başta ödenir, 2–4 gün sonra biter.
+- **Ürün çıkarma** (`src/core/product_launch.gd`, seviye 5): Yeni ürün sekmesinde katalog dışı ürüne numune al,
+  talebi gör, lansman yap; satmazsa tasfiye et.
 - Arayüz akışı doğrulaması: `godot --headless --path . --script res://tools/verify_ui.gd`
 
 ## Yeni oyuncu: profil ve öğretici
@@ -184,7 +186,8 @@ bir kısmını bilerek geciktiren yavaş oyuncuyu, `--ads[=plan]` reklam bitince
 (varsayılan `local_ad`), `--workers=N` parası yettikçe N çalışana kadar işe alan oyuncuyu oynatır
 (bot haftalık yükseltme teklifinden parası yetenini alır; `--no-upgrades` almaz; robot durumu %35'in altına
 inince parayla bakım yaptırır, `--technician` bunun yerine bir teknisyen tutar; Ar-Ge açılınca başlatılabilen en ucuz araştırmayı başlatır,
-`--no-research` başlatmaz);
+`--no-research` başlatmaz; ürün çıkarmada numune alır, talebi orta/yüksek olanın lansmanını yapar,
+`--no-launch` yapmaz);
 `--csv <yol>` gün satırlarını CSV olarak yazar. Giderlere maaş ve reklam da girer; "meşg" sütunu botun
 gün içinde meşgul olduğu oranı, takvimdeki kampanyalar notlarda görünür.
 Kayıt dosyalarına dokunmaz; `data/game_data.json`'daki değerleri değiştirip yeniden çalıştırarak karşılaştır.

@@ -69,6 +69,8 @@ var robot_condition: Dictionary[String, float] = {"picker": 1.0, "packer": 1.0}
 var research_done: Array[String] = []
 var research_active := ""
 var research_days_left := 0
+# Ürün çıkarma (ProductLaunch): ürün id -> {"stage", "days_left" | "live_day", "sold"}.
+var launches: Dictionary = {}
 var packing_upgrade_level := 0
 var workers: Array[Dictionary] = []
 var worker_candidates: Array[Dictionary] = []
@@ -298,7 +300,7 @@ func tick(minute: int) -> void:
 	var mod := minute % GameClock.MINUTES_PER_DAY
 	if minute >= next_order_at and open_order_count() < data.bal_int("max_open_orders"):
 		# Müşteri yalnızca depoda serbest stoğu olan ürünleri sipariş eder.
-		var o := generator.generate(rng, minute, level, true, free_stock(), campaign_product_prices())
+		var o := generator.generate(rng, minute, level, true, free_stock(), campaign_product_prices(), available_products(), ProductLaunch.weights(self))
 		if o == null:
 			next_order_at = minute + 10
 		else:
@@ -312,7 +314,7 @@ func tick(minute: int) -> void:
 			var campaign_factor := float(campaign.get("order_interval_factor", 1.0))
 			next_order_at = minute + maxi(1, roundi(generator.next_interval(rng)
 				* Reputation.interval_factor(data, stars) * campaign_factor * marketing_interval_factor()
-				* Upgrades.factor(self, Upgrades.SOCIAL_MEDIA)))
+				* Upgrades.factor(self, Upgrades.SOCIAL_MEDIA) / (1.0 + ProductLaunch.traffic(self))))
 	_advance_conveyor(minute)
 	_advance_supply(minute)
 	if auto_supply:
@@ -346,6 +348,7 @@ func start_next_day() -> void:
 	_reset_day()
 	Upgrades.on_day_start(self)
 	Research.on_day_start(self)
+	ProductLaunch.on_day_start(self)
 	rescue_if_stuck()
 
 
@@ -415,6 +418,13 @@ func start_advertising(plan_id: String) -> String:
 
 ## Gün sonunda kasa eksideyse işleyecek faiz.
 ## Günlük kira: depo büyüdükçe (seviye) artar.
+## Satılabilir ürünler: seviyeyle açılan katalog + lansmanı yapılmış ürünler.
+func available_products() -> Array[String]:
+	var out := data.products_unlocked_at(level)
+	out.append_array(ProductLaunch.live_products(self))
+	return out
+
+
 func rent_today() -> int:
 	var base := data.bal_int("rent_per_day") + data.bal_int("rent_per_level") * (level - 1)
 	return roundi(base * Research.factor(self, "rent"))   # yalın depo
@@ -434,7 +444,7 @@ func is_stuck() -> bool:
 		if int(free[pid]) > 0:
 			return false
 	var cheapest := -1
-	for pid in data.products_unlocked_at(level):
+	for pid in available_products():
 		var c := carton_price(pid)
 		if cheapest < 0 or c < cheapest:
 			cheapest = c
@@ -447,11 +457,11 @@ func rescue_if_stuck() -> bool:
 	if not is_stuck():
 		return false
 	var pids: Array[String] = []
-	for pid in data.products_unlocked_at(level):
+	for pid in available_products():
 		if not shelves_for(pid).is_empty():
 			pids.append(pid)
 	if pids.is_empty():
-		pids = data.products_unlocked_at(level)
+		pids = available_products()
 	pids.sort_custom(func(a: String, b: String) -> bool: return unit_cost(a) < unit_cost(b))
 	pids = pids.slice(0, data.bal_int("rescue_products"))
 	var units := data.bal_int("rescue_units")
@@ -1046,7 +1056,7 @@ func assign_shelf(shelf_id: int, pid: String) -> bool:
 			return false
 		s.product_id = ""
 		return true
-	if not pid in data.products_unlocked_at(level):
+	if not pid in available_products():
 		return false
 	return s.assign(pid)
 
@@ -1087,7 +1097,7 @@ func price_pressure_units(pid: String) -> int:
 
 ## Stok baskısına göre fiyat önerir; uygulayıp uygulamamak oyuncuya kalır.
 func recommended_product_price(pid: String) -> int:
-	if not data.products.has(pid) or not data.products_unlocked_at(level).has(pid):
+	if not data.products.has(pid) or not available_products().has(pid):
 		return product_price(pid) if data.products.has(pid) else 0
 	var base := data.product_price(pid)
 	var capacity := 0
@@ -1109,7 +1119,7 @@ func recommended_product_price(pid: String) -> int:
 
 ## Fiyatı katalog değerinin %50–200 aralığında, birim başına günceller.
 func set_product_price(pid: String, price: int) -> bool:
-	if not data.products.has(pid) or not data.products_unlocked_at(level).has(pid):
+	if not data.products.has(pid) or not available_products().has(pid):
 		return false
 	var base := data.product_price(pid)
 	var min_price := maxi(1, roundi(base * 0.5))
@@ -1125,7 +1135,7 @@ func order_supply(pid: String, cartons: int = 1) -> bool:
 
 ## Adetle tedarik: bedel anında ödenir, tır gecikmeyle gelir, adetler kolilere bölünür.
 func order_supply_units(pid: String, units: int) -> bool:
-	if units <= 0 or not pid in data.products_unlocked_at(level):
+	if units <= 0 or not pid in available_products():
 		return false
 	var cost := unit_cost(pid) * units
 	if money < cost:
@@ -1188,7 +1198,7 @@ func next_supply() -> Dictionary:
 ## bundan üretilir, böylece depoda olmayan ürün sipariş edilmez.
 func free_stock() -> Dictionary:
 	var free := {}
-	for pid: String in data.products_unlocked_at(level):
+	for pid: String in available_products():
 		# Rafı olmayan ürünün mal kabuldeki kolisi toplanamaz: müşteri o üründen sipariş vermez.
 		free[pid] = stock_of(pid) + (receiving_units(pid) if not shelves_for(pid).is_empty() else 0)
 	var demand := _open_demand_all()
@@ -1244,7 +1254,7 @@ func stock_units(pid: String) -> int:
 func _auto_supply() -> void:
 	var at := data.bal_int("auto_supply_at")   # stok + yoldaki bu sayıya inince (ya da altına) sipariş
 	var units := data.bal_int("auto_supply_units")
-	for pid: String in data.products_unlocked_at(level):
+	for pid: String in available_products():
 		if shelves_for(pid).is_empty():
 			continue
 		if stock_units(pid) + incoming_units(pid) > at:
@@ -1388,6 +1398,7 @@ func _deliver(o: Order, minute: int) -> int:
 	o.delivered_at = minute
 	money += paid
 	record_star(o, minute)
+	ProductLaunch.record_sale(self, o)
 	o.rating = Delivery.rating(o, minute)
 	recent.push_front({"code": o.display_code(), "recipient": o.recipient, "city": o.city,
 		"items": o.items.duplicate(), "carrier_id": o.carrier_id, "rating": o.rating})

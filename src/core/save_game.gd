@@ -60,7 +60,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"upgrades": gs.upgrades.duplicate(), "upgrade_offer": gs.upgrade_offer.duplicate(),
 		"upgrade_offer_day": gs.upgrade_offer_day,
 		"research_done": gs.research_done.duplicate(), "research_active": gs.research_active,
-		"research_days_left": gs.research_days_left,
+		"research_days_left": gs.research_days_left, "launches": gs.launches.duplicate(true),
 		"robot_energy": gs.robot_energy.duplicate(), "robot_condition": gs.robot_condition.duplicate(),
 		"packing_upgrade_level": gs.packing_upgrade_level,
 		"auto_supply": gs.auto_supply, "recent": gs.recent.duplicate(true), "day_seq": gs.day_seq,
@@ -449,6 +449,25 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 	if ractive != "" and not Research.info(data, ractive).is_empty() and not ractive in gs.research_done 			and _is_num(rleft) and int(rleft) > 0:
 		gs.research_active = ractive
 		gs.research_days_left = mini(int(rleft), maxi(1, int(Research.info(data, ractive).get("days", 1))))
+	# Ürün çıkarma (eski kayıtta yok): yalnız bilinen lansman ürünleri ve geçerli aşamalar.
+	var lch: Variant = d.get("launches", {})
+	if lch is Dictionary:
+		for pid: Variant in lch:
+			var e: Variant = lch[pid]
+			if not data.is_launch_product(str(pid)) or not e is Dictionary:
+				continue
+			var st := str(e.get("stage", ""))
+			match st:
+				ProductLaunch.SAMPLE:
+					var dl: Variant = e.get("days_left", 1)
+					gs.launches[str(pid)] = {"stage": st, "days_left": clampi(int(dl) if _is_num(dl) else 1, 1, 30)}
+				ProductLaunch.TESTED:
+					gs.launches[str(pid)] = {"stage": st}
+				ProductLaunch.LIVE:
+					var ld: Variant = e.get("live_day", 1)
+					var sold: Variant = e.get("sold", 0)
+					gs.launches[str(pid)] = {"stage": st, "live_day": int(ld) if _is_num(ld) else 1,
+						"sold": maxi(0, int(sold) if _is_num(sold) else 0)}
 	for worker: Dictionary in d.get("workers", []):
 		gs.workers.append(_load_worker(worker, true))
 	for candidate: Dictionary in d.get("candidates", []):

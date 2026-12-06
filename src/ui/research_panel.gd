@@ -28,7 +28,9 @@ func _init(game_state: GameState) -> void:
 	root.add_theme_constant_override("separation", 10)
 	scroll.add_child(root)
 	root.add_child(UiStyle.title("Araştırma ve geliştirme", 16))
-	root.add_child(UiStyle.label("Kalıcı iyileştirmeler. Bir anda tek araştırma yürür; bedel başta ödenir, araştırma birkaç gün sonra sabah biter. Her dal yukarıdan aşağı açılır.", 13, UiStyle.TEXT_DIM, true))
+	var intro := UiStyle.label("Kalıcı iyileştirmeler. Bir anda tek araştırma yürür; bedel başta ödenir, araştırma birkaç gün sonra sabah biter. Her dal yukarıdan aşağı açılır.", 13, UiStyle.TEXT_DIM, true)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(intro)
 	_status = UiStyle.label("", 13, UiStyle.BLUE, true)
 	root.add_child(_status)
 	_columns = HBoxContainer.new()
