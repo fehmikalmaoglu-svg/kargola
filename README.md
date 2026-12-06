@@ -40,10 +40,10 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   solda sipariş paneli, "Depo yönetimi" penceresinde Stok · Otomasyon · Raflar · Depo ve seviye sekmeleri,
   dişli altında kayıt ayarları.
 - **Yazı tipi:** Rubik (değişken ağırlık, `assets/fonts/Rubik.ttf`, SIL OFL 1.1 — `assets/fonts/OFL.txt`); arayüzde ve 3B yazılarda.
-- **Kenney modelleri** (CC0, `assets/kenney/*/License.txt`): otoparktaki arabalar ve koniler (Car Kit), bant üstündeki tarayıcı kapı
-  (Factory Kit; renk haritası nötr griye çekildi), ofis mobilyası (Furniture Kit). Boyutlar:
-  `tools/inspect_kenney.gd`.
-- **Raf ürün modelleri:** klavye, monitör ve kahve makinesi Kenney Furniture Pack ağlarını kullanır; model kaynağı, lisansı ve pivot/ölçek standardı `assets/models/model-manifest.json` ile `docs/art_direction_models.md` içinde.
+- **3B modeller** (`assets/models/design/`, 40 GLB, projeye ait — `assets/LICENSE-ASSETS.md`): Claude Design ile
+  proje için üretildi. Raf ürünleri, otoparktaki arabalar ve koniler, bant üstündeki tarayıcı kapı, ofis mobilyası,
+  malzeme rafı ve depo süsleri. Pivot/ölçek standardı ve kayıt `assets/models/model-manifest.json` ile
+  `docs/art_direction_models.md` içinde; boyutlar: `tools/inspect_models.gd`. Promptlar: `docs/claude_design_promptlari.md`.
 - **Dokular** (`assets/textures/`, kodla üretildi): firma logoları (martı, çınar yaprağı, kutu) —
   firma tabelasında, zeminde soluk büyük logo olarak ve kamyon kasası kaplamasında; cilalı beton zemin.
 - **Raf ürünleri okunurluk ölçeğinde:** her ürün rafın bir bölmesini dolduracak boyuta getirilir

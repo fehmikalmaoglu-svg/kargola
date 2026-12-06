@@ -238,3 +238,18 @@ Gerçek sahnede, pencereli çalıştırıp ekran görüntüleriyle bakıldı (6 
 - Artık bütün ürünler model dosyasıyla görünüyor (kodla çizim yalnızca dosya yüklenemezse yedek). Model testi 20
   ürünün raf sınırına sığdığını denetliyor; raflar ve depo süsleri oyunda görüntüyle kontrol edildi (191 test).
 - Kullanılmadı: "Low poly book by Anastasiia Ku" (lisansı belirtilmemiş).
+
+## Bütün modeller projeye ait (#25 sonu)
+
+- Kullanıcının isteği: oyundaki her varlık bize ait olsun, ileride yayınlanabilsin. Claude Design ile 22 model daha
+  üretildi (promptlar `docs/claude_design_promptlari.md`): malzeme rafı, tarayıcı kapı, trafik konisi, 7 araba,
+  ofis masası, sandalye, dolap, saksı, monitör, klavye, kahve makinesi, defter, masa lambası, yastık, hoparlör,
+  sırt çantası. Hepsi `assets/models/design/` altında (toplam 40 GLB, 96–752 üçgen).
+- `Props.kenney` ve `Props.furniture` yerine `Props.design(ad, boyut, dönüş)`; arabalar 180° çevrildi (yeni
+  modellerin önü -z). `assets/kenney/`, `assets/models/cc0/`, `assets/models/shelves_double/` ve
+  `tools/inspect_kenney.gd` silindi. Üçüncü taraf olarak yalnızca Rubik yazı tipi (OFL) ve Godot (MIT) kaldı.
+- El arabası ve ikinci yangın tüpü tarayıcı kapının içine giriyordu; batı duvarına, varillerin yanına taşındı.
+- Lisans: `assets/LICENSE-ASSETS.md` (tüm hakları saklıdır); Lisanslar ekranı buna göre güncellendi.
+- Aynı 22 modelin dokulu sürümü geldi (geometri aynı; gömülü PNG, en çok 512 px, dokulu her parçada UV var) ve
+  düz renkli sürümlerin yerine geçti: cam yansıması, ekran arayüzü, ahşap ve kumaş dokusu.
+- Otopark, ofis, tarayıcı kapı, malzeme rafı ve koniler oyunda görüntüyle kontrol edildi; 191 test geçti.

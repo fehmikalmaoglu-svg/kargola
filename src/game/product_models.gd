@@ -7,11 +7,11 @@ extends RefCounted
 
 ## ürün id -> {"path", "mesh" (yalnızca bu ağ; boşsa hepsi), "size" (en büyük boyut, m), "rot" (y derecesi)}
 const MODELS := {
-	"notebook": {"path": "res://assets/kenney/furniture_kit/books.glb", "mesh": "", "size": 0.24, "rot": 0.0},
-	"lamp": {"path": "res://assets/kenney/furniture_kit/lampSquareTable.glb", "mesh": "", "size": 0.4, "rot": 0.0},
-	"pillow": {"path": "res://assets/kenney/furniture_kit/pillow.glb", "mesh": "", "size": 0.36, "rot": 0.0},
-	"speaker": {"path": "res://assets/kenney/furniture_kit/speakerSmall.glb", "mesh": "", "size": 0.2, "rot": 0.0},
-	"backpack": {"path": "res://assets/models/cc0/backpack_quaternius.glb", "mesh": "", "size": 0.36, "rot": 0.0},
+	"notebook": {"path": "res://assets/models/design/notebook.glb", "mesh": "", "size": 0.24, "rot": 0.0},
+	"lamp": {"path": "res://assets/models/design/lamp.glb", "mesh": "", "size": 0.4, "rot": 0.0},
+	"pillow": {"path": "res://assets/models/design/pillow.glb", "mesh": "", "size": 0.36, "rot": 0.0},
+	"speaker": {"path": "res://assets/models/design/speaker.glb", "mesh": "", "size": 0.2, "rot": 0.0},
+	"backpack": {"path": "res://assets/models/design/backpack.glb", "mesh": "", "size": 0.36, "rot": 0.0},
 	# Claude Design ile proje için üretilenler (assets/models/design, docs/lisans_kaydi.md)
 	"planner": {"path": "res://assets/models/design/planner.glb", "mesh": "", "size": 0.3, "rot": 0.0},
 	"smartwatch": {"path": "res://assets/models/design/smartwatch.glb", "mesh": "", "size": 0.3, "rot": 0.0},
@@ -28,9 +28,9 @@ const MODELS := {
 	"phone_case": {"path": "res://assets/models/design/phone_case.glb", "mesh": "", "size": 0.3, "rot": 0.0},
 	"thermos": {"path": "res://assets/models/design/thermos.glb", "mesh": "", "size": 0.3, "rot": 0.0},
 	"yoga_mat": {"path": "res://assets/models/design/yoga_mat.glb", "mesh": "", "size": 0.3, "rot": 0.0},
-	"keyboard": {"path": "res://assets/kenney/furniture/computerKeyboard.obj", "mesh": "", "size": 0.4, "rot": 0.0},
-	"monitor": {"path": "res://assets/kenney/furniture/computerScreen.obj", "mesh": "", "size": 0.4, "rot": 0.0},
-	"coffee_machine": {"path": "res://assets/kenney/furniture/kitchenCoffeeMachine.obj", "mesh": "", "size": 0.4, "rot": 0.0},
+	"keyboard": {"path": "res://assets/models/design/keyboard.glb", "mesh": "", "size": 0.4, "rot": 0.0},
+	"monitor": {"path": "res://assets/models/design/monitor.glb", "mesh": "", "size": 0.4, "rot": 0.0},
+	"coffee_machine": {"path": "res://assets/models/design/coffee_machine.glb", "mesh": "", "size": 0.4, "rot": 0.0},
 }
 const CATEGORY_COLORS := {
 	"electronics": Color("#4f7cac"),

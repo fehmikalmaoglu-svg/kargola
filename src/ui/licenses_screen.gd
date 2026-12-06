@@ -52,9 +52,7 @@ static func build_text() -> String:
 	parts.append("OYUNDA KULLANILANLAR\n\n"
 			+ "Godot Engine — MIT lisansı\n"
 			+ "Rubik yazı tipi — SIL Open Font License 1.1\n"
-			+ "Car Kit, Factory Kit, Furniture Pack, Furniture Kit — Kenney (www.kenney.nl), CC0
-"
-			+ "Backpack — Quaternius (quaternius.com), CC0")
+			+ "3B modeller, sesler, müzik, dokular ve logolar — Kargola, tüm hakları saklıdır")
 	parts.append("GODOT ENGINE\n\n" + Engine.get_license_text().strip_edges())
 	parts.append("RUBIK YAZI TİPİ\n\n" + FileAccess.get_file_as_string(FONT_LICENSE).strip_edges())
 

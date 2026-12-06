@@ -299,18 +299,18 @@ func _build_interior() -> void:
 	for i in 4:
 		Props.box(_outside, Vector3(0.45, 1.8, 0.5), Color("#3D5A80").darkened(i * 0.04), Vector3(0.26, 0.9, 0.6 + i * 0.52))
 		Props.box(_outside, Vector3(0.02, 0.1, 0.06), Color("#C9CED6"), Vector3(0.5, 1.0, 0.6 + i * 0.52))
-	# Yangın tüpleri (model): batı duvarında ve mal kabulün yanında
-	for spot: Array in [[Vector3(0.2, 0, 3.0), 90.0], [Vector3(12.0, 0, 12.1), 0.0]]:
+	# Yangın tüpleri (model): batı duvarında, dolapların ve el arabasının yanında
+	for spot: Array in [[Vector3(0.2, 0, 3.0), 90.0], [Vector3(0.2, 0, 8.75), 90.0]]:
 		var ext := ProductModels.load_fit("res://assets/models/design/fire_extinguisher.glb", 0.6)
 		if ext != null:
 			ext.position = spot[0]
 			ext.rotation_degrees.y = spot[1]
 			_outside.add_child(ext)
 	# Malzeme rafı (model): batı duvarında, dolapların yanında
-	var supplies := ProductModels.load_fit("res://assets/models/shelves_double/scene.gltf", 2.0)
+	var supplies := ProductModels.load_fit("res://assets/models/design/supply_shelf.glb", 2.0)
 	if supplies != null:
 		supplies.position = Vector3(0.28, 0, 5.0)
-		supplies.rotation_degrees.y = 90.0
+		supplies.rotation_degrees.y = -90.0   # önü (-z) salona, doğuya bakar
 		_outside.add_child(supplies)
 	var barrels: Array[Color] = [Color("#2F6FD6"), Color("#2E8B57"), Color("#2F6FD6")]
 	for i in 3:
@@ -328,11 +328,11 @@ func _build_interior() -> void:
 			Props.box(_outside, Vector3(1.2, 0.12, 0.9), Props.WOOD_DARK, base + Vector3(0, 0.06 + k * 0.14, 0))
 		for k in int(spec[2]):
 			Props.carton(_outside, Vector3(0.5, 0.4, 0.4), base + Vector3(-0.28 + (k % 2) * 0.56, 0.12 + n * 0.14 + (k / 2) * 0.4, 0))
-	# Tedarik alanı yanında el arabası (model)
+	# Batı duvarında, varillerin yanında el arabası (model)
 	var truck := ProductModels.load_fit("res://assets/models/design/hand_truck.glb", 1.25)
 	if truck != null:
-		truck.position = Vector3(11.8, 0, 12.2)
-		truck.rotation_degrees.y = -60.0
+		truck.position = Vector3(0.4, 0, 8.2)
+		truck.rotation_degrees.y = 70.0
 		_outside.add_child(truck)
 	# Yaya yolu: masanın önü boyunca sarı kesikli çizgi
 	for i in 14:
@@ -350,13 +350,13 @@ func _build_interior() -> void:
 
 # --- Lambalar --------------------------------------------------------------------------
 
-## Kenney modelleri: bant üstünde barkod tarayıcı kapı, kamyon sahasında trafik konileri.
+## Bant üstünde barkod tarayıcı kapı, kamyon sahasında trafik konileri (assets/models/design).
 func _build_details() -> void:
-	var scan := Props.kenney("factory/scanner-high.glb", 1.0)
+	var scan := Props.design("scanner_gate", 1.77, 90.0)
 	scan.position = Vector3(11.5, 0, 11.5)
 	_outside.add_child(scan)
 	for spot: Vector3 in [Vector3(23.4, 0, 13.6), Vector3(24.2, 0, 13.6), Vector3(31.0, 0, -2.2), Vector3(31.0, 0, 14.2)]:
-		var cone := Props.kenney("car/cone.glb", 0.9)
+		var cone := Props.design("traffic_cone", 0.54)
 		cone.position = spot
 		_outside.add_child(cone)
 
@@ -486,7 +486,7 @@ func _build_lots() -> void:
 		sign.add_child(l)
 		_lots.add_child(sign)
 		for k in 3:
-			var cone := Props.kenney("car/cone.glb", 0.7)
+			var cone := Props.design("traffic_cone", 0.42)
 			cone.position = Vector3(plot.position.x + 1.5 + k * 1.2, 0, plot.end.y - 0.8)
 			_lots.add_child(cone)
 	Props.bake(_lots)

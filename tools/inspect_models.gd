@@ -4,7 +4,11 @@ extends SceneTree
 
 
 func _initialize() -> void:
-	for f in ["shelves_double/scene.gltf"]:
+	var files: Array[String] = []
+	for f in DirAccess.get_files_at("res://assets/models/design/"):
+		if f.ends_with(".glb"):
+			files.append("design/" + f)
+	for f in files:
 		var ps: PackedScene = load("res://assets/models/" + f)
 		if ps == null:
 			print("!! yüklenemedi ", f)

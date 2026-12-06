@@ -121,34 +121,14 @@ static func text_width(l: Label3D) -> float:
 	return f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x * l.pixel_size
 
 
-## Kenney paketinden model (assets/kenney/<rel>), `k` ölçeğinde. Dosya yoksa boş düğüm.
-static func kenney(rel: String, k := 1.0) -> Node3D:
+## Projeye ait model (assets/models/design/<ad>.glb): taban ortası y=0, en büyük boyutu `size` m,
+## `rot` derece döndürülür. Modellerin önü -z'dir. Dosya yoksa boş düğüm.
+static func design(name: String, size: float, rot := 0.0) -> Node3D:
 	var holder := Node3D.new()
-	var ps := load("res://assets/kenney/" + rel) as PackedScene
-	if ps != null:
-		var n := ps.instantiate() as Node3D
-		n.scale = Vector3.ONE * k
+	var n := ProductModels.load_fit("res://assets/models/design/%s.glb" % name, size)
+	if n != null:
+		n.rotation_degrees.y = rot
 		holder.add_child(n)
-	return holder
-
-
-## Kenney Furniture Kit modeli (OBJ, assets/kenney/furniture/<ad>.obj). Önü -z'dir; taban ortası
-## y=0'a oturtulur, `k` ile ölçeklenir, `rot` derece döndürülür.
-static func furniture(name: String, k: float, rot := 0.0) -> Node3D:
-	var holder := Node3D.new()
-	var mesh := load("res://assets/kenney/furniture/%s.obj" % name) as Mesh
-	if mesh == null:
-		return holder
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	var b := mesh.get_aabb()
-	var c := b.get_center()
-	mi.scale = Vector3.ONE * k
-	mi.position = -Vector3(c.x, b.position.y, c.z) * k
-	var turn := Node3D.new()
-	turn.rotation_degrees.y = rot
-	turn.add_child(mi)
-	holder.add_child(turn)
 	return holder
 
 
@@ -555,31 +535,31 @@ static func office() -> Node3D:
 	box(root, Vector3(0.32, 0.9, 0.32), Color("#ECECEC"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.35))
 	cyl(root, 0.14, 0.4, Color("#8FC6F0"), Vector3(w * 0.5 - 0.35, 1.1, -d * 0.5 + 0.35), 10)
 	var out := bake(root)
-	# Masalar, ekranlar (kameraya, güneye bakar), klavyeler, sandalyeler: Kenney Furniture Kit
+	# Masalar, ekranlar (kameraya, güneye bakar), klavyeler, sandalyeler (assets/models/design)
 	for i in 2:
 		var dx := -0.9 + i * 1.6
 		var dz := -0.6
-		var desk := furniture("desk", 0.18, 180.0)
+		var desk := design("office_desk", 1.32, 180.0)
 		desk.position = Vector3(dx, 0.05, dz)
 		out.add_child(desk)
-		var scr := furniture("computerScreen", 0.13, 180.0)
+		var scr := design("monitor", 0.5, 180.0)
 		scr.position = Vector3(dx, 0.74, dz - 0.12)
 		out.add_child(scr)
-		var kb := furniture("computerKeyboard", 0.13, 180.0)
+		var kb := design("keyboard", 0.37, 180.0)
 		kb.position = Vector3(dx, 0.74, dz + 0.12)
 		out.add_child(kb)
-		var chair := furniture("chairDesk", 0.17, 15.0 - i * 30.0)
+		var chair := design("office_chair", 1.0, 15.0 - i * 30.0)
 		chair.position = Vector3(dx, 0.05, dz + 0.7)
 		out.add_child(chair)
 	# Batı duvarında dolaplar (önleri ofise bakar), köşede saksı bitkisi, kahve makinesi
 	for i in 2:
-		var bc := furniture("bookcaseClosedDoors", 0.17, -90.0)
+		var bc := design("cabinet", 1.45, -90.0)
 		bc.position = Vector3(-w * 0.5 + 0.28, 0.05, 0.25 + i * 0.72)
 		out.add_child(bc)
-	var plant := furniture("pottedPlant", 0.17)
+	var plant := design("potted_plant", 1.1)
 	plant.position = Vector3(w * 0.5 - 0.4, 0.05, d * 0.5 - 0.4)
 	out.add_child(plant)
-	var coffee := furniture("kitchenCoffeeMachine", 0.17, 180.0)
+	var coffee := design("coffee_machine", 0.4, 180.0)
 	coffee.position = Vector3(w * 0.5 - 0.35, 0.95, -d * 0.5 + 0.9)
 	out.add_child(coffee)
 	box(out, Vector3(0.4, 0.9, 0.4), Color("#E9E4DA"), Vector3(w * 0.5 - 0.35, 0.45, -d * 0.5 + 0.9))
@@ -759,12 +739,12 @@ static func truck(col: Color, title: String, cid: String = "") -> Node3D:
 	return out
 
 
-## Park etmiş araba (Kenney Car Kit; burnu +z). i: model çeşidi.
-const CAR_MODELS := ["sedan.glb", "suv.glb", "hatchback-sports.glb", "van.glb", "taxi.glb", "suv-luxury.glb", "sedan-sports.glb"]
+## Park etmiş araba (assets/models/design; burnu +z'ye çevrilir). i: model çeşidi.
+const CAR_MODELS := ["car_sedan", "car_suv", "car_hatchback", "car_van", "car_taxi", "car_suv_luxury", "car_sport"]
 
 
 static func car(i: int) -> Node3D:
-	return kenney("car/" + CAR_MODELS[i % CAR_MODELS.size()], 0.9)
+	return design(CAR_MODELS[i % CAR_MODELS.size()], 2.5, 180.0)
 
 
 ## Alçak poligonlu ağaç; v: 0..1 çeşit.
