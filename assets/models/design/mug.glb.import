@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dmj12d1to66fe"
-path="res://.godot/imported/cafe_cup.glb-b2d0fb66806b903afc27ea77d605ec45.scn"
+uid="uid://4cu3nhwkbe2s"
+path="res://.godot/imported/mug.glb-fc3c77ae49af7fdc457c099f0d0add07.scn"
 
 [deps]
 
-source_file="res://assets/models/cafe_cup.glb"
-dest_files=["res://.godot/imported/cafe_cup.glb-b2d0fb66806b903afc27ea77d605ec45.scn"]
+source_file="res://assets/models/design/mug.glb"
+dest_files=["res://.godot/imported/mug.glb-fc3c77ae49af7fdc457c099f0d0add07.scn"]
 
 [params]
 

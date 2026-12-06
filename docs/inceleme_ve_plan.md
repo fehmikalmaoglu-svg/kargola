@@ -226,3 +226,15 @@ Gerçek sahnede, pencereli çalıştırıp ekran görüntüleriyle bakıldı (6 
 - Hâlâ elle bakılmalı (oyun hissi): çoklu tıklama kuyruğu, kamyonun tünelden çıkışı, ses dengesi, düşük kalite
   ayarında kare hızı, uzun oturumda (birkaç gün) akıcılık.
 
+## Claude Design ürün modelleri (#25 devamı)
+
+- Kullanıcı Claude Design ile 18 GLB üretti (low-poly, 84–432 üçgen, Three.js dışa aktarımı). Hepsi
+  `assets/models/design/` altında ürün kimliğiyle: 13 kodla çizilen ürün (şarj aleti, akıllı saat, powerbank,
+  telefon kılıfı, havlu, su ısıtıcı, termos, yoga matı, kalem seti, boya seti, masa düzenleyici, ajanda, çizim
+  kalemi seti) + kupa ve kulaklık (eski lisansı bilinmeyen modellerin yerine) + depo süsleri yangın tüpü, koli
+  yığını, el arabası.
+- Kaynağı bilinmeyen `cafe_cup`, `headphones`, `fire_extinguisher`, `free_pack_boxes`, `hand_truck` dosyaları
+  silindi; bilinmeyen lisanslı tek dosya `shelves_double/` (malzeme rafı) kaldı.
+- Artık bütün ürünler model dosyasıyla görünüyor (kodla çizim yalnızca dosya yüklenemezse yedek). Model testi 20
+  ürünün raf sınırına sığdığını denetliyor; raflar ve depo süsleri oyunda görüntüyle kontrol edildi (191 test).
+- Kullanılmadı: "Low poly book by Anastasiia Ku" (lisansı belirtilmemiş).

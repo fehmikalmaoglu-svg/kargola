@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://coua660tvbo8f"
-path="res://.godot/imported/headphones.glb-71f94e9a00eefad212a7c74ae2ef76bb.scn"
+uid="uid://enirbla18gyw"
+path="res://.godot/imported/pen_set.glb-e330f4734ba6eb424732faface10f99a.scn"
 
 [deps]
 
-source_file="res://assets/models/headphones.glb"
-dest_files=["res://.godot/imported/headphones.glb-71f94e9a00eefad212a7c74ae2ef76bb.scn"]
+source_file="res://assets/models/design/pen_set.glb"
+dest_files=["res://.godot/imported/pen_set.glb-e330f4734ba6eb424732faface10f99a.scn"]
 
 [params]
 

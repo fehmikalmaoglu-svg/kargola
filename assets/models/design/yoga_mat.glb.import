@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c7nxo7cfiug85"
-path="res://.godot/imported/fire_extinguisher.glb-e9676ebdf8b63ea9fa301c927fe40364.scn"
+uid="uid://vjt46ye1iwyr"
+path="res://.godot/imported/yoga_mat.glb-41e4cd200fba4b549053281e773f998e.scn"
 
 [deps]
 
-source_file="res://assets/models/fire_extinguisher.glb"
-dest_files=["res://.godot/imported/fire_extinguisher.glb-e9676ebdf8b63ea9fa301c927fe40364.scn"]
+source_file="res://assets/models/design/yoga_mat.glb"
+dest_files=["res://.godot/imported/yoga_mat.glb-41e4cd200fba4b549053281e773f998e.scn"]
 
 [params]
 

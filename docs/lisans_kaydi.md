@@ -17,18 +17,18 @@ el arabası dokusu `a8ecc0f`).
 
 | # | Dosya | Oyunda | Dosyanın içindeki ipucu | Sayfa URL | Yazar | Lisans | İndirme tarihi | Durum |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `fire_extinguisher.glb` + `_0/_1/_2` dokuları | Yangın tüpü | Üretici `fab-model-conversion`; `fire_extinguisher.fbx`, `Fire_Extinguisher_geo` | — | — | — | — | ❓ |
-| 2 | `free_pack_boxes.glb` + `_0.jpg` | Koliler | Üretici `fab-model-conversion`; `SM_Boxes_01…10`, malzeme `Boxesz_M` | — | — | — | — | ❓ |
-| 3 | `hand_truck.glb` + `hand_truck_basecolor.png` | El arabası | Üretici `fab-model-conversion`; kök düğüm `Sketchfab_model`, `Hand_Truck.obj` | — | — | — | — | ❓ |
+| 1 | ~~`fire_extinguisher.glb` + dokular~~ | **Silindi** (6 Ara 2026; yerine Claude Design modeli `assets/models/design/fire_extinguisher.glb`) | Üretici `fab-model-conversion`; `fire_extinguisher.fbx`, `Fire_Extinguisher_geo` | — | — | — | — | ❓ |
+| 2 | ~~`free_pack_boxes.glb` + `_0.jpg`~~ | **Silindi** (6 Ara 2026; yerine Claude Design modeli `assets/models/design/carton_stack.glb`) | Üretici `fab-model-conversion`; `SM_Boxes_01…10`, malzeme `Boxesz_M` | — | — | — | — | ❓ |
+| 3 | ~~`hand_truck.glb` + doku~~ | **Silindi** (6 Ara 2026; yerine Claude Design modeli `assets/models/design/hand_truck.glb`) | Üretici `fab-model-conversion`; kök düğüm `Sketchfab_model`, `Hand_Truck.obj` | — | — | — | — | ❓ |
 | 4 | `shelves_double/` (gltf, bin, doku) | Malzeme rafı | Üretici `fab-model-conversion`; `Shelves_Double.obj` | — | — | — | — | ❓ |
 | 5 | ~~`lowpoly_objects_pack.glb` + `_0.png`~~ | **Silindi** (4 Ara 2026, kullanılmıyordu) | Üretici `fab-model-conversion`; `Sketchfab_model`, tek ağ `baby_rake` | — | — | — | — | — |
 | 6 | ~~`books_lowpoly.glb`~~ | **Silindi** (6 Ara 2026; yerine Kenney Furniture Kit `books.glb`, CC0) | Blender dışa aktarımı; `BOOKS_01`, `BOOKS_02`, malzeme `livre page` | — | — | — | — | ❓ |
-| 7 | `cafe_cup.glb` | Kupa | Blender dışa aktarımı; `Cozy Cup`, `Lowpoly Cup` | — | — | — | — | ❓ |
-| 8 | `headphones.glb` + doku | Kulaklık | Blender dışa aktarımı; `Headband`, `HeadphoneTexture(128)` | — | — | — | — | ❓ |
+| 7 | ~~`cafe_cup.glb`~~ | **Silindi** (6 Ara 2026; yerine Claude Design modeli `assets/models/design/mug.glb`) | Blender dışa aktarımı; `Cozy Cup`, `Lowpoly Cup` | — | — | — | — | ❓ |
+| 8 | ~~`headphones.glb` + doku~~ | **Silindi** (6 Ara 2026; yerine Claude Design modeli `assets/models/design/earbuds.glb`) | Blender dışa aktarımı; `Headband`, `HeadphoneTexture(128)` | — | — | — | — | ❓ |
 | 9 | ~~`phone/` (`Phone01.fbx`, `image00.png`)~~ | **Silindi** (4 Ara 2026, kullanılmıyordu) | FBX içindeki yol: `…\Chilong\Desktop\PhoneProp\Phone.blend` | — | — | — | — | — |
 
 5 ve 9 kullanılmadığı için çalışma ağacından silindi; oyun paketine artık girmezler. Git geçmişinde ve
-herkese açık depodaki eski commit'lerde durmaya devam ederler. Defter modeli de 6 Ara 2026'da CC0 Kenney modeliyle değiştirildi; kalan 6 modelin kaynağı hâlâ bulunmalı.
+herkese açık depodaki eski commit'lerde durmaya devam ederler. 6 Ara 2026: defter Kenney (CC0), yangın tüpü, koliler, el arabası, kupa ve kulaklık Claude Design modelleriyle değiştirildi ve eski dosyalar silindi. Kaynağı bilinmeyen tek model kaldı: `shelves_double/` (malzeme rafı).
 
 ### Sayfayı bulunca bakılacaklar
 
@@ -73,6 +73,7 @@ lisanslı ham dosya herkese açık depoda risklidir. Ayrıntı: araştırma belg
 | Sesler ve müzik | `assets/sounds/` | README: kodla sentezlendi. Üretim betiği `tools/` içinde görülmedi |
 | Dokular ve firma logoları | `assets/textures/` | README: kodla üretildi. Üretim betiği `tools/` içinde görülmedi |
 | Kargola logosu ve simgesi | `assets/logo/`, `installer/kargola.ico` | README: Claude Design'da tasarlandı |
+| Ürün ve depo süsü modelleri (18 GLB) | `assets/models/design/` | Kullanıcı Claude Design ile proje için üretti (6 Ara 2026); parça tablosu bu konuşmada verildi |
 
 ## 4. Oyunla birlikte dağıtılan metinler
 

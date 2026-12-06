@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b47l2fsdaiv5a"
-path="res://.godot/imported/free_pack_boxes.glb-4066d2a6afe94e7fcf4f117ef2419694.scn"
+uid="uid://dimuche7d1sca"
+path="res://.godot/imported/earbuds.glb-f5bff9783d40ac62c4cff8a895f51a64.scn"
 
 [deps]
 
-source_file="res://assets/models/free_pack_boxes.glb"
-dest_files=["res://.godot/imported/free_pack_boxes.glb-4066d2a6afe94e7fcf4f117ef2419694.scn"]
+source_file="res://assets/models/design/earbuds.glb"
+dest_files=["res://.godot/imported/earbuds.glb-f5bff9783d40ac62c4cff8a895f51a64.scn"]
 
 [params]
 

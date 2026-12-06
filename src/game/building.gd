@@ -301,7 +301,7 @@ func _build_interior() -> void:
 		Props.box(_outside, Vector3(0.02, 0.1, 0.06), Color("#C9CED6"), Vector3(0.5, 1.0, 0.6 + i * 0.52))
 	# Yangın tüpleri (model): batı duvarında ve mal kabulün yanında
 	for spot: Array in [[Vector3(0.2, 0, 3.0), 90.0], [Vector3(12.0, 0, 12.1), 0.0]]:
-		var ext := ProductModels.load_fit("res://assets/models/fire_extinguisher.glb", 0.6)
+		var ext := ProductModels.load_fit("res://assets/models/design/fire_extinguisher.glb", 0.6)
 		if ext != null:
 			ext.position = spot[0]
 			ext.rotation_degrees.y = spot[1]
@@ -317,7 +317,7 @@ func _build_interior() -> void:
 		Props.cyl(_outside, 0.24, 0.8, barrels[i], Vector3(0.35, 0.4, 6.6 + i * 0.52), 12)
 	# Palet yığınları ve koliler
 	for spot: Vector3 in [Vector3(2.2, 0.72, 0.6)]:
-		var boxes := ProductModels.load_fit("res://assets/models/free_pack_boxes.glb", 1.15)
+		var boxes := ProductModels.load_fit("res://assets/models/design/carton_stack.glb", 1.15)
 		if boxes != null:
 			boxes.position = spot
 			_outside.add_child(boxes)
@@ -329,7 +329,7 @@ func _build_interior() -> void:
 		for k in int(spec[2]):
 			Props.carton(_outside, Vector3(0.5, 0.4, 0.4), base + Vector3(-0.28 + (k % 2) * 0.56, 0.12 + n * 0.14 + (k / 2) * 0.4, 0))
 	# Tedarik alanı yanında el arabası (model)
-	var truck := ProductModels.load_fit("res://assets/models/hand_truck.glb", 1.25, "", "res://assets/models/hand_truck_basecolor.png")
+	var truck := ProductModels.load_fit("res://assets/models/design/hand_truck.glb", 1.25)
 	if truck != null:
 		truck.position = Vector3(11.8, 0, 12.2)
 		truck.rotation_degrees.y = -60.0

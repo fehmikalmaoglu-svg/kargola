@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://baukkfq3jm47g"
-path="res://.godot/imported/hand_truck.glb-deae50569b3fbb1ebb1f779aa1494c55.scn"
+uid="uid://b0pd1cbywph80"
+path="res://.godot/imported/kettle.glb-0732977525bf58723ecc4ba2d7108e98.scn"
 
 [deps]
 
-source_file="res://assets/models/hand_truck.glb"
-dest_files=["res://.godot/imported/hand_truck.glb-deae50569b3fbb1ebb1f779aa1494c55.scn"]
+source_file="res://assets/models/design/kettle.glb"
+dest_files=["res://.godot/imported/kettle.glb-0732977525bf58723ecc4ba2d7108e98.scn"]
 
 [params]
 

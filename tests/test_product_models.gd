@@ -4,7 +4,7 @@ var data := GameData.load_default()
 
 func test_kenney_products_load_inside_display_bounds() -> bool:
 	ProductModels.clear()
-	for pid: String in ["keyboard", "monitor", "coffee_machine", "notebook", "lamp", "pillow", "speaker", "backpack"]:
+	for pid: String in ["keyboard", "monitor", "coffee_machine", "notebook", "lamp", "pillow", "speaker", "backpack", "planner", "smartwatch", "paint_kit", "art_markers", "towel", "earbuds", "pen_set", "mug", "desk_organizer", "power_bank", "charger", "kettle", "phone_case", "thermos", "yoga_mat"]:
 		assert_true(ProductModels.has_model(pid), "%s ürün modeli tanımlı" % pid)
 		var model := ProductModels.make(data, pid)
 		var bounds := ProductModels.aabb_of(model)
