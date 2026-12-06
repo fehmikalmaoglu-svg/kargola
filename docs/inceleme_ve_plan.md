@@ -192,3 +192,16 @@ Bulgular:
   kuruyor; kazanç 244–273 bin (önce 260–287 bin), seviye 10 yine 24. gün, hedef tutma değişmedi. Son kasa
   7–26 bin (kendi kargosunu geç kuran tohumda düşük).
 - 190 test; sahne denetimleri 0 SCRIPT ERROR; dış görünüm, tedarik kamyonu ve yeni sekme görüntüyle kontrol edildi.
+
+## Ürün modelleri (#25)
+
+- Kullanıcının indirdiği CC0 dosyalardan beş ürün gerçek modele geçti: Defter (Kenney Furniture Kit `books`),
+  Masa Lambası (`lampSquareTable`), Yastık (`pillow`), Bluetooth Hoparlör (`speakerSmall`), Okul Çantası
+  (Quaternius Backpack). Dosyalar `assets/kenney/furniture_kit/` ve `assets/models/cc0/`.
+- Lisansı bilinmeyen `books_lowpoly.glb` silindi (bilinmeyen model sayısı 7 → 6). Lisanslar ekranına Kenney
+  Furniture Kit ve Quaternius eklendi; `model-manifest.json` ve `lisans_kaydi.md` güncellendi.
+- Kullanılmayanlar: "Kettle" dosyası bir demlik (su ısıtıcı değil), su ısıtıcı kodla çizimde kaldı; Drone
+  modeli bir ürüne karşılık gelmiyor ve lisansı yazmıyor, projeye alınmadı.
+- Kalan 13 ürün (şarj aleti, kalem seti, havlu, boya seti, su ısıtıcı, masa düzenleyici, akıllı saat ve
+  yeni ürünler) kodla çizilmiş; uygun CC0 model bulunursa `ProductModels.MODELS`'e eklenir.
+- 190 test (model testi beş yeni ürünün raf sınırını da denetliyor); raflar görüntüyle kontrol edildi.

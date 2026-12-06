@@ -1,7 +1,10 @@
 {
   "schema_version": 1,
   "coordinate_system": "Godot Y-up, metre; raf önü +Z",
-  "display_bounds_m": { "max_width": 0.33, "max_height": 0.46 },
+  "display_bounds_m": {
+    "max_width": 0.33,
+    "max_height": 0.46
+  },
   "assets": [
     {
       "id": "keyboard",
@@ -44,6 +47,76 @@
       "license": "CC0-1.0; assets/kenney/furniture/License.txt",
       "technical_checks_passed": true,
       "visual_review": "oyun içi çözünürlük kontrolü bekliyor"
+    },
+    {
+      "id": "notebook",
+      "path": "assets/kenney/furniture_kit/books.glb",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Defter",
+      "format": "GLB",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Kit 2.0",
+      "license": "CC0-1.0; assets/kenney/furniture_kit/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "6 Ara 2026 rafta görüntüyle kontrol edildi"
+    },
+    {
+      "id": "lamp",
+      "path": "assets/kenney/furniture_kit/lampSquareTable.glb",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Masa Lambası",
+      "format": "GLB",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Kit 2.0",
+      "license": "CC0-1.0; assets/kenney/furniture_kit/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "6 Ara 2026 rafta görüntüyle kontrol edildi"
+    },
+    {
+      "id": "pillow",
+      "path": "assets/kenney/furniture_kit/pillow.glb",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Yastık",
+      "format": "GLB",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Kit 2.0",
+      "license": "CC0-1.0; assets/kenney/furniture_kit/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "6 Ara 2026 rafta görüntüyle kontrol edildi"
+    },
+    {
+      "id": "speaker",
+      "path": "assets/kenney/furniture_kit/speakerSmall.glb",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Bluetooth Hoparlör",
+      "format": "GLB",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Kenney Furniture Kit 2.0",
+      "license": "CC0-1.0; assets/kenney/furniture_kit/License.txt",
+      "technical_checks_passed": true,
+      "visual_review": "6 Ara 2026 rafta görüntüyle kontrol edildi"
+    },
+    {
+      "id": "backpack",
+      "path": "assets/models/cc0/backpack_quaternius.glb",
+      "role": "shelf_product",
+      "state": "in_use",
+      "variant": "Okul Çantası",
+      "format": "GLB",
+      "pivot": "taban ortası; ProductModels.fit ile y=0",
+      "collision": "yok; yalnızca dekoratif raf görseli",
+      "source": "Quaternius, poly.pizza/m/2g9Jm7kvIU",
+      "license": "CC0-1.0 (Poly Pizza sayfası); docs/lisans_kaydi.md",
+      "technical_checks_passed": true,
+      "visual_review": "6 Ara 2026 rafta görüntüyle kontrol edildi"
     }
   ]
 }

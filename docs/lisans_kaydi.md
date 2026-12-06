@@ -22,13 +22,13 @@ el arabası dokusu `a8ecc0f`).
 | 3 | `hand_truck.glb` + `hand_truck_basecolor.png` | El arabası | Üretici `fab-model-conversion`; kök düğüm `Sketchfab_model`, `Hand_Truck.obj` | — | — | — | — | ❓ |
 | 4 | `shelves_double/` (gltf, bin, doku) | Malzeme rafı | Üretici `fab-model-conversion`; `Shelves_Double.obj` | — | — | — | — | ❓ |
 | 5 | ~~`lowpoly_objects_pack.glb` + `_0.png`~~ | **Silindi** (4 Ara 2026, kullanılmıyordu) | Üretici `fab-model-conversion`; `Sketchfab_model`, tek ağ `baby_rake` | — | — | — | — | — |
-| 6 | `books_lowpoly.glb` | Defter | Blender dışa aktarımı; `BOOKS_01`, `BOOKS_02`, malzeme `livre page` | — | — | — | — | ❓ |
+| 6 | ~~`books_lowpoly.glb`~~ | **Silindi** (6 Ara 2026; yerine Kenney Furniture Kit `books.glb`, CC0) | Blender dışa aktarımı; `BOOKS_01`, `BOOKS_02`, malzeme `livre page` | — | — | — | — | ❓ |
 | 7 | `cafe_cup.glb` | Kupa | Blender dışa aktarımı; `Cozy Cup`, `Lowpoly Cup` | — | — | — | — | ❓ |
 | 8 | `headphones.glb` + doku | Kulaklık | Blender dışa aktarımı; `Headband`, `HeadphoneTexture(128)` | — | — | — | — | ❓ |
 | 9 | ~~`phone/` (`Phone01.fbx`, `image00.png`)~~ | **Silindi** (4 Ara 2026, kullanılmıyordu) | FBX içindeki yol: `…\Chilong\Desktop\PhoneProp\Phone.blend` | — | — | — | — | — |
 
 5 ve 9 kullanılmadığı için çalışma ağacından silindi; oyun paketine artık girmezler. Git geçmişinde ve
-herkese açık depodaki eski commit'lerde durmaya devam ederler. Kalan 7 modelin kaynağı hâlâ bulunmalı.
+herkese açık depodaki eski commit'lerde durmaya devam ederler. Defter modeli de 6 Ara 2026'da CC0 Kenney modeliyle değiştirildi; kalan 6 modelin kaynağı hâlâ bulunmalı.
 
 ### Sayfayı bulunca bakılacaklar
 
@@ -62,6 +62,8 @@ lisanslı ham dosya herkese açık depoda risklidir. Ayrıntı: araştırma belg
 | Car Kit 3.1 | `assets/kenney/car/` | Kenney (kenney.nl) | CC0 | `License.txt` | ✅ |
 | Factory Kit 3.0 | `assets/kenney/factory/` | Kenney | CC0 | `License.txt` | ✅ |
 | Furniture Pack 1.0 | `assets/kenney/furniture/` | Kenney | CC0 | `License.txt` | ✅ |
+| Furniture Kit 2.0 (books, lampSquareTable, pillow, speakerSmall) | `assets/kenney/furniture_kit/` | Kenney ([sayfa](https://kenney.nl/assets/furniture-kit)) | CC0 | `License.txt` (zip içinden) | ✅ 6 Ara 2026 |
+| Backpack | `assets/models/cc0/backpack_quaternius.glb` | Quaternius ([Poly Pizza](https://poly.pizza/m/2g9Jm7kvIU)) | CC0 (sayfada; dosyada lisans metni yok) | Bu kayıt + araştırma belgesi | ✅ 6 Ara 2026 |
 | Rubik yazı tipi | `assets/fonts/Rubik.ttf` | The Rubik Project Authors | SIL OFL 1.1 | `OFL.txt` | ✅ (dağıtım notu aşağıda) |
 
 ## 3. Projeye ait olduğu belirtilenler

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://colfatv2v5007"
-path="res://.godot/imported/books_lowpoly.glb-6ccc83bd9fa5cf048f9627785e842256.scn"
+uid="uid://cbfi1kksex48q"
+path="res://.godot/imported/speakerSmall.glb-6efb5a5f6780377692370f6a0ae6e890.scn"
 
 [deps]
 
-source_file="res://assets/models/books_lowpoly.glb"
-dest_files=["res://.godot/imported/books_lowpoly.glb-6ccc83bd9fa5cf048f9627785e842256.scn"]
+source_file="res://assets/kenney/furniture_kit/speakerSmall.glb"
+dest_files=["res://.godot/imported/speakerSmall.glb-6efb5a5f6780377692370f6a0ae6e890.scn"]
 
 [params]
 

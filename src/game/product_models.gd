@@ -9,7 +9,11 @@ extends RefCounted
 const MODELS := {
 	"earbuds": {"path": "res://assets/models/headphones.glb", "mesh": "", "size": 0.2, "rot": 0.0},
 	"mug": {"path": "res://assets/models/cafe_cup.glb", "mesh": "Lowpoly Cup", "size": 0.15, "rot": -30.0},
-	"notebook": {"path": "res://assets/models/books_lowpoly.glb", "mesh": "BOOKS_01", "size": 0.24, "rot": 0.0},
+	"notebook": {"path": "res://assets/kenney/furniture_kit/books.glb", "mesh": "", "size": 0.24, "rot": 0.0},
+	"lamp": {"path": "res://assets/kenney/furniture_kit/lampSquareTable.glb", "mesh": "", "size": 0.4, "rot": 0.0},
+	"pillow": {"path": "res://assets/kenney/furniture_kit/pillow.glb", "mesh": "", "size": 0.36, "rot": 0.0},
+	"speaker": {"path": "res://assets/kenney/furniture_kit/speakerSmall.glb", "mesh": "", "size": 0.2, "rot": 0.0},
+	"backpack": {"path": "res://assets/models/cc0/backpack_quaternius.glb", "mesh": "", "size": 0.36, "rot": 0.0},
 	"keyboard": {"path": "res://assets/kenney/furniture/computerKeyboard.obj", "mesh": "", "size": 0.4, "rot": 0.0},
 	"monitor": {"path": "res://assets/kenney/furniture/computerScreen.obj", "mesh": "", "size": 0.4, "rot": 0.0},
 	"coffee_machine": {"path": "res://assets/kenney/furniture/kitchenCoffeeMachine.obj", "mesh": "", "size": 0.4, "rot": 0.0},

@@ -4,7 +4,7 @@ extends SceneTree
 
 
 func _initialize() -> void:
-	for f in ["books_lowpoly.glb", "cafe_cup.glb", "fire_extinguisher.glb", "free_pack_boxes.glb", "hand_truck.glb",
+	for f in ["cafe_cup.glb", "fire_extinguisher.glb", "free_pack_boxes.glb", "hand_truck.glb",
 			"headphones.glb", "shelves_double/scene.gltf"]:
 		var ps: PackedScene = load("res://assets/models/" + f)
 		if ps == null:
