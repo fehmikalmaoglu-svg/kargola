@@ -37,8 +37,9 @@ func refresh() -> void:
 		var detail := UiStyle.label("%s · %d gün · sipariş aralığı %%%d kısa · %s ₺\n%s" % [str(plan["name"]), int(plan["duration_days"]), roundi((1.0 - float(plan["order_interval_factor"])) * 100.0), TopBar._thousands(int(plan["price"])), str(plan.get("desc", ""))], 13, UiStyle.TEXT, true)
 		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(detail)
-		var buy := UiStyle.button("Başlat", 12, "primary")
-		buy.disabled = state.marketing_days_left > 0 or state.money < int(plan["price"])
+		var need := int(plan.get("level", 1))
+		var buy := UiStyle.button("Başlat" if state.level >= need else "Seviye %d" % need, 12, "primary")
+		buy.disabled = state.marketing_days_left > 0 or state.money < int(plan["price"]) or state.level < need
 		buy.pressed.connect(_start.bind(str(plan["id"])))
 		body.add_child(buy)
 		_plans.add_child(row)
@@ -49,5 +50,6 @@ func _start(plan_id: String) -> void:
 		"ok": message.emit("Reklam başladı")
 		"money": message.emit("Reklam için kasada yeterli para yok")
 		"active": message.emit("Önce etkin reklamın süresi bitsin")
+		"level": message.emit("Bu reklam için seviyen yetmiyor")
 		_: message.emit("Reklam planı bulunamadı")
 	refresh()

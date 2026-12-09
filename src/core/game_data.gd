@@ -23,6 +23,7 @@ var campaigns: Array[Dictionary] = []
 var marketing_plans: Array[Dictionary] = []
 var upgrades: Array[Dictionary] = []   # haftalık yükseltme havuzu (Upgrades)
 var research: Array[Dictionary] = []   # Ar-Ge ağacı (Research)
+var investments: Array[Dictionary] = []   # geç oyun yatırımları ve prestij alımları (Investments)
 var piece_levels: Dictionary = {}  # inşa parçası -> açıldığı seviye
 
 
@@ -84,6 +85,8 @@ static func from_dict(d: Dictionary) -> GameData:
 		g.upgrades.append(up)
 	for node: Dictionary in d.get("research", []):
 		g.research.append(node)
+	for item: Dictionary in d.get("investments", []):
+		g.investments.append(item)
 	g.piece_levels = d.get("piece_levels", {})
 	return g
 

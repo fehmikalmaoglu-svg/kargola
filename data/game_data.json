@@ -21,6 +21,10 @@
 		"special_order_chance": 0.18,
 		"special_order_bonus": 0.3,
 		"special_min_mastery": 1,
+		"utility_per_order": 12,
+		"tax_level": 6,
+		"tax_free_profit": 3000,
+		"tax_rate": 0.2,
 		"deal_level": 8,
 		"deal_offer_every": 3,
 		"deal_tier_points": [0, 2, 5, 9, 14],
@@ -127,7 +131,9 @@
 	],
 	"marketing_plans": [
 		{ "id": "local_ad", "name": "Mahalle ilanı", "price": 400, "duration_days": 3, "order_interval_factor": 0.92, "desc": "Yakın çevrede talebi artırır." },
-		{ "id": "regional_ad", "name": "Bölgesel reklam", "price": 1100, "duration_days": 5, "order_interval_factor": 0.82, "desc": "Daha geniş alanda daha fazla sipariş getirir." }
+		{ "id": "regional_ad", "name": "Bölgesel reklam", "price": 1100, "duration_days": 5, "order_interval_factor": 0.82, "desc": "Daha geniş alanda daha fazla sipariş getirir." },
+		{ "id": "national_tv", "name": "Ulusal TV reklamı", "price": 30000, "level": 10, "duration_days": 7, "order_interval_factor": 0.7,
+		  "desc": "Bir hafta boyunca ülke çapında yayın: sipariş akışı belirgin artar." }
 	],
 	"research": [
     {"id": "durable_parts", "name": "Dayanıklı parçalar", "branch": "automation", "level": 6, "price": 6000, "days": 2, "requires": "", "stat": "robot_wear", "effect": 0.4, "desc": "Robotlar her işte %40 daha az yıpranır."},
@@ -153,6 +159,17 @@
 		  "desc": "Robotların toplama, rafa dizme ve paketleme süresi her kademede %12 kısalır." },
 		{ "id": "training", "name": "Eğitim programı", "level": 5, "base_price": 1600, "max": 3, "effect": 0.06,
 		  "desc": "Çalışanlar her kademede %6 daha hızlı çalışır." }
+	],
+	"investments": [
+		{"id": "solar_plant", "kind": "invest", "name": "Güneş enerjisi santrali", "price": 45000, "level": 10, "stat": "rent", "effect": 0.35, "desc": "Çatıya ve arsaya panel: elektrik bedeli düşer, kira %35 azalır."},
+		{"id": "fleet_software", "kind": "invest", "name": "Robot filosu yönetim yazılımı", "price": 60000, "level": 10, "stat": "robot_time", "effect": 0.15, "desc": "Robotlar işleri birbirine göre planlar: bütün robot işleri %15 kısalır."},
+		{"id": "wms", "kind": "invest", "name": "Depo yönetim sistemi (WMS)", "price": 90000, "level": 10, "stat": "packing_time", "effect": 0.12, "desc": "Barkodlu iş akışı: paketleme %12 kısalır."},
+		{"id": "national_brand", "kind": "invest", "name": "Ulusal marka tescili", "price": 120000, "level": 10, "stat": "payout", "effect": 0.06, "desc": "Tanınan marka: bütün teslimlerin ödemesi %6 artar."},
+		{"id": "green_depot", "kind": "prestige", "name": "Yeşil depo", "price": 12000, "level": 8, "desc": "Batı ve güney duvarı boyunca saksı bitkileri."},
+		{"id": "staff_lounge", "kind": "prestige", "name": "Çalışan dinlenme köşesi", "price": 18000, "level": 8, "desc": "Otoparkın yanında şemsiyeli masalar, kahve tezgâhı ve su sebili."},
+		{"id": "landscaping", "kind": "prestige", "name": "Peyzaj düzenlemesi", "price": 25000, "level": 9, "desc": "Yol boyunca ve otoparkın yanında ağaç sırası ve çalılar."},
+		{"id": "facade_lights", "kind": "prestige", "name": "Bina ışıklandırması", "price": 30000, "level": 9, "desc": "Kamyon sahası boyunca ek aydınlatma direkleri; gece saha parlar."},
+		{"id": "gold_sign", "kind": "prestige", "name": "Altın depo tabelası", "price": 40000, "level": 10, "desc": "Kuzey duvarındaki depo tabelası altın rengi olur."}
 	],
 	"piece_levels": { "rack": 1, "table": 1 },
 	"automation": [

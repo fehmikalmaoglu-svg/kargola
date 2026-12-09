@@ -64,6 +64,7 @@ static func to_dict(gs: GameState, saved_at: int) -> Dictionary:
 		"upgrade_offer_day": gs.upgrade_offer_day,
 		"deal_offer": gs.deal_offer.duplicate(true), "deal_offer_day": gs.deal_offer_day, "deal": gs.deal.duplicate(true),
 		"deal_points": gs.deal_points, "deals_done": gs.deals_done, "deals_failed": gs.deals_failed,
+		"investments": gs.investments.duplicate(),
 		"research_done": gs.research_done.duplicate(), "research_active": gs.research_active,
 		"research_days_left": gs.research_days_left, "launches": gs.launches.duplicate(true),
 		"robot_energy": gs.robot_energy.duplicate(), "robot_condition": gs.robot_condition.duplicate(),
@@ -459,6 +460,12 @@ static func _build(data: GameData, d: Dictionary) -> GameState:
 			if not Upgrades.info(data, str(id)).is_empty() and gs.upgrade_offer.size() < 2:
 				gs.upgrade_offer.append(str(id))
 	gs.upgrade_offer_day = int(d.get("upgrade_offer_day", 0)) if _is_num(d.get("upgrade_offer_day", 0)) else 0
+	# Büyük yatırımlar ve prestij (eski kayıtta yok): bilinmeyen ya da yinelenen id atılır.
+	var inv: Variant = d.get("investments", [])
+	if inv is Array:
+		for id: Variant in inv:
+			if not Investments.info(data, str(id)).is_empty() and not str(id) in gs.investments:
+				gs.investments.append(str(id))
 	# Kurumsal sözleşmeler (eski kayıtta yok): eksik ya da bilinmeyen ürünlü sözleşme atılır.
 	var doffer: Variant = d.get("deal_offer", [])
 	if doffer is Array:

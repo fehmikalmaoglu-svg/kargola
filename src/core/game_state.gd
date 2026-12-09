@@ -70,6 +70,7 @@ var deal: Dictionary = {}                      # süren kurumsal sözleşme ({} 
 var deal_points := 0                           # kurumsal itibar puanı
 var deals_done := 0
 var deals_failed := 0
+var investments: Array[String] = []           # alınan büyük yatırımlar ve prestij öğeleri (Investments)
 var automation: Array[String] = []             # satın alınan makine ve robotlar (Automation)
 var robots: Dictionary = {"picker": {}, "picker2": {}, "packer": {}}  # robotların süren işleri
 var robot_energy: Dictionary[String, float] = {"picker": 100.0, "picker2": 100.0, "packer": 100.0}
@@ -300,6 +301,7 @@ func _close_day() -> void:
 	salaries = roundi(salaries * Research.factor(self, "salary"))   # personel akademisi
 	money -= salaries
 	day_stats["salaries"] = salaries
+	Investments.close_day(self)   # işletme gideri ve kurumlar vergisi
 	# Kasa eksideyse borca günlük faiz işler.
 	var interest := debt_interest()
 	money -= interest
@@ -371,7 +373,7 @@ func _reset_day() -> void:
 	day_seq = 0
 	day_stats = {"income": 0, "box_costs": 0, "courier_costs": 0, "supply_costs": 0,
 		"salaries": 0, "rent": 0, "investments": 0, "delivered": 0, "late": 0,
-		"tips": 0, "goal_rewards": 0, "deal_rewards": 0, "interest": 0, "marketing": 0, "maintenance": 0,
+		"tips": 0, "goal_rewards": 0, "deal_rewards": 0, "utilities": 0, "tax": 0, "interest": 0, "marketing": 0, "maintenance": 0,
 		"stars_start_c": roundi(stars * 100.0), "star_gain_c": 0, "star_loss_c": 0}
 	goals = DailyGoals.make(data, clock.day(), level)
 	if marketing_days_left > 0:
@@ -417,6 +419,8 @@ func start_advertising(plan_id: String) -> String:
 	for plan: Dictionary in data.marketing_plans:
 		if str(plan.get("id", "")) != plan_id:
 			continue
+		if level < int(plan.get("level", 1)):
+			return "level"
 		var price := int(plan.get("price", 0))
 		if money < price:
 			return "money"

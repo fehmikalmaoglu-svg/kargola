@@ -43,6 +43,12 @@ var _lights: Array[Light3D] = []
 var _glow_mats: Array[StandardMaterial3D] = []
 var _sign_main: Label3D                 # kuzey duvarı tabelası: depo adı
 var _sign_sub: Label3D                  # altındaki küçük "DEPO" yazısı (yalnızca varsayılan adda)
+var _decor: Node3D                      # prestij alımlarının süsleri (Investments; alınınca yeniden kurulur)
+var _decor_lights: Array[Light3D] = []  # cephe aydınlatmasının lambaları (gece yanar)
+var _bulb: StandardMaterial3D           # dış lambaların ampul malzemesi (gece parlar)
+var _night_f := 0.0                     # son set_night değeri (yeni kurulan lambalar için)
+const GOLD := Color("#C9A227")
+const LOUNGE := Rect2(-8.6, -1.6, 5.4, 4.0)   # personel dinlenme köşesi (otoparkın kuzeyi)
 const SIGN_TEXT_W := 3.1                # tabelada yazıya ayrılan genişlik (m)
 
 
@@ -57,6 +63,9 @@ func setup(game_state: GameState) -> void:
 	_lots = Node3D.new()
 	_lots.name = "Lots"
 	add_child(_lots)
+	_decor = Node3D.new()
+	_decor.name = "PrestigeDecor"
+	add_child(_decor)
 	_build_outside()
 	_build_interior()
 	_build_details()
@@ -71,15 +80,17 @@ func setup(game_state: GameState) -> void:
 
 func rebuild() -> void:
 	# Önce ağaçtan çıkar: Props.bake aynı karede eski (silinmeyi bekleyen) ağları yenisine katmasın.
-	for parent: Node3D in [_walls, _lots]:
+	for parent: Node3D in [_walls, _lots, _decor]:
 		for c in parent.get_children():
 			parent.remove_child(c)
 			c.queue_free()
+	_decor_lights.clear()
 	_build_lots()
 	_sides.clear()
 	_build_walls()
 	for side in _sides:
 		Props.bake(side["node"])
+	_build_prestige()
 
 
 ## Kameraya bakan duvarları alçaltır. yaw_deg: kameranın dönüşü.
@@ -98,7 +109,8 @@ func update_walls(yaw_deg: float, delta: float) -> void:
 
 ## 0 = gündüz, 1 = gece. Tavan lambaları gündüz de yanar, akşam güçlenir; dış lambalar akşam yanar.
 func set_night(f: float) -> void:
-	for l in _lights:
+	_night_f = f
+	for l in _lights + _decor_lights:
 		var outdoor: bool = l.get_meta("outdoor", false)
 		if outdoor:
 			l.visible = f > 0.05
@@ -451,6 +463,7 @@ func _build_lamps() -> void:
 	bulb.emission_enabled = true
 	bulb.emission = Color("#FFD48A")
 	_glow_mats.append(bulb)
+	_bulb = bulb
 	for x in LAMP_X:
 		for z in LAMP_Z:
 			var lamp := Node3D.new()
@@ -501,6 +514,85 @@ func _build_lamps() -> void:
 		pole.add_child(l)
 		_lights.append(l)
 		_night.add_child(pole)
+
+
+# --- Prestij süsleri (Investments) --------------------------------------------------------
+
+## Alınan prestij öğelerini binanın dışına yerleştirir (salonun içi raflara ve yürüme yoluna ayrılmış):
+## yeşil depo: batı duvarı ve (bölge açılana dek) güney duvarı boyunca saksılar; dinlenme köşesi: otoparkın
+## kuzeyinde şemsiyeli masalar, su sebili ve kahve tezgâhı; peyzaj: yol boyunca ve otoparkın batısında ağaçlar;
+## ışıklandırma: kamyon sahasının doğusunda gece yanan direkler. Altın tabela _build_side'da.
+func _build_prestige() -> void:
+	if state == null:
+		return
+	if Investments.owned(state, "green_depot"):
+		var z := 1.0
+		while z < 12.5:
+			_decor_model("potted_plant", 0.9, Vector3(-0.75, 0, z))
+			z += 2.2
+		for gx in range(1, grid.size.x, 2):
+			if not _unlocked(Vector2i(gx, 13)):   # açılan bölgenin zeminine saksı konmaz
+				_decor_model("potted_plant", 0.9, Vector3(gx, 0, 13.5))
+	if Investments.owned(state, "staff_lounge"):
+		_plane(_decor, LOUNGE, CONCRETE, -0.012)
+		var c := LOUNGE.get_center()
+		for dx: float in [-1.5, 1.1]:
+			var at := Vector3(c.x + dx, 0, c.y + 0.5)
+			Props.cyl(_decor, 0.5, 0.05, Props.WOOD, at + Vector3(0, 0.74, 0), 16)
+			Props.cyl(_decor, 0.03, 2.2, Props.METAL_DARK, at + Vector3(0, 1.1, 0), 6)
+			Props.cyl(_decor, 1.15, 0.4, Color("#D9653B"), at + Vector3(0, 2.2, 0), 8, 0.05)
+			_decor_model("office_chair", 0.95, at + Vector3(-0.85, 0, 0), -90.0)
+			_decor_model("office_chair", 0.95, at + Vector3(0.85, 0, 0), 90.0)
+		Props.box(_decor, Vector3(1.2, 0.85, 0.5), Props.WOOD, Vector3(c.x - 0.2, 0.425, LOUNGE.position.y + 0.45))
+		_decor_model("coffee_machine", 0.5, Vector3(c.x - 0.2, 0.85, LOUNGE.position.y + 0.45), 180.0)
+		_decor_model("water_cooler", 1.3, Vector3(c.x + 1.0, 0, LOUNGE.position.y + 0.45), 180.0)
+	if Investments.owned(state, "landscaping"):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11
+		var z2 := CAR_LOT.position.y
+		while z2 <= CAR_LOT.end.y + 0.1:
+			var tr := Props.tree(rng.randf())
+			tr.position = Vector3(CAR_LOT.position.x - 1.6, 0, z2)
+			tr.rotation.y = rng.randf() * TAU
+			tr.scale = Vector3.ONE * rng.randf_range(1.0, 1.25)
+			_decor.add_child(tr)
+			z2 += 2.4
+		# Yol boyu: küçük ağaçlar (depoyu kapatmasın) ve aralarında çalılar
+		for k in 7:
+			var t := Props.tree(rng.randf())
+			t.position = Vector3(1.0 + k * 3.2, 0, ROAD.position.y - 0.9)
+			t.rotation.y = rng.randf() * TAU
+			t.scale = Vector3.ONE * rng.randf_range(0.6, 0.72)
+			_decor.add_child(t)
+			if k < 6:
+				Props.bush(_decor, Vector3(2.6 + k * 3.2, 0, ROAD.position.y - 1.1), rng.randf_range(0.9, 1.15))
+	if Investments.owned(state, "facade_lights"):
+		for z3: float in [-1.0, 4.0, 9.0, 13.5]:
+			var pole := Node3D.new()
+			pole.position = Vector3(TRUCK_LOT.end.x + 0.9, 0, z3)
+			var post := Props.design_raw("street_lamp")
+			if post != null:
+				post.rotation_degrees.y = 90.0   # kol -x'e, kamyon sahasına uzanır
+				if _bulb != null:
+					Props.set_mat(post, "ampul", _bulb, false)
+				pole.add_child(post)
+			else:
+				Props.cyl(pole, 0.07, 4.2, Props.METAL_DARK, Vector3(0, 2.1, 0), 6)
+			var l := OmniLight3D.new()
+			l.position = Vector3(-0.8, 3.8, 0)
+			l.omni_range = 8.0
+			l.light_color = Color("#FFE2B0")
+			l.set_meta("outdoor", true)
+			pole.add_child(l)
+			_decor_lights.append(l)
+			_decor.add_child(pole)
+		set_night(_night_f)
+
+
+func _decor_model(name: String, size: float, pos: Vector3, rot := 0.0) -> void:
+	var m := Props.design(name, size, rot)
+	m.position = pos
+	_decor.add_child(m)
 
 
 # --- Duvarlar ve kapılar ----------------------------------------------------------------
@@ -714,8 +806,11 @@ func _build_side(d: String, off: Vector2i, cells: Array, doors: Dictionary) -> v
 		labels.append(l)
 	# KARGOLA DEPO tabelası: kuzey duvarının ortası, içe bakar
 	if d == "N" and first.y == 0:
+		var gold := state != null and Investments.owned(state, "gold_sign")
+		if gold:   # altın çerçeve: levhanın arkasında biraz daha büyük altın plaka
+			Props.box(side, Vector3(4.5, 1.3, 0.06), GOLD, Vector3(sign_mid, 2.3, fixed + 0.04))
 		Props.box(side, Vector3(4.2, 1.0, 0.08), Color("#1F2328"), Vector3(sign_mid, 2.3, fixed + 0.06))
-		Props.box(side, Vector3(0.6, 0.6, 0.1), Color("#D9A15B"), Vector3(sign_mid - 1.55, 2.3, fixed + 0.08))
+		Props.box(side, Vector3(0.6, 0.6, 0.1), GOLD if gold else Color("#D9A15B"), Vector3(sign_mid - 1.55, 2.3, fixed + 0.08))
 		var l := Props.label("KARGOLA", 110, false)
 		l.outline_size = 0
 		l.modulate = Color.WHITE
@@ -724,7 +819,9 @@ func _build_side(d: String, off: Vector2i, cells: Array, doors: Dictionary) -> v
 		labels.append(l)
 		var l2 := Props.label("DEPO", 44, false)
 		l2.outline_size = 0
-		l2.modulate = Color("#F2A33A")
+		l2.modulate = Color("#F2C94C") if gold else Color("#F2A33A")
+		if gold:
+			l.modulate = Color("#F6E27A")
 		l2.position = Vector3(sign_mid + 1.5, 2.02, fixed + 0.11)
 		side.add_child(l2)
 		labels.append(l2)

@@ -32,9 +32,9 @@ static func is_done(gs: GameState, id: String) -> bool:
 	return id in gs.research_done
 
 
-## Biten araştırmalardan bu türdeki etkilerin toplamı (ör. "rent" → 0,2).
+## Biten araştırmalardan ve alınan büyük yatırımlardan (Investments) bu türdeki etkilerin toplamı (ör. "rent" → 0,2).
 static func effect(gs: GameState, stat: String) -> float:
-	var total := 0.0
+	var total := Investments.effect(gs, stat)
 	for id: String in gs.research_done:
 		var node := info(gs.data, id)
 		if str(node.get("stat", "")) == stat:

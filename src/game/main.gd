@@ -86,6 +86,7 @@ var _research_panel: ResearchPanel
 var _launch_panel: LaunchPanel
 var _carrier_panel: CarrierPanel
 var _corporate_panel: CorporatePanel
+var _investments_panel: InvestmentsPanel
 var _info: InfoDialog
 var _info_queue: Array[Dictionary] = []
 var _upgrade_dialog: UpgradeDialog
@@ -452,7 +453,10 @@ func _build_ui() -> void:
 	_carrier_panel.carriers_changed.connect(_on_carriers_changed)
 	_corporate_panel = CorporatePanel.new(state)
 	_corporate_panel.message.connect(_show_message)
-	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel, _carrier_panel, _corporate_panel]
+	_investments_panel = InvestmentsPanel.new(state)
+	_investments_panel.message.connect(_show_message)
+	_investments_panel.bought.connect(func(_id: String) -> void: _building.rebuild())
+	var tabs: Array[Control] = [_stock, _automation_panel, _rack_tab, _depot, _worker_panel, _marketing_panel, _research_panel, _launch_panel, _carrier_panel, _corporate_panel, _investments_panel]
 	_management = ManagementWindow.new(state, tabs)
 	_management.closed.connect(_refresh_ui)
 
@@ -1558,6 +1562,10 @@ func _handle_events() -> void:
 				Sfx.play("error", -4.0, 0.0)
 				_show_message("Sözleşme bozuldu: %s — %s. Teminat yandı, memnuniyet düştü" % [str(e["client"]),
 					"çok gecikme oldu" if str(e["reason"]) == "late" else "süre içinde stok yetmedi"], 7.0)
+			"investment_bought":
+				Sfx.play("levelup", -6.0, 0.0)
+				_show_message(("Deponun yeni görünümü hazır: %s" if str(e["kind"]) == Investments.PRESTIGE else "Yatırım devrede: %s")
+					% str(Investments.info(data, str(e["id"]))["name"]), 5.0)
 			"goal_done":
 				Sfx.play("cash", -2.0, 0.0)
 				_show_message("Günün hedefi tamam: %s — %s" % [DailyGoals.title(e["goal"]), DailyGoals.reward_text(e["goal"])], 4.5)

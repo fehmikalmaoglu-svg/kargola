@@ -111,6 +111,11 @@ saatlerin (10:00–19:00) görüntülerini alır; akşam ışığını karşıla
   ağacı (otomasyon, operasyon, müşteri). Bir anda tek araştırma; bedel başta ödenir, 2–4 gün sonra biter.
 - **Ürün çıkarma** (`src/core/product_launch.gd`, seviye 5): Yeni ürün sekmesinde katalog dışı ürüne numune al,
   talebi gör, lansman yap; satmazsa tasfiye et.
+- **Yatırımlar, prestij ve vergi** (`src/core/investments.gd`): Yatırımlar sekmesinde seviye 10'da dört büyük kalıcı
+  yatırım (45.000–120.000 ₺; kira, robot süresi, paketleme süresi, ödeme) ve seviye 8'den itibaren beş prestij alımı
+  (12.000–40.000 ₺; yalnız görünüm: saksılar, dinlenme köşesi, ağaçlar, aydınlatma, altın tabela). Gün sonunda teslim
+  başına 12 ₺ işletme gideri, seviye 6'dan itibaren günlük kârın 3.000 ₺ üstünden %20 kurumlar vergisi kesilir.
+  Seviye 10'da ulusal TV reklamı (30.000 ₺).
 - **Kurumsal sözleşmeler** (`src/core/corporate.gd`, seviye 8): Sözleşmeler sekmesinde 3 günde bir iki teklif
   ("N gün içinde X ürününden K kurumsal sipariş"). Kabulde teminat ödenir; kurumsal siparişleri robot işlemez
   (oyuncu ya da usta çalışan). En çok 1 gecikmeyle bitirince ödül + teminat ve itibar puanı; fazla gecikme ya da
@@ -199,7 +204,8 @@ bir kısmını bilerek geciktiren yavaş oyuncuyu, `--ads[=plan]` reklam bitince
 (bot haftalık yükseltme teklifinden parası yetenini alır; `--no-upgrades` almaz; robot durumu %35'in altına
 inince parayla bakım yaptırır, `--technician` bunun yerine bir teknisyen tutar; Ar-Ge açılınca başlatılabilen en ucuz araştırmayı başlatır,
 `--no-research` başlatmaz; ürün çıkarmada numune alır, talebi orta/yüksek olanın lansmanını yapar,
-`--no-launch` yapmaz; kurumsal sözleşme teklifinin küçüğünü teminatı yetiyorsa kabul eder, `--no-deals` etmez);
+`--no-launch` yapmaz; kurumsal sözleşme teklifinin küçüğünü teminatı yetiyorsa kabul eder, `--no-deals` etmez;
+büyük yatırım ve prestij alımlarını ucuzdan pahalıya yapar, `--no-invest` yapmaz);
 `--csv <yol>` gün satırlarını CSV olarak yazar. Giderlere maaş ve reklam da girer; "meşg" sütunu botun
 gün içinde meşgul olduğu oranı, takvimdeki kampanyalar notlarda görünür.
 Kayıt dosyalarına dokunmaz; `data/game_data.json`'daki değerleri değiştirip yeniden çalıştırarak karşılaştır.

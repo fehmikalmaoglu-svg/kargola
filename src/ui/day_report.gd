@@ -96,7 +96,9 @@ func show_report() -> void:
 	var salaries: int = d.get("salaries", 0)
 	var marketing: int = int(d.get("marketing", 0))
 	var maintenance: int = int(d.get("maintenance", 0))
-	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + salaries + d["rent"] + invest + interest + marketing + maintenance
+	var utilities: int = int(d.get("utilities", 0))
+	var tax: int = int(d.get("tax", 0))
+	var expenses: int = d["box_costs"] + d["courier_costs"] + d["supply_costs"] + salaries + d["rent"] + invest + interest + marketing + maintenance + utilities + tax
 	var open_late := 0
 	for o: Order in state.orders.values():
 		if o.status != Order.Status.DELIVERED and o.is_late(state.clock.minute):
@@ -121,13 +123,17 @@ func show_report() -> void:
 		_row(_costs, spec[0], "%s ₺" % TopBar._thousands(spec[1]))
 	if maintenance > 0:
 		_row(_costs, "Robot bakımı", "%s ₺" % TopBar._thousands(maintenance))
+	if utilities > 0:
+		_row(_costs, "İşletme gideri", "%s ₺" % TopBar._thousands(utilities))
+	if tax > 0:
+		_row(_costs, "Kurumlar vergisi", "%s ₺" % TopBar._thousands(tax))
 	if interest > 0:
 		_row(_costs, "Borç faizi", "%s ₺" % TopBar._thousands(interest), UiStyle.BAD)
 	for g: Dictionary in state.goals:
 		var res := "✓ " + DailyGoals.reward_text(g) if g["done"] else "✗ " + DailyGoals.progress_text(d, g)
 		_row(_goals, DailyGoals.title(g), res, UiStyle.OK if g["done"] else UiStyle.TEXT_DIM)
 	(_goals.get_parent().get_parent() as Control).visible = not state.goals.is_empty()
-	var net: int = d["income"] + tips + rewards - expenses
+	var net: int = d["income"] + tips + rewards + deal_rewards - expenses
 	_net.text = "%s%s ₺" % ["+" if net >= 0 else "−", TopBar._thousands(absi(net))]
 	_net.add_theme_color_override("font_color", UiStyle.OK if net >= 0 else UiStyle.BAD)
 	_summary.text = "Kasa %s ₺ · Memnuniyet %.1f · Seviye %d" % [TopBar._thousands(state.money), state.stars, state.level]

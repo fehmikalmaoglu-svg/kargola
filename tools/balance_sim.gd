@@ -3,7 +3,7 @@
 ## faizi, tedarikçi desteği) yazdırır. Kayıt dosyalarına dokunmaz.
 ##
 ##   godot --headless --path . --script res://tools/balance_sim.gd -- [gün] [tohum...] [--sloppy[=oran]]
-##       [--ads[=plan]] [--workers=N] [--technician] [--no-upgrades] [--no-deals] [--csv <yol>]
+##       [--ads[=plan]] [--workers=N] [--technician] [--no-upgrades] [--no-deals] [--no-invest] [--csv <yol>]
 ##
 ## Varsayılan: 15 gün, tohumlar 1 2 3, iyi oyuncu. --sloppy: siparişlerin bir kısmını (varsayılan %30)
 ## bilerek teslim saatinden sonraya bırakan ve daha yavaş çalışan dikkatsiz oyuncu.
@@ -11,6 +11,7 @@
 ## --workers=N: parası yettikçe N çalışana kadar işe alır (sırayla toplayıcı/paketleyici).
 ## Haftalık yükseltme teklifinden parası yetenini alır; --no-upgrades almaz.
 ## Kurumsal sözleşme teklifinin küçüğünü teminatı yetiyorsa kabul eder; --no-deals almaz.
+## Geç oyun yatırımlarını ve prestij alımlarını (Investments) ucuzdan pahalıya alır; --no-invest almaz.
 ## Robot durumu %35'in altına inince parayla bakım yaptırır; --technician bir teknisyen işe alır (bakımı o yapar).
 ## Kampanyalar (Kara Cuma vb.) takvimden kendiliğinden işler. "meşg": botun gün içinde meşgul olduğu oran.
 extends SceneTree
@@ -27,6 +28,8 @@ const PUTAWAY_MINUTES := 5.0
 const SUPPLY_AT := 6
 ## Yatırımdan (raf, otomasyon) sonra kasada en az bu kadar kalmalı.
 const INVEST_RESERVE := 400
+## Büyük yatırım ve prestij alımlarından sonra kasada kalması gereken tutar.
+const BIG_RESERVE := 5000
 ## Dikkatsiz oyuncu: elle iş süresi çarpanı.
 const SLOPPY_SLOWNESS := 1.5
 
@@ -38,6 +41,7 @@ var ads_plan := ""
 var bot_workers := 0
 var buy_upgrades := true
 var do_deals := true
+var do_big_invest := true
 var hire_technician := false
 var do_research := true
 var do_launch := true
@@ -49,7 +53,7 @@ func _initialize() -> void:
 	_parse_args(OS.get_cmdline_user_args())
 	if seeds.is_empty():
 		seeds = [1, 2, 3]
-	csv_lines.append("profil,tohum,gun,siparis,gec,kazanc,bahsis,hedef_odulu,kutu,kurye,tedarik,kira,maas,reklam,faiz,yatirim,kasa,en_dusuk_kasa,xp,seviye,yildiz,hedef1,hedef1_tutuldu,hedef2,hedef2_tutuldu,mesgul,destek")
+	csv_lines.append("profil,tohum,gun,siparis,gec,kazanc,bahsis,hedef_odulu,kutu,kurye,tedarik,kira,maas,reklam,faiz,yatirim,kasa,en_dusuk_kasa,xp,seviye,yildiz,hedef1,hedef1_tutuldu,hedef2,hedef2_tutuldu,mesgul,isletme,vergi,destek")
 	var summaries: Array[Dictionary] = []
 	for sd in seeds:
 		summaries.append(_run(sd))
@@ -87,6 +91,8 @@ func _parse_args(args: PackedStringArray) -> void:
 			do_research = false
 		elif a == "--no-deals":
 			do_deals = false
+		elif a == "--no-invest":
+			do_big_invest = false
 		elif a == "--no-upgrades":
 			buy_upgrades = false
 		elif a.begins_with("--workers="):
@@ -154,7 +160,7 @@ func _run(seed_value: int) -> Dictionary:
 		# Gün sonu kaydı (kira ve faiz _close_day'de düştü).
 		var st := s.day_stats
 		var expenses := int(st["box_costs"]) + int(st["courier_costs"]) + int(st["supply_costs"]) \
-			+ int(st["rent"]) + int(st["interest"]) + int(st.get("salaries", 0)) + int(st.get("marketing", 0)) 			+ int(st.get("maintenance", 0))
+			+ int(st["rent"]) + int(st["interest"]) + int(st.get("salaries", 0)) + int(st.get("marketing", 0)) 			+ int(st.get("maintenance", 0)) + int(st.get("utilities", 0)) + int(st.get("tax", 0))
 		var busy_pct := roundi(100.0 * busy / maxi(1, day_len))
 		var goal_marks: PackedStringArray = []
 		for g: Dictionary in s.goals:
@@ -178,10 +184,12 @@ func _run(seed_value: int) -> Dictionary:
 			str(st["interest"]), str(st.get("investments", 0)), str(s.money),
 			str(day_min), str(s.xp), str(s.level), "%.2f" % s.stars,
 			str(s.goals[0]["kind"]), str(int(s.goals[0]["done"])), str(s.goals[1]["kind"]), str(int(s.goals[1]["done"])),
-			str(busy_pct), "\"%s\"" % "; ".join(PackedStringArray(notes))]))
+			str(busy_pct), str(st.get("utilities", 0)), str(st.get("tax", 0)), "\"%s\"" % "; ".join(PackedStringArray(notes))]))
 		sum["salaries"] = int(sum["salaries"]) + int(st.get("salaries", 0))
 		sum["marketing"] = int(sum["marketing"]) + int(st.get("marketing", 0))
 		sum["maintenance"] = int(sum.get("maintenance", 0)) + int(st.get("maintenance", 0))
+		sum["utilities"] = int(sum.get("utilities", 0)) + int(st.get("utilities", 0))
+		sum["tax"] = int(sum.get("tax", 0)) + int(st.get("tax", 0))
 		sum["expenses"] = int(sum["expenses"]) + expenses
 		sum["investments"] = int(sum["investments"]) + int(st.get("investments", 0))
 		sum["busy"] = int(sum["busy"]) + busy_pct
@@ -253,6 +261,12 @@ func _drain_events(s: GameState, sum: Dictionary, notes: Array[String]) -> void:
 					sum["launched"] = int(sum.get("launched", 0)) + 1
 			"research_done":
 				sum["research_done"] = int(sum.get("research_done", 0)) + 1
+			"investment_bought":
+				notes.append("+%s" % str(e["id"]))
+				var bkey := "big_" + str(e["kind"])
+				sum[bkey] = int(sum.get(bkey, 0)) + int(e["price"])
+				sum["big_last_day"] = s.clock.day()
+				sum["big_count"] = int(sum.get("big_count", 0)) + 1
 			"deal_started":
 				notes.append("sözleşme %s (%d)" % [str(e["client"]), int(e["orders"])])
 			"deal_done":
@@ -414,6 +428,14 @@ func _invest(s: GameState) -> void:
 			s.sign_contract(cid)
 	if do_deals and not Corporate.is_active(s) and not s.deal_offer.is_empty() 			and s.money >= int(s.deal_offer[0]["deposit"]) + INVEST_RESERVE:
 		Corporate.accept(s, 0)
+	if do_big_invest:
+		var pick := ""
+		for item: Dictionary in s.data.investments:
+			var iid := str(item["id"])
+			if Investments.can_buy(s, iid) == "ok" and (pick == "" or int(item["price"]) < int(Investments.info(s.data, pick)["price"])):
+				pick = iid
+		if pick != "" and s.money >= int(Investments.info(s.data, pick)["price"]) + BIG_RESERVE:
+			Investments.buy(s, pick)
 	if buy_upgrades:
 		for uid: String in s.upgrade_offer:
 			if s.money >= Upgrades.price(s, uid) + INVEST_RESERVE and Upgrades.buy(s, uid) == "ok":
@@ -522,6 +544,9 @@ func _print_seed_summary(sum: Dictionary) -> void:
 		tdays.append("%d: %s" % [t, str(sum.get("tier_day_%d" % t, "—"))])
 	print("   kurumsal sözleşme: tamam %d · bozuldu %d · ödül %d · kademe günleri %s" % [int(sum.get("deals_done", 0)),
 		int(sum.get("deals_failed", 0)), int(sum.get("deal_rewards", 0)), ", ".join(tdays)])
+	print("   işletme gideri %d · vergi %d · büyük yatırım %d · prestij %d (alınan %d / %d, son alım günü %s)" % [
+		int(sum.get("utilities", 0)), int(sum.get("tax", 0)), int(sum.get("big_invest", 0)), int(sum.get("big_prestige", 0)),
+		int(sum.get("big_count", 0)), GameData.load_default().investments.size(), str(sum.get("big_last_day", "—"))])
 	print("   raf %d · çalışan %d · otomasyon: %s" % [int(sum["racks"]), int(sum["workers"]), ", ".join(sum["automation"]) if not sum["automation"].is_empty() else "yok"])
 
 

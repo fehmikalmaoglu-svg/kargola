@@ -305,7 +305,7 @@ meşgul, robotlar alındıktan sonra çalışanların işi yok.
   52–56. günlerde; ortalama oyuncu (`--sloppy=0.1`) 13–14 tamam, 3–5 bozulma, 60. günde en üst kademeye
   ulaşamıyor. Meşguliyet %26 → %29. Ödül sipariş başına 700 ₺ ile kasa 60. günde 500 bine çıkıyordu; 300 ₺'ye
   indirildi.
-- Açık kalan: kasa birikmesi sözleşmelerden bağımsız sürüyor (sözleşmesiz de 60. günde ≈250 bin). Geç oyuna
+- O sırada açık kalan (çözümü: "Geç oyun harcama yerleri"): kasa birikmesi sözleşmelerden bağımsız sürüyor (sözleşmesiz de 60. günde ≈250 bin). Geç oyuna
   sürekli bir gider ya da büyük harcama yeri gerekiyor.
 - 198 test (`tests/test_corporate.gd` 7 test); Sözleşmeler sekmesi ve kurumsal sipariş etiketi görüntüyle kontrol edildi.
 
@@ -324,3 +324,27 @@ meşgul, robotlar alındıktan sonra çalışanların işi yok.
   sözleşme 3–5 → 2–3. Değeri yoğun günlerde (kampanya, sözleşme) bekleme kuyruğunu eritmesi.
 - 201 test (`tests/test_second_picker.gd` 3 test); Otomasyon sekmesi, bekleme alanında iki robot ve aynı anda
   iki robotun toplaması görüntüyle kontrol edildi.
+
+## Geç oyun harcama yerleri: yatırımlar, vergi, prestij
+
+Sorun: seviye 10'dan sonra alınacak bir şey kalmıyor, kasa 60. günde sözleşmelerle ≈410 bine çıkıyordu.
+
+- Yeni **Yatırımlar** sekmesi (`src/core/investments.gd`, `src/ui/investments_panel.gd`, veri `investments`).
+  Her öğe bir kez alınır, bedeli gün raporunda "Yatırım" satırına yazılır.
+- Büyük yatırımlar (seviye 10): güneş santrali 45.000 (kira −%35), filo yazılımı 60.000 (robot süresi −%15),
+  WMS 90.000 (paketleme −%12), ulusal marka 120.000 (ödeme +%6). Etkiler Ar-Ge'nin türleriyle toplanır
+  (`Research.effect`).
+- Prestij (oyun etkisi yok, `Building._build_prestige` çizer): yeşil depo 12.000, dinlenme köşesi 18.000 (sv 8),
+  peyzaj 25.000, ışıklandırma 30.000 (sv 9), altın tabela 40.000 (sv 10). Süsler salonun dışında: içerisi raflara
+  ve robot yollarına ayrılmış. Güney duvarındaki saksılar, bölge açılınca o hücrelerden kalkar.
+- Giderler (`Investments.close_day`): teslim başına 12 ₺ işletme gideri; seviye 6'dan itibaren günlük kârın
+  3.000 ₺ üstünden %20 kurumlar vergisi. Yatırımlar kârdan düşülmez. Gün raporunda ayrı satırlar; vergi kuralı
+  Yatırımlar sekmesinde yazar.
+- Ulusal TV reklamı (30.000 ₺, 7 gün, seviye 10): reklam planlarına isteğe bağlı `level` kilidi eklendi.
+- Düzeltme: gün raporundaki net, sözleşme ödülünü saymıyordu.
+- Kayıt: `investments` listesi; eski kayıtta boş, bilinmeyen ya da tekrar eden kimlik atılır.
+- 60 günlük ölçüm (tohum 1–2): iyi oyuncunun kasası 300 / 219 bin (`--no-invest`) → 72 / 57 bin; alınan 7 ve 6 / 9,
+  yani 60. günde hâlâ hedef var. Ortalama oyuncu (`--sloppy=0.1`) 35 bin, yalnız beş prestij alımı. Vergi toplamı
+  61–96 bin, işletme gideri 15–17 bin. Seviye 10 günü değişmedi (22–23). Bot ucuzdan başlar; oyuncu önce yatırımı
+  seçebilir.
+- 208 test (`tests/test_investments.gd` 7 test); sekme, süsler (gündüz/akşam) ve altın tabela görüntüyle kontrol edildi.
