@@ -3,7 +3,7 @@
 ; Elle: ISCC.exe /DAppVersion=0.1.0 installer\kargola.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.6.0"
+  #define AppVersion "0.7.0"
 #endif
 #define AppName "Kargola"
 
